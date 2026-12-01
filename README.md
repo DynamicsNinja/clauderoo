@@ -29,6 +29,15 @@
 
 ---
 
+https://github.com/user-attachments/assets/0893be87-53da-401d-85e0-eb41ac5ba301
+
+<p align="center">
+  <a href="https://youtu.be/Xu9i2oaOvYs">
+    <img src="docs/images/promo-thumb.png" width="640" alt="clauderoo: an 80-second tour of running Claude Code under several accounts on Windows. Watch on YouTube">
+  </a><br>
+  <em>Prefer YouTube? <a href="https://youtu.be/Xu9i2oaOvYs">Watch the 80-second tour there</a>.</em>
+</p>
+
 ```powershell
 cr start personal      # your own Claude account, in this terminal
 cr start work          # your company's Vertex AI project, in another terminal, at the same time
