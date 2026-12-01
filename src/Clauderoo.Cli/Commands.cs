@@ -76,7 +76,7 @@ public static partial class Commands
   mcp install                         print (and copy) the 'claude mcp add' command that registers it
   --json                              list, status, maps, which, check, usage, sessions, env, doctor, removed, purge,
                                       shared, config and auto --once: print JSON for scripts
-  completion powershell|bash          print a tab-completion script (see the README to install it)
+  completion powershell|bash          print a tab-completion script; its first line says how to install it
   tray                                start the tray app
   manage                              open the profile manager window
   autostart on|off                    start the tray app at login
