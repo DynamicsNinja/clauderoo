@@ -4,11 +4,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-01
+
 ### Fixed
 - `cr help` no longer sends you to the README for shell completion (that section moved to the docs): the completion script's own first line tells you how to install it.
 
 ### Added
 - An 80-second promo video at the top of the README. `tools/promo-video` re-renders it: an HTML timeline captured frame by frame with headless Edge, original synthesised music, and ffmpeg.
+
+### Changed
+- The README is now a short landing page (video, features, install, quick start with real output, limitations). The full manual moved to `docs/`: commands, providers, features, how it works and troubleshooting.
+- A **Sponsor** button (Buy Me a Coffee) on the repository page.
 
 ## [0.8.0] - 2026-12-01
 
@@ -161,7 +167,8 @@ First public release.
 - `cr version`, `cr upgrade` and `cr uninstall`.
 - Release builds from GitHub Actions, with a draft winget manifest.
 
-[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/DynamicsNinja/clauderoo/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.5.0...v0.6.0
