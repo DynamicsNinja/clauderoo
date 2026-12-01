@@ -31,9 +31,82 @@ public class ShortcutDialogTests : IDisposable
 
     private ShortcutDialog Make(string? initial, Func<IWin32Window, string, bool>? confirm = null, Action? checkVsCode = null,
         Func<string, string?>? terminalProblem = null, Func<string, TasksResult>? ensureTasks = null,
-        Func<IWin32Window, string, bool>? confirmWithoutTask = null) =>
+        Func<IWin32Window, string, bool>? confirmWithoutTask = null, Func<string, string, string>? ensureIcon = null) =>
         new("work", initial, _desktop, confirm ?? ((_, _) => true), () => _tray, checkVsCode ?? (() => { }),
-            terminalProblem ?? (_ => null), ensureTasks ?? (_ => TasksResult.AlreadyThere), confirmWithoutTask ?? ((_, _) => true));
+            terminalProblem ?? (_ => null), ensureTasks ?? (_ => TasksResult.AlreadyThere), confirmWithoutTask ?? ((_, _) => true),
+            new ClauderooPaths(_root), ensureIcon);
+
+    [Fact]
+    public void Icon_DefaultsToAppIcon_ColoursDisabled()
+    {
+        using var dlg = Make(_app);
+        Assert.Null(dlg.PictureForTest);
+        Assert.False(dlg.ColoursEnabledForTest);
+    }
+
+    [Fact]
+    public void PickingPicture_EnablesColours_Terracotta()
+    {
+        using var dlg = Make(_app);
+        dlg.PictureForTest = "code";
+        Assert.Equal("code", dlg.PictureForTest);
+        Assert.True(dlg.ColoursEnabledForTest);
+        Assert.Equal("terracotta", dlg.ColourForTest);
+        dlg.PictureForTest = null;
+        Assert.False(dlg.ColoursEnabledForTest);
+    }
+
+    [Fact]
+    public void Tiles_And_Swatches_HaveNames()
+    {
+        using var dlg = Make(_app);
+        Assert.Equal(["clauderoo", .. ShortcutIcons.Pictures.Select(p => p.Name)], dlg.IconTileNamesForTest);
+        Assert.Equal(21, dlg.IconTileNamesForTest.Count);
+        Assert.Equal("Rocket", dlg.IconTileNamesForTest[1]);
+        Assert.Equal("Heart", dlg.IconTileNamesForTest[^1]);
+        Assert.Equal(20, dlg.ColourNamesForTest.Count);
+        Assert.Equal("Ocean", dlg.ColourNamesForTest[1]);
+    }
+
+    [Fact]
+    public void Create_WithPicture_UsesComposedIcon()
+    {
+        var ico = Path.Combine(_root, "made.ico");
+        File.WriteAllText(ico, "x");
+        (string, string)? asked = null;
+        using var dlg = Make(_app, ensureIcon: (p, c) => { asked = (p, c); return ico; });
+        dlg.PictureForTest = "code";
+        dlg.ColourForTest = "ocean";
+        dlg.CreateForTest();
+
+        Assert.Equal(("code", "ocean"), asked);
+        Assert.Equal(ico, DesktopShortcut.Read(dlg.CreatedPath!).IconPath);
+        Assert.False(dlg.IconFellBackForTest);
+    }
+
+    [Fact]
+    public void Create_AppIcon_UsesTrayExe()
+    {
+        var called = false;
+        using var dlg = Make(_app, ensureIcon: (_, _) => { called = true; return "x"; });
+        dlg.CreateForTest();
+
+        Assert.False(called);
+        Assert.Equal(_tray, DesktopShortcut.Read(dlg.CreatedPath!).IconPath);
+    }
+
+    [Fact]
+    public void Create_IconFails_FallsBackToAppIcon_WithNote()
+    {
+        using var dlg = Make(_app, ensureIcon: (_, _) => throw new IOException("disk full"));
+        dlg.PictureForTest = "code";
+        dlg.CreateForTest();
+
+        Assert.NotNull(dlg.CreatedPath);
+        Assert.Equal(_tray, DesktopShortcut.Read(dlg.CreatedPath!).IconPath);
+        Assert.True(dlg.IconFellBackForTest);
+        Assert.Contains("icon", dlg.ErrorForTest);
+    }
 
     [Fact]
     public void NoFolder_CreateDisabled()

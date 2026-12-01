@@ -45,6 +45,25 @@ public class ShortcutIconsTests
     }
 
     [Fact]
+    public void Render_ArbitraryColour_FillsFrontSquare()
+    {
+        var grey = Color.FromArgb(0x8A, 0x8F, 0x98);
+        using var bmp = ShortcutIcons.Render("code", grey, 256, Fake);
+        Near(grey, bmp.GetPixel(40, 230));
+        Assert.Throws<ArgumentException>(() => ShortcutIcons.Render("nope", grey, 32, Fake));
+    }
+
+    [Theory]
+    [InlineData(28)]
+    [InlineData(32)]
+    [InlineData(64)]
+    public void Thumbnail_IsTheRequestedSize(int target)
+    {
+        using var bmp = ShortcutIcons.Thumbnail("code", Color.Gray, target, Fake);
+        Assert.Equal(new Size(target, target), bmp.Size);
+    }
+
+    [Fact]
     public void Render_BackSquareIsTranslucent()
     {
         using var bmp = ShortcutIcons.Render("code", "ocean", 256, Fake);

@@ -41,6 +41,13 @@ internal static class ShortcutIcons
         if (Pictures.All(p => p.Id != picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
         var color = Colors.FirstOrDefault(c => c.Id == colour);
         if (color.Id is null) throw new ArgumentException($"Unknown colour '{colour}'.", nameof(colour));
+        return Render(picture, color.Color, size, loadPicture);
+    }
+
+    /// <summary>Render in an arbitrary colour (the dialog's neutral grey tiles); the id-based overload is the public face.</summary>
+    internal static Bitmap Render(string picture, Color color, int size, Func<string, int, Bitmap> loadPicture)
+    {
+        if (Pictures.All(p => p.Id != picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
 
         var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         try
@@ -52,10 +59,10 @@ internal static class ShortcutIcons
             g.Clear(Color.Transparent);
 
             var k = size / 64f;
-            using (var back = new SolidBrush(Color.FromArgb((int)Math.Round(255 * .45), color.Color)))
+            using (var back = new SolidBrush(Color.FromArgb((int)Math.Round(255 * .45), color)))
             using (var path = Rounded(18 * k, 4 * k, 42 * k, 42 * k, 9 * k))
                 g.FillPath(back, path);
-            using (var front = new SolidBrush(color.Color))
+            using (var front = new SolidBrush(color))
             using (var path = Rounded(4 * k, 18 * k, 42 * k, 42 * k, 9 * k))
                 g.FillPath(front, path);
 
@@ -64,6 +71,25 @@ internal static class ShortcutIcons
             return bmp;
         }
         catch { bmp.Dispose(); throw; }
+    }
+
+    /// <summary>
+    /// A <paramref name="target"/>-pixel square preview: rendered at the nearest icon size at or above it and scaled down,
+    /// because the picture sources only exist at <see cref="Sizes"/>. The caller disposes it.
+    /// </summary>
+    internal static Bitmap Thumbnail(string picture, Color color, int target, Func<string, int, Bitmap>? loadPicture = null)
+    {
+        var size = Sizes.FirstOrDefault(s => s >= target);
+        if (size == 0) size = Sizes[^1];
+        using var full = Render(picture, color, size, loadPicture ?? LoadEmbedded);
+        if (size == target) return new Bitmap(full);
+        var bmp = new Bitmap(target, target, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bmp);
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.Clear(Color.Transparent);
+        g.DrawImage(full, new Rectangle(0, 0, target, target));
+        return bmp;
     }
 
     private static GraphicsPath Rounded(float x, float y, float w, float h, float r)

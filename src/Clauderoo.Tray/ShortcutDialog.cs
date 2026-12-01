@@ -14,6 +14,7 @@ sealed class ShortcutDialog : Form
     private readonly Func<string, string?> _terminalProblem;
     private readonly Func<string, TasksResult> _ensureTasks;
     private readonly Func<IWin32Window, string, bool> _confirmWithoutTask;
+    private readonly Func<string, string, string> _ensureIcon;
 
     private readonly TextBox _folder = new() { ReadOnly = true, Dock = DockStyle.Fill, AccessibleName = "Folder" };
     private readonly RadioButton _terminal = new() { Text = "&Terminal", Checked = true, AutoSize = true };
@@ -30,15 +31,28 @@ sealed class ShortcutDialog : Form
     private bool _settingName;
     private bool _creating;
 
+    // Icon row: a null picture is the clauderoo app icon, which leaves the colours switched off.
+    private const string DefaultColour = "terracotta";
+    private static readonly Color NeutralTile = Color.FromArgb(0x8A, 0x8F, 0x98);
+    private readonly List<RadioButton> _tiles = [];
+    private readonly List<ColourSwatch> _swatches = [];
+    private readonly List<Bitmap> _tileImages = [];
+    private readonly PictureBox _preview = new() { SizeMode = PictureBoxSizeMode.CenterImage, AccessibleName = "Icon preview" };
+    private string? _picture;
+    private string _colour = DefaultColour;
+
     /// <summary>The .lnk written by Create; null until then.</summary>
     internal string? CreatedPath { get; private set; }
 
     /// <summary>True when Create put the Claude task into the folder's tasks.json, so VS Code will ask to allow it.</summary>
     internal bool TaskAdded { get; private set; }
 
+    /// <summary>True when a picked icon couldn't be saved, so the shortcut got the clauderoo icon instead.</summary>
+    internal bool IconFellBack { get; private set; }
+
     internal ShortcutDialog(string profile, string? initialDir, string desktopDir, Func<IWin32Window, string, bool> confirmReplace,
         Func<string> trayExe, Action checkVsCode, Func<string, string?> terminalProblem, Func<string, TasksResult> ensureTasks,
-        Func<IWin32Window, string, bool> confirmWithoutTask)
+        Func<IWin32Window, string, bool> confirmWithoutTask, ClauderooPaths paths, Func<string, string, string>? ensureIcon = null)
     {
         _profile = profile;
         _desktopDir = desktopDir;
@@ -48,6 +62,7 @@ sealed class ShortcutDialog : Form
         _terminalProblem = terminalProblem;
         _ensureTasks = ensureTasks;
         _confirmWithoutTask = confirmWithoutTask;
+        _ensureIcon = ensureIcon ?? ((picture, colour) => ShortcutIcons.EnsureIcon(paths, picture, colour));
 
         Text = "Desktop shortcut";
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -95,6 +110,8 @@ sealed class ShortcutDialog : Form
             _startClaude.Visible = _startClaudeShown;
         };
 
+        var iconRow = BuildIconRow(width);
+
         _name.Margin = Scaled(0, 3, 0, 3);
         // One line is always reserved for the error, so the dialog doesn't jump.
         _error.Margin = Scaled(0, 0, 0, 12);
@@ -120,6 +137,8 @@ sealed class ShortcutDialog : Form
         layout.Controls.Add(_startClaude);
         layout.Controls.Add(Caption("Name"));
         layout.Controls.Add(_name);
+        layout.Controls.Add(Caption("Icon"));
+        layout.Controls.Add(iconRow);
         layout.Controls.Add(_error);
         layout.Controls.Add(buttons);
         Controls.Add(layout);
@@ -137,6 +156,165 @@ sealed class ShortcutDialog : Form
 
         if (!string.IsNullOrEmpty(initialDir)) SetFolder(initialDir);
         UpdateCreate();
+        RefreshIcon();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _preview.Image?.Dispose();
+            _preview.Image = null;
+            foreach (var image in _tileImages) image.Dispose();
+            _tileImages.Clear();
+        }
+        base.Dispose(disposing);
+    }
+
+    // The app-icon tile, 20 picture tiles in neutral grey, then 20 colour swatches, with the preview on the right.
+    // Tiles and swatches are radio buttons sharing a parent per strip, so Tab lands on the chosen one and the arrow keys move within it.
+    private TableLayoutPanel BuildIconRow(int width)
+    {
+        var tip = new ToolTip();
+        var tileImage = LogicalToDeviceUnits(28);
+        var tileSize = new Size(LogicalToDeviceUnits(34), LogicalToDeviceUnits(34));
+        var stripWidth = width - LogicalToDeviceUnits(64 + 16);
+
+        var tiles = new FlowLayoutPanel
+        {
+            AutoSize = true, WrapContents = true, FlowDirection = FlowDirection.LeftToRight,
+            MaximumSize = new Size(stripWidth, 0), Margin = Scaled(0, 3, 0, 6),
+        };
+        AddTile(tiles, tip, "clauderoo", null, AppIconImage(tileImage), tileSize);
+        foreach (var (id, name) in ShortcutIcons.Pictures)
+        {
+            var image = ShortcutIcons.Thumbnail(id, NeutralTile, tileImage);
+            _tileImages.Add(image);
+            AddTile(tiles, tip, name, id, image, tileSize);
+        }
+
+        var swatches = new FlowLayoutPanel
+        {
+            AutoSize = true, WrapContents = true, FlowDirection = FlowDirection.LeftToRight,
+            MaximumSize = new Size(stripWidth, 0), Margin = Scaled(0, 0, 0, 3),
+        };
+        var swatchSize = new Size(LogicalToDeviceUnits(26), LogicalToDeviceUnits(26));
+        foreach (var (id, name, color) in ShortcutIcons.Colors)
+        {
+            var swatch = new ColourSwatch(color)
+            {
+                AccessibleName = name, Size = swatchSize, Margin = Scaled(1, 1, 1, 1), Enabled = false,
+                Checked = id == DefaultColour, TabStop = id == DefaultColour,
+            };
+            tip.SetToolTip(swatch, name);
+            var colourId = id;
+            swatch.CheckedChanged += (_, _) =>
+            {
+                if (!swatch.Checked) return;
+                _colour = colourId;
+                RefreshIcon();
+            };
+            _swatches.Add(swatch);
+            swatches.Controls.Add(swatch);
+        }
+
+        var strips = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = Padding.Empty,
+        };
+        strips.Controls.AddRange([tiles, swatches]);
+
+        _preview.Size = new Size(LogicalToDeviceUnits(64), LogicalToDeviceUnits(64));
+        _preview.Margin = Scaled(16, 3, 0, 3);
+
+        var row = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill, Margin = Scaled(0, 0, 0, 6) };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        row.Controls.Add(strips, 0, 0);
+        row.Controls.Add(_preview, 1, 0);
+        return row;
+    }
+
+    private Bitmap AppIconImage(int size)
+    {
+        using var icon = AppIcons.Load(AppIconState.Normal, new Size(size, size), SystemInformation.HighContrast);
+        var image = icon.ToBitmap();
+        _tileImages.Add(image);
+        return image;
+    }
+
+    private void AddTile(FlowLayoutPanel strip, ToolTip tip, string name, string? picture, Bitmap image, Size size)
+    {
+        var tile = new RadioButton
+        {
+            Appearance = Appearance.Button, FlatStyle = FlatStyle.Flat, Image = image, ImageAlign = ContentAlignment.MiddleCenter,
+            AccessibleName = name, Size = size, Margin = Scaled(1, 1, 1, 1), UseVisualStyleBackColor = false,
+            BackColor = SystemColors.Control, Checked = picture is null, TabStop = picture is null,
+        };
+        tile.FlatAppearance.BorderSize = 1;
+        tile.FlatAppearance.BorderColor = SystemColors.ControlDark;
+        tile.FlatAppearance.CheckedBackColor = SystemColors.GradientActiveCaption;
+        tip.SetToolTip(tile, name);
+        tile.CheckedChanged += (_, _) =>
+        {
+            if (!tile.Checked) return;
+            _picture = picture;
+            foreach (var swatch in _swatches) swatch.Enabled = picture is not null;
+            RefreshIcon();
+        };
+        _tiles.Add(tile);
+        strip.Controls.Add(tile);
+    }
+
+    private void RefreshIcon()
+    {
+        var old = _preview.Image;
+        var size = _preview.Width;
+        try
+        {
+            if (_picture is null)
+            {
+                using var icon = AppIcons.Load(AppIconState.Normal, new Size(size, size), SystemInformation.HighContrast);
+                _preview.Image = icon.ToBitmap();
+            }
+            else _preview.Image = ShortcutIcons.Thumbnail(_picture, ShortcutIcons.Colors.First(c => c.Id == _colour).Color, size);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Runtime.InteropServices.ExternalException)
+        {
+            _preview.Image = null; // the preview is a courtesy; Create still reports a real problem
+        }
+        old?.Dispose();
+    }
+
+    // A round colour button: a filled circle, a ring when chosen, faded while the clauderoo icon is selected.
+    private sealed class ColourSwatch : RadioButton
+    {
+        private readonly Color _fill;
+
+        public ColourSwatch(Color fill)
+        {
+            _fill = fill;
+            Appearance = Appearance.Button;
+            FlatStyle = FlatStyle.Flat;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent?.BackColor ?? SystemColors.Control);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var ring = Math.Max(2, Width / 12);
+            var inner = new Rectangle(ring + 1, ring + 1, Width - 2 * (ring + 1) - 1, Height - 2 * (ring + 1) - 1);
+            using (var brush = new SolidBrush(Enabled ? _fill : Color.FromArgb(70, _fill)))
+                g.FillEllipse(brush, inner);
+            if (Checked)
+            {
+                using var pen = new Pen(Enabled ? SystemColors.WindowText : SystemColors.GrayText, ring);
+                g.DrawEllipse(pen, new Rectangle(ring / 2, ring / 2, Width - ring - 1, Height - ring - 1));
+            }
+            if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, ClientRectangle);
+        }
     }
 
     private Label Caption(string text) =>
@@ -191,7 +369,8 @@ sealed class ShortcutDialog : Form
             if (File.Exists(path) && !_confirmReplace(this, path)) return;
             // The tray discards the CLI's output, so what the CLI would say about tasks.json is checked here, while the user is looking.
             if (Kind == ShortcutKind.VsCode && _startClaude.Checked && !AddTask()) return;
-            DesktopShortcut.Write(path, Kind, _profile, _folder.Text, _trayExe(), _startClaude.Checked);
+            var icon = ChosenIcon();
+            DesktopShortcut.Write(path, Kind, _profile, _folder.Text, _trayExe(), _startClaude.Checked, icon);
             CreatedPath = path;
         }
         catch (ClauderooException e)
@@ -202,6 +381,22 @@ sealed class ShortcutDialog : Form
         finally { _creating = false; }
         DialogResult = DialogResult.OK;
         Close();
+    }
+
+    // The composed .ico for the picked picture and colour; null for the app icon, and also when it can't be saved:
+    // the shortcut is still worth making, so it keeps the clauderoo icon and says so.
+    private string? ChosenIcon()
+    {
+        IconFellBack = false;
+        if (_picture is null) return null;
+        try { return _ensureIcon(_picture, _colour); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
+            or ArgumentException or System.Runtime.InteropServices.ExternalException)
+        {
+            IconFellBack = true;
+            ShowError($"Couldn't save the chosen icon ({e.Message}), so the shortcut uses the clauderoo icon.");
+            return null;
+        }
     }
 
     // False when the task couldn't be added and the user chose not to make the shortcut anyway.
@@ -224,15 +419,16 @@ sealed class ShortcutDialog : Form
     }
 
     /// <summary>Shows the dialog above <paramref name="owner"/>; the created .lnk path, or null on Cancel.</summary>
-    public static string? Ask(IWin32Window owner, string profile, string? initialDir, string desktopDir,
+    public static string? Ask(IWin32Window owner, string profile, string? initialDir, string desktopDir, ClauderooPaths paths,
         Func<IWin32Window, string, bool> confirmReplace, Func<string> trayExe, Action checkVsCode,
         Func<string, string?> terminalProblem, Func<string, TasksResult> ensureTasks,
-        Func<IWin32Window, string, bool> confirmWithoutTask, out bool taskAdded)
+        Func<IWin32Window, string, bool> confirmWithoutTask, out bool taskAdded, out bool iconFellBack)
     {
         using var dlg = new ShortcutDialog(profile, initialDir, desktopDir, confirmReplace, trayExe, checkVsCode, terminalProblem,
-            ensureTasks, confirmWithoutTask);
+            ensureTasks, confirmWithoutTask, paths);
         var created = dlg.ShowDialog(owner) == DialogResult.OK ? dlg.CreatedPath : null;
         taskAdded = created is not null && dlg.TaskAdded;
+        iconFellBack = created is not null && dlg.IconFellBack;
         return created;
     }
 
@@ -247,6 +443,22 @@ sealed class ShortcutDialog : Form
     internal bool StartClaudeForTest { get => _startClaude.Checked; set => _startClaude.Checked = value; }
     internal bool StartClaudeVisibleForTest => _startClaudeShown;
     internal bool TaskAddedForTest => TaskAdded;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal string? PictureForTest
+    {
+        get => _picture;
+        set => _tiles[value is null ? 0 : 1 + ShortcutIcons.Pictures.ToList().FindIndex(p => p.Id == value)].Checked = true;
+    }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal string ColourForTest
+    {
+        get => _colour;
+        set => _swatches[ShortcutIcons.Colors.ToList().FindIndex(c => c.Id == value)].Checked = true;
+    }
+    internal bool ColoursEnabledForTest => _swatches.All(s => s.Enabled);
+    internal IReadOnlyList<string> IconTileNamesForTest => _tiles.Select(t => t.AccessibleName!).ToList();
+    internal IReadOnlyList<string> ColourNamesForTest => _swatches.Select(s => s.AccessibleName!).ToList();
+    internal bool IconFellBackForTest => IconFellBack;
     internal bool CreateEnabledForTest => _create.Enabled;
     internal string ErrorForTest => _error.Text;
     internal void CreateForTest() => Create();
