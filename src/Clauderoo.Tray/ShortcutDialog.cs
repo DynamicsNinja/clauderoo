@@ -23,6 +23,14 @@ sealed class ShortcutDialog : Form
     {
         Text = "Start Claude in VS Code's terminal", Checked = true, AutoSize = true, Visible = false, UseMnemonic = false,
     };
+    private readonly RadioButton _prevLast = new() { Text = "Resume the last one", Checked = true, AutoSize = true, UseMnemonic = false };
+    private readonly RadioButton _prevAsk = new() { Text = "Ask", AutoSize = true, UseMnemonic = false };
+    private readonly RadioButton _prevNew = new() { Text = "Start new", AutoSize = true, UseMnemonic = false };
+    private readonly FlowLayoutPanel _previousRow = new()
+    {
+        FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Visible = true,
+    };
+    private bool _previousShown = true; // Visible reads false until the dialog itself is shown
     private readonly TextBox _name = new() { Dock = DockStyle.Fill, AccessibleName = "Name" };
     private readonly GlyphLabel _error = new() { GlyphSize = 14 };
     private readonly Button _create;
@@ -109,7 +117,22 @@ sealed class ShortcutDialog : Form
         {
             _startClaudeShown = _vsCode.Checked;
             _startClaude.Visible = _startClaudeShown;
+            UpdatePrevious();
         };
+        _startClaude.CheckedChanged += (_, _) => UpdatePrevious();
+
+        var previousChoices = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false, Margin = Scaled(0, 3, 0, 9),
+        };
+        _prevLast.Margin = Scaled(0, 0, 12, 0);
+        _prevAsk.Margin = Scaled(0, 0, 12, 0);
+        _prevNew.Margin = Padding.Empty;
+        previousChoices.Controls.AddRange([_prevLast, _prevAsk, _prevNew]);
+        var previousCaption = Caption("Previous conversation");
+        previousCaption.Margin = Padding.Empty;
+        _previousRow.Margin = Padding.Empty;
+        _previousRow.Controls.AddRange([previousCaption, previousChoices]);
 
         var iconRow = BuildIconRow(width);
 
@@ -136,6 +159,7 @@ sealed class ShortcutDialog : Form
         layout.Controls.Add(Caption("Opens in"));
         layout.Controls.Add(kinds);
         layout.Controls.Add(_startClaude);
+        layout.Controls.Add(_previousRow);
         layout.Controls.Add(Caption("Name"));
         layout.Controls.Add(_name);
         layout.Controls.Add(Caption("Icon"));
@@ -325,6 +349,15 @@ sealed class ShortcutDialog : Form
     private Padding Scaled(int l, int t, int r, int b) =>
         new(LogicalToDeviceUnits(l), LogicalToDeviceUnits(t), LogicalToDeviceUnits(r), LogicalToDeviceUnits(b));
 
+    // Shown wherever Claude starts: always for Terminal, and for VS Code only while Start Claude is ticked.
+    private void UpdatePrevious()
+    {
+        _previousShown = !_vsCode.Checked || _startClaude.Checked;
+        _previousRow.Visible = _previousShown;
+    }
+
+    private string Previous => _prevNew.Checked ? "new" : _prevAsk.Checked ? "ask" : "last";
+
     private ShortcutKind Kind => _vsCode.Checked ? ShortcutKind.VsCode : ShortcutKind.Terminal;
 
     // Focus selects a textbox's whole text, which hides the end of a long folder path; caret at the end, nothing selected.
@@ -388,7 +421,7 @@ sealed class ShortcutDialog : Form
             // The tray discards the CLI's output, so what the CLI would say about tasks.json is checked here, while the user is looking.
             if (Kind == ShortcutKind.VsCode && _startClaude.Checked && !AddTask()) return;
             var icon = ChosenIcon();
-            DesktopShortcut.Write(path, Kind, _profile, _folder.Text, _trayExe(), _startClaude.Checked, icon);
+            DesktopShortcut.Write(path, Kind, _profile, _folder.Text, _trayExe(), _startClaude.Checked, icon, Previous);
             CreatedPath = path;
         }
         catch (ClauderooException e)
@@ -459,6 +492,18 @@ sealed class ShortcutDialog : Form
     internal ShortcutKind KindForTest { get => Kind; set { _vsCode.Checked = value == ShortcutKind.VsCode; _terminal.Checked = !_vsCode.Checked; } }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool StartClaudeForTest { get => _startClaude.Checked; set => _startClaude.Checked = value; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal string PreviousForTest
+    {
+        get => Previous;
+        set
+        {
+            var button = value switch { "last" => _prevLast, "ask" => _prevAsk, "new" => _prevNew,
+                _ => throw new ArgumentException($"Unknown mode '{value}'.", nameof(value)) };
+            button.Checked = true;
+        }
+    }
+    internal bool PreviousVisibleForTest => _previousShown;
     internal bool StartClaudeVisibleForTest => _startClaudeShown;
     internal bool TaskAddedForTest => TaskAdded;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]

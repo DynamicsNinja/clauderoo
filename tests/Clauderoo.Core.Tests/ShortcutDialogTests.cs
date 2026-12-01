@@ -284,7 +284,50 @@ public class ShortcutDialogTests : IDisposable
         dlg.StartClaudeForTest = true;
         dlg.CreateForTest();
 
-        Assert.EndsWith("--claude", DesktopShortcut.Read(dlg.CreatedPath!).Arguments);
+        Assert.EndsWith("--claude --previous last", DesktopShortcut.Read(dlg.CreatedPath!).Arguments);
+    }
+
+    [Fact]
+    public void Previous_DefaultLast_VisibleForTerminal()
+    {
+        using var dlg = Make(_app);
+        Assert.Equal("last", dlg.PreviousForTest);
+        Assert.True(dlg.PreviousVisibleForTest);
+    }
+
+    [Fact]
+    public void Previous_VsCode_VisibleOnlyWithStartClaude()
+    {
+        using var dlg = Make(_app);
+        dlg.KindForTest = ShortcutKind.VsCode;
+        Assert.True(dlg.PreviousVisibleForTest);
+        dlg.StartClaudeForTest = false;
+        Assert.False(dlg.PreviousVisibleForTest);
+        dlg.StartClaudeForTest = true;
+        Assert.True(dlg.PreviousVisibleForTest);
+        dlg.KindForTest = ShortcutKind.Terminal;
+        Assert.True(dlg.PreviousVisibleForTest);
+    }
+
+    [Fact]
+    public void Create_WritesPrevious()
+    {
+        using var dlg = Make(_app);
+        dlg.PreviousForTest = "ask";
+        dlg.CreateForTest();
+
+        Assert.EndsWith("--previous ask", DesktopShortcut.Read(dlg.CreatedPath!).Arguments);
+    }
+
+    [Fact]
+    public void Create_VsCodeNoClaude_NoPrevious()
+    {
+        using var dlg = Make(_app);
+        dlg.KindForTest = ShortcutKind.VsCode;
+        dlg.StartClaudeForTest = false;
+        dlg.CreateForTest();
+
+        Assert.DoesNotContain("--previous", DesktopShortcut.Read(dlg.CreatedPath!).Arguments);
     }
 
     [Fact]
@@ -395,7 +438,7 @@ public class ShortcutDialogTests : IDisposable
         dlg.CreateForTest();
 
         Assert.NotNull(dlg.CreatedPath);
-        Assert.EndsWith("--claude", DesktopShortcut.Read(dlg.CreatedPath!).Arguments);
+        Assert.EndsWith("--claude --previous last", DesktopShortcut.Read(dlg.CreatedPath!).Arguments);
     }
 
     [Fact]
