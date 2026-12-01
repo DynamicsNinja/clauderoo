@@ -7,13 +7,13 @@ public record LaunchSpec(string FileName, IReadOnlyList<string> Args, string Wor
 {
     // DropEnv: inherited variables it matches are removed before ConfigDirEnv and ExtraEnv are applied (a delegated
     // run's clean environment, see DelegateEnv). Null for every normal launch.
-    /// <summary>ExtraEnv can carry a secret (CLAUDE_CODE_OAUTH_TOKEN), so only its names are ever printed.</summary>
     /// <summary>
     /// The folder whose conversations this Claude run writes to: set for Claude started in a terminal (not isolated),
     /// and recorded with the session so a later `--previous` can tell Claude may still be open there.
     /// </summary>
     public string? ConversationDir { get; init; }
 
+    /// <summary>ExtraEnv can carry a secret (CLAUDE_CODE_OAUTH_TOKEN), so only its names are ever printed.</summary>
     public override string ToString() =>
         $"LaunchSpec {{ FileName = {FileName}, Args = [{string.Join(", ", Args)}], WorkingDir = {WorkingDir}, " +
         $"ConfigDirEnv = {ConfigDirEnv}, Profile = {Profile}, " +
