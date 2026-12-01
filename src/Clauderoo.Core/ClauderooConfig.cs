@@ -59,6 +59,9 @@ public class ClauderooConfig
     /// <summary>"cmd" (default when null), "pwsh" or "powershell": the shell new sessions run in. See TerminalChoice.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Shell { get; set; }
+    /// <summary>The tray's global hotkey for the folder launcher, e.g. "Ctrl+Alt+C". Missing means the default; "" means off.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LauncherHotkey { get; set; }
     public string HomeDir { get; set; } = "";
     public string HomeJson { get; set; } = "";
     public Dictionary<string, ProfileEntry> Profiles { get; set; } = new();

@@ -26,4 +26,7 @@ public partial class ProfileManager
         // The fragment's profiles run the configured shell.
         RefreshWtFragment(cfg);
     }
+
+    /// <summary>Saves the tray's folder-launcher hotkey: null removes it (the default applies), "" turns it off.</summary>
+    public void SetLauncherHotkey(string? value) => ConfigStore.Update(paths, c => { c.LauncherHotkey = value; });
 }

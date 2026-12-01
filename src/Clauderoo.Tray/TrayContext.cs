@@ -26,6 +26,8 @@ sealed class TrayContext : ApplicationContext
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly SynchronizationContext _ui;
     private readonly OwnerWindow _owner;
+    private readonly HotkeyListener _hotkey = new();
+    private readonly LauncherHotkeyController _launcherHotkey;
     private readonly ProblemTracker _alerted = new();
     private readonly EventWaitHandle _manageSignal;
     // Usage: one long-lived client (and its handler) for the life of the tray, polled on a background task.
@@ -67,6 +69,8 @@ sealed class TrayContext : ApplicationContext
 
     public TrayContext(bool openProfiles = false)
     {
+        _launcherHotkey = new LauncherHotkeyController(_hotkey, ReportHotkeyInUse,
+            now => QueueNotices([TrayText.HotkeyChanged(now)], now: true));
         if (SynchronizationContext.Current == null)
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         _ui = SynchronizationContext.Current!;
@@ -123,6 +127,9 @@ sealed class TrayContext : ApplicationContext
             Guard(StartDefault);
         };
         _icon.BalloonTipClicked += (_, _) => { if (_balloonClick is { } click) Guard(click); };
+
+        _hotkey.Pressed += () => Guard(OpenLauncher);
+        _launcherHotkey.Apply(ReadLauncherHotkey());
 
         _debounce.Tick += (_, _) =>
         {
@@ -381,12 +388,15 @@ sealed class TrayContext : ApplicationContext
             OpenInCode = name => Guard(() => OpenInCode(name)),
             SetTerminal = t => _ = SetLaunchSettingsAsync(t, null),
             SetShell = sh => _ = SetLaunchSettingsAsync(null, sh),
+            OpenLauncher = () => Guard(OpenLauncher),
+            ChooseLauncherHotkey = () => _ = ChooseLauncherHotkeyAsync(),
         };
 
         var cfg = LoadConfig();
         if (cfg != null)
         {
             try { EnsureWatchers(cfg); } catch (Exception e) when (e is IOException or ArgumentException) { }
+            _launcherHotkey.Sync(Hotkey.FromConfig(cfg.LauncherHotkey)); // a hand-edited config.json
             RefreshProfiles();
         }
         if (_configError is { } err)
@@ -403,7 +413,8 @@ sealed class TrayContext : ApplicationContext
             newer?.ToString(), _updateState.CheckEnabled, releaseBuild,
             _usage.Readings, _usage.Results, DateTimeOffset.Now, cfg?.AutoSwitch,
             cfg is null ? TerminalChoice.Wt : TerminalChoice.TerminalOf(cfg),
-            cfg is null ? TerminalChoice.Cmd : TerminalChoice.ShellOf(cfg)), actions);
+            cfg is null ? TerminalChoice.Cmd : TerminalChoice.ShellOf(cfg),
+            LauncherHotkey: cfg is null ? Hotkey.Default : Hotkey.FromConfig(cfg.LauncherHotkey)?.ToString()), actions);
     }
 
     // The fetch runs on a worker thread; the result comes back through the poller's Updated event.
@@ -781,6 +792,46 @@ sealed class TrayContext : ApplicationContext
         RedrawOpenMenu(); // the star moves (or the item comes back if it failed)
     }
 
+    // ---------- folder launcher hotkey ----------
+
+    /// <summary>Opens the folder launcher (from the tray menu or the hotkey). The window itself comes with the launcher task.</summary>
+    private void OpenLauncher()
+    {
+    }
+
+    private Hotkey? ReadLauncherHotkey()
+    {
+        try { return Hotkey.FromConfig(ConfigStore.Load(_paths)?.LauncherHotkey); }
+        catch (Exception e) when (e is ClauderooException or IOException or UnauthorizedAccessException) { return Hotkey.FromConfig(null); }
+    }
+
+    private void ReportHotkeyInUse(string hotkey)
+    {
+        var text = TrayText.HotkeyInUse(hotkey);
+        AppLog.Warn("Tray: " + text);
+        AddRecent([text]);
+        Balloon(text, ToolTipIcon.Warning);
+    }
+
+    /// <summary>Settings › Folder launcher hotkey…: the dialog, then the new hotkey is registered, and saved inside the write gate only when it registered.</summary>
+    private async Task ChooseLauncherHotkeyAsync()
+    {
+        if (HotkeyDialog.ActivateOpen()) return; // a second click while it is open
+        try
+        {
+            var cfg = RequireConfig();
+            if (cfg == null) return;
+            var current = Hotkey.FromConfig(cfg.LauncherHotkey);
+            _launcherHotkey.Suspend(); // or pressing the current shortcut would open the launcher instead of being captured
+            string? value;
+            try { value = HotkeyDialog.Ask(current?.ToString()); }
+            catch { _launcherHotkey.Resume(); throw; }
+            if (value == null) { _launcherHotkey.Resume(); return; }
+            await _launcherHotkey.ChangeAsync(value, stored => _gate.RunAsync(() => { _pm.SetLauncherHotkey(stored); return true; }));
+        }
+        catch (Exception e) { ReportError(e); }
+    }
+
     // ---------- auto-switch ----------
 
     /// <summary>What a pass decided, and the default before it (the one a switch moved away from).</summary>
@@ -1056,6 +1107,7 @@ sealed class TrayContext : ApplicationContext
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             DisposeWatchers();
+            _hotkey.Dispose();
             _profilesForm?.Dispose();
             _problemsForm?.Dispose();
             _conversationsForm?.Dispose();
