@@ -15,18 +15,32 @@ internal sealed class HotkeyListener : IDisposable
 
     readonly Func<IntPtr, int, uint, uint, bool> _register;
     readonly Func<IntPtr, int, bool> _unregister;
-    readonly MessageWindow? _window;
+    readonly NativeWindow? _window;
     bool _registered;
 
     public event Action? Pressed;
 
     /// <summary>The real thing: a message-only window and the Windows API.</summary>
-    public HotkeyListener()
+    public HotkeyListener() : this(l => new MessageWindow(l)) { }
+
+    /// <summary>
+    /// The real Windows API with a window made by <paramref name="makeWindow"/>. When that throws, the listener stays
+    /// unavailable (and logs it) rather than keeping the tray from starting.
+    /// </summary>
+    internal HotkeyListener(Func<HotkeyListener, NativeWindow> makeWindow)
     {
-        _window = new MessageWindow(this);
         _register = RegisterHotKey;
         _unregister = UnregisterHotKey;
+        try { _window = makeWindow(this); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Core.AppLog.Warn($"Tray: the folder launcher hotkey is off: its window couldn't be created ({e.Message})");
+            Available = false;
+        }
     }
+
+    /// <summary>False when the hotkey window couldn't be created: <see cref="Register"/> then always fails.</summary>
+    public bool Available { get; private set; } = true;
 
     /// <summary>For tests: no window, no Windows API (the window handle passed on is zero).</summary>
     internal HotkeyListener(Func<IntPtr, int, uint, uint, bool> register, Func<IntPtr, int, bool> unregister)
@@ -41,6 +55,7 @@ internal sealed class HotkeyListener : IDisposable
     public bool Register(Hotkey h)
     {
         Unregister();
+        if (!Available) return false;
         var mods = ModNoRepeat | (h.Ctrl ? ModControl : 0) | (h.Alt ? ModAlt : 0) | (h.Shift ? ModShift : 0) | (h.Win ? ModWin : 0);
         _registered = _register(Handle, HotkeyId, mods, (uint)h.Key);
         return _registered;

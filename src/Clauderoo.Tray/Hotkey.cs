@@ -34,12 +34,27 @@ internal readonly record struct Hotkey(Keys Key, bool Ctrl, bool Alt, bool Shift
     static bool TryKey(string t, out Keys key)
     {
         key = Keys.None;
+        if (CharKeys.TryGetValue(t, out var ck)) { key = ck; return true; }
         if (t.Length == 1 && char.IsAsciiDigit(t[0])) { key = Keys.D0 + (t[0] - '0'); return true; }
         // Names only: a number or a "A, B" list would parse as raw or combined flags.
         if (!char.IsLetter(t[0]) || t.Contains(',') || !Enum.TryParse(t, true, out Keys k) || !Enum.IsDefined(k)) return false;
         if (IsModifierKey(k) || k == Keys.None) return false;
         key = k;
         return true;
+    }
+
+    /// <summary>Keys shown as the character on them; parsed back from it too (the plain names, e.g. Oemcomma, also work).</summary>
+    static readonly Dictionary<string, Keys> CharKeys = new()
+    {
+        [","] = Keys.Oemcomma, ["."] = Keys.OemPeriod, ["-"] = Keys.OemMinus, ["="] = Keys.Oemplus, ["/"] = Keys.OemQuestion,
+        ["\\"] = Keys.Oem5, ["`"] = Keys.Oemtilde, ["["] = Keys.OemOpenBrackets, ["]"] = Keys.Oem6, [";"] = Keys.Oem1, ["'"] = Keys.Oem7,
+    };
+
+    static string KeyName(Keys k)
+    {
+        if (k is >= Keys.D0 and <= Keys.D9) return ((int)(k - Keys.D0)).ToString();
+        foreach (var (name, key) in CharKeys) if (key == k) return name;
+        return k switch { Keys.Return => "Enter", Keys.Next => "PageDown", Keys.Prior => "PageUp", _ => k.ToString() };
     }
 
     static bool IsModifierKey(Keys k) => k is Keys.ControlKey or Keys.LControlKey or Keys.RControlKey or Keys.ShiftKey
@@ -55,7 +70,7 @@ internal readonly record struct Hotkey(Keys Key, bool Ctrl, bool Alt, bool Shift
         if (Alt) parts.Add("Alt");
         if (Shift) parts.Add("Shift");
         if (Win) parts.Add("Win");
-        parts.Add(Key is >= Keys.D0 and <= Keys.D9 ? ((int)(Key - Keys.D0)).ToString() : Key.ToString());
+        parts.Add(KeyName(Key));
         return string.Join('+', parts);
     }
 

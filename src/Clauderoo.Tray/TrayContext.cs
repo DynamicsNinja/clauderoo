@@ -27,6 +27,7 @@ sealed class TrayContext : ApplicationContext
     private readonly SynchronizationContext _ui;
     private readonly OwnerWindow _owner;
     private readonly HotkeyListener _hotkey = new();
+    private readonly LauncherHotkeyController _launcherHotkey;
     private readonly ProblemTracker _alerted = new();
     private readonly EventWaitHandle _manageSignal;
     // Usage: one long-lived client (and its handler) for the life of the tray, polled on a background task.
@@ -68,6 +69,8 @@ sealed class TrayContext : ApplicationContext
 
     public TrayContext(bool openProfiles = false)
     {
+        _launcherHotkey = new LauncherHotkeyController(_hotkey, ReportHotkeyInUse,
+            now => QueueNotices([TrayText.HotkeyChanged(now)], now: true));
         if (SynchronizationContext.Current == null)
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         _ui = SynchronizationContext.Current!;
@@ -126,7 +129,7 @@ sealed class TrayContext : ApplicationContext
         _icon.BalloonTipClicked += (_, _) => { if (_balloonClick is { } click) Guard(click); };
 
         _hotkey.Pressed += () => Guard(OpenLauncher);
-        ApplyLauncherHotkey(ReadLauncherHotkey());
+        _launcherHotkey.Apply(ReadLauncherHotkey());
 
         _debounce.Tick += (_, _) =>
         {
@@ -393,6 +396,7 @@ sealed class TrayContext : ApplicationContext
         if (cfg != null)
         {
             try { EnsureWatchers(cfg); } catch (Exception e) when (e is IOException or ArgumentException) { }
+            _launcherHotkey.Sync(Hotkey.FromConfig(cfg.LauncherHotkey)); // a hand-edited config.json
             RefreshProfiles();
         }
         if (_configError is { } err)
@@ -801,35 +805,29 @@ sealed class TrayContext : ApplicationContext
         catch (Exception e) when (e is ClauderooException or IOException or UnauthorizedAccessException) { return Hotkey.FromConfig(null); }
     }
 
-    /// <summary>Registers the hotkey (or releases it when off). Says so once when another app already has it.</summary>
-    private void ApplyLauncherHotkey(Hotkey? hotkey)
+    private void ReportHotkeyInUse(string hotkey)
     {
-        if (hotkey is not { } h) { _hotkey.Unregister(); return; }
-        if (_hotkey.Register(h)) return;
-        var text = TrayText.HotkeyInUse(h.ToString());
+        var text = TrayText.HotkeyInUse(hotkey);
         AppLog.Warn("Tray: " + text);
         AddRecent([text]);
         Balloon(text, ToolTipIcon.Warning);
     }
 
-    /// <summary>Settings › Folder launcher hotkey…: the dialog, then saved inside the write gate and registered.</summary>
+    /// <summary>Settings › Folder launcher hotkey…: the dialog, then the new hotkey is registered, and saved inside the write gate only when it registered.</summary>
     private async Task ChooseLauncherHotkeyAsync()
     {
+        if (HotkeyDialog.ActivateOpen()) return; // a second click while it is open
         try
         {
             var cfg = RequireConfig();
             if (cfg == null) return;
             var current = Hotkey.FromConfig(cfg.LauncherHotkey);
-            // Released while the dialog is open, or pressing the current shortcut would open the launcher instead of being captured.
-            _hotkey.Unregister();
-            var value = HotkeyDialog.Ask(current?.ToString());
-            if (value == null) { ApplyLauncherHotkey(current); return; }
-            var stored = value == Hotkey.Default ? null : value; // the default is "not set", so it follows future defaults
-            try { await _gate.RunAsync(() => { _pm.SetLauncherHotkey(stored); return true; }); }
-            catch { ApplyLauncherHotkey(current); throw; }
-            var now = Hotkey.FromConfig(stored);
-            ApplyLauncherHotkey(now);
-            QueueNotices([TrayText.HotkeyChanged(now?.ToString())], now: true);
+            _launcherHotkey.Suspend(); // or pressing the current shortcut would open the launcher instead of being captured
+            string? value;
+            try { value = HotkeyDialog.Ask(current?.ToString()); }
+            catch { _launcherHotkey.Resume(); throw; }
+            if (value == null) { _launcherHotkey.Resume(); return; }
+            await _launcherHotkey.ChangeAsync(value, stored => _gate.RunAsync(() => { _pm.SetLauncherHotkey(stored); return true; }));
         }
         catch (Exception e) { ReportError(e); }
     }
