@@ -151,4 +151,37 @@ public class ShortcutDialogTests : IDisposable
 
         Assert.NotNull(dlg.CreatedPath);
     }
+
+    [Fact]
+    public void StartClaude_OnlyForVsCode_DefaultTicked()
+    {
+        using var dlg = Make(_app);
+        dlg.KindForTest = ShortcutKind.Terminal;
+        Assert.False(dlg.StartClaudeVisibleForTest);
+        dlg.KindForTest = ShortcutKind.VsCode;
+        Assert.True(dlg.StartClaudeVisibleForTest);
+        Assert.True(dlg.StartClaudeForTest);
+    }
+
+    [Fact]
+    public void Create_VsCodeStartClaude_WritesFlag()
+    {
+        using var dlg = Make(_app);
+        dlg.KindForTest = ShortcutKind.VsCode;
+        dlg.StartClaudeForTest = true;
+        dlg.CreateForTest();
+
+        Assert.EndsWith("--claude", DesktopShortcut.Read(dlg.CreatedPath!).Arguments);
+    }
+
+    [Fact]
+    public void Create_VsCodeUnticked_NoFlag()
+    {
+        using var dlg = Make(_app);
+        dlg.KindForTest = ShortcutKind.VsCode;
+        dlg.StartClaudeForTest = false;
+        dlg.CreateForTest();
+
+        Assert.DoesNotContain("--claude", DesktopShortcut.Read(dlg.CreatedPath!).Arguments);
+    }
 }

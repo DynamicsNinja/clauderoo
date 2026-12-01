@@ -16,9 +16,14 @@ sealed class ShortcutDialog : Form
     private readonly TextBox _folder = new() { ReadOnly = true, Dock = DockStyle.Fill, AccessibleName = "Folder" };
     private readonly RadioButton _terminal = new() { Text = "&Terminal", Checked = true, AutoSize = true };
     private readonly RadioButton _vsCode = new() { Text = "&VS Code", AutoSize = true };
+    private readonly CheckBox _startClaude = new()
+    {
+        Text = "Start Claude in VS Code's terminal", Checked = true, AutoSize = true, Visible = false, UseMnemonic = false,
+    };
     private readonly TextBox _name = new() { Dock = DockStyle.Fill, AccessibleName = "Name" };
     private readonly GlyphLabel _error = new() { GlyphSize = 14 };
     private readonly Button _create;
+    private bool _startClaudeShown; // Visible reads false until the dialog itself is shown
     private bool _nameEdited;
     private bool _settingName;
     private bool _creating;
@@ -75,6 +80,8 @@ sealed class ShortcutDialog : Form
         _terminal.Margin = Scaled(0, 0, 12, 0);
         _vsCode.Margin = Padding.Empty;
         kinds.Controls.AddRange([_terminal, _vsCode]);
+        _startClaude.Margin = Scaled(0, 0, 0, 9);
+        _vsCode.CheckedChanged += (_, _) => _startClaude.Visible = _startClaudeShown = _vsCode.Checked;
 
         _name.Margin = Scaled(0, 3, 0, 3);
         // One line is always reserved for the error, so the dialog doesn't jump.
@@ -98,6 +105,7 @@ sealed class ShortcutDialog : Form
         layout.Controls.Add(folderRow);
         layout.Controls.Add(Caption("Opens in"));
         layout.Controls.Add(kinds);
+        layout.Controls.Add(_startClaude);
         layout.Controls.Add(Caption("Name"));
         layout.Controls.Add(_name);
         layout.Controls.Add(_error);
@@ -169,7 +177,7 @@ sealed class ShortcutDialog : Form
             else if (_terminalProblem(_folder.Text) is { } problem) throw new ClauderooException(problem);
             var path = DesktopShortcut.PathFor(_desktopDir, _name.Text.Trim());
             if (File.Exists(path) && !_confirmReplace(this, path)) return;
-            DesktopShortcut.Write(path, Kind, _profile, _folder.Text, _trayExe());
+            DesktopShortcut.Write(path, Kind, _profile, _folder.Text, _trayExe(), _startClaude.Checked);
             CreatedPath = path;
         }
         catch (ClauderooException e)
@@ -198,6 +206,9 @@ sealed class ShortcutDialog : Form
     internal string NameForTest { get => _name.Text; set => _name.Text = value; }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal ShortcutKind KindForTest { get => Kind; set { _vsCode.Checked = value == ShortcutKind.VsCode; _terminal.Checked = !_vsCode.Checked; } }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool StartClaudeForTest { get => _startClaude.Checked; set => _startClaude.Checked = value; }
+    internal bool StartClaudeVisibleForTest => _startClaudeShown;
     internal bool CreateEnabledForTest => _create.Enabled;
     internal string ErrorForTest => _error.Text;
     internal void CreateForTest() => Create();
