@@ -1,0 +1,37 @@
+using Clauderoo.Tray;
+
+namespace Clauderoo.Core.Tests;
+
+public class ShortcutLaunchTests
+{
+    [Fact] public void CliArgs_Terminal() =>
+        Assert.Equal(["run", "work", @"C:\a b", "--tab"], ShortcutLaunch.CliArgs(["--launch", "terminal", "work", @"C:\a b"]));
+    [Fact] public void CliArgs_Code() =>
+        Assert.Equal(["code", "work", @"C:\a"], ShortcutLaunch.CliArgs(["--launch", "code", "work", @"C:\a"]));
+    [Theory, InlineData("cursor"), InlineData("")]
+    public void CliArgs_UnknownKind_Null(string kind) => Assert.Null(ShortcutLaunch.CliArgs(["--launch", kind, "w", @"C:\a"]));
+    [Fact] public void CliArgs_WrongCount_Null() => Assert.Null(ShortcutLaunch.CliArgs(["--launch", "terminal", "w"]));
+    [Fact] public void Run_CliFails_ShowsItsError()
+    {
+        string? shown = null;
+        var code = ShortcutLaunch.Run(["--launch", "terminal", "gone", @"C:\a"], _ => (1, "Unknown profile 'gone'. Known: work.\n"), s => shown = s);
+        Assert.Equal(1, code); Assert.Equal("Unknown profile 'gone'. Known: work.", shown);
+    }
+    [Fact] public void Run_Broken_ShowsBrokenMessage_DoesNotRunCli()
+    {
+        var ran = false; string? shown = null;
+        Assert.Equal(2, ShortcutLaunch.Run(["--launch", "x"], _ => { ran = true; return (0, ""); }, s => shown = s));
+        Assert.False(ran); Assert.StartsWith("This shortcut is broken.", shown);
+    }
+    [Fact] public void Run_Success_ShowsNothing() =>
+        Assert.Equal(0, ShortcutLaunch.Run(["--launch", "code", "w", @"C:\a"], _ => (0, ""), _ => Assert.Fail("no message")));
+
+    [Fact] public void Finish_ExitedNonZero_PipeNeverCloses_ReturnsCodeAndTextSoFar()
+    {
+        var never = new TaskCompletionSource().Task;
+        var (code, err) = ShortcutLaunch.Finish(Task.FromResult(true), () => 1, never, () => "Folder not found", TimeSpan.FromMilliseconds(50));
+        Assert.Equal(1, code); Assert.Equal("Folder not found", err);
+    }
+    [Fact] public void Finish_StillRunningAtLimit_IsNotAFailure() =>
+        Assert.Equal((0, ""), ShortcutLaunch.Finish(Task.FromResult(false), () => 1, Task.CompletedTask, () => "x", TimeSpan.Zero));
+}

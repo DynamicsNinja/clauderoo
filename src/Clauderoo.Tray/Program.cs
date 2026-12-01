@@ -9,6 +9,13 @@ static class Program
         if (args.Length == 1 && string.Equals(args[0], Clauderoo.Core.AutoSchedule.TrayArgument, StringComparison.OrdinalIgnoreCase))
             return HiddenAutoOnce.Run();
 
+        // A desktop shortcut: `--launch terminal|code <profile> <dir>`. Before the mutex, so it works with or without a running tray.
+        if (args.Length > 0 && string.Equals(args[0], Clauderoo.Core.DesktopShortcut.LaunchArgument, StringComparison.OrdinalIgnoreCase))
+        {
+            ApplicationConfiguration.Initialize();
+            return ShortcutLaunch.RunHidden(args);
+        }
+
         var manage = args.Any(a => string.Equals(a, "--manage", StringComparison.OrdinalIgnoreCase));
 
         var restarted = args.Any(a => string.Equals(a, Clauderoo.Core.TrayInstance.RestartedArgument, StringComparison.OrdinalIgnoreCase));
