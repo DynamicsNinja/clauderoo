@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
 ### Added
 - **Desktop shortcut…** on the profile manager's Folders tab: an icon that starts Claude as that profile in a chosen folder, in your terminal or in VS Code.
 
@@ -134,7 +136,8 @@ First public release.
 - `cr version`, `cr upgrade` and `cr uninstall`.
 - Release builds from GitHub Actions, with a draft winget manifest.
 
-[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/DynamicsNinja/clauderoo/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/DynamicsNinja/clauderoo/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.3.2...v0.4.0
