@@ -24,6 +24,8 @@ public static class VsCodeTasks
 
     public static string FileIn(string dir) => Path.Combine(dir, ".vscode", "tasks.json");
 
+    // presentation: reveal stays "always" because Claude's own terminal is the point of the task and must show.
+    // close:true closes the terminal when the task ends, which also closes a failed run's terminal (its error vanishes with it).
     private static JsonObject NewTask() => new()
     {
         ["label"] = Label,

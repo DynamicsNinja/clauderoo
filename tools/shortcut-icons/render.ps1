@@ -52,11 +52,14 @@ Add-Type -AssemblyName System.Drawing
 $tmp = Join-Path ([IO.Path]::GetTempPath()) 'clauderoo-render'
 $profileDir = Join-Path ([IO.Path]::GetTempPath()) 'clauderoo-edge-profile'  # own profile: never touches the user's running Edge
 New-Item -ItemType Directory -Force $tmp | Out-Null
+try {
 foreach ($svg in Get-ChildItem $svgDir -Filter *.svg) {
     $id = $svg.BaseName
     $inner = (Get-Content $svg.FullName -Raw) -replace '^<svg[^>]*>', '' -replace '</svg>\s*$', ''
     foreach ($n in $sizes) {
         # Thicker strokes at small sizes so 16/24 px stay legible (3.2 units is under 1 px at 16 px).
+        # The CSS rule below deliberately overrides EVERY element's own stroke-width (optical sizing per output size),
+        # so a stroke-width written into an SVG is ignored here.
         $sw = switch ($n) { 16 { 5.2 } 24 { 4 } default { 3.2 } }
         $html = "<!doctype html><html><style>path,circle,ellipse,rect{stroke-width:$sw}</style><body style=`"margin:0;background:transparent;overflow:hidden`">" +
                 "<svg xmlns=`"http://www.w3.org/2000/svg`" viewBox=`"0 0 64 64`" width=`"$n`" height=`"$n`" style=`"display:block`">" +
@@ -71,12 +74,22 @@ foreach ($svg in Get-ChildItem $svgDir -Filter *.svg) {
             ([Uri]$page).AbsoluteUri | Out-Null
         $deadline = (Get-Date).AddSeconds(20)
         while (-not (Test-Path $shot) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
-        Start-Sleep -Milliseconds 100
-        $full = [Drawing.Bitmap]::FromFile($shot)
+        # The file can appear before Edge has finished writing it: retry loading it (bounded) instead of a fixed sleep.
+        $full = $null
+        for ($try = 0; $try -lt 50 -and -not $full; $try++) {
+            try { $full = [Drawing.Bitmap]::FromFile($shot) }
+            catch { Start-Sleep -Milliseconds 100 }
+        }
+        if (-not $full) { throw "Could not load the screenshot $shot" }
         $crop = $full.Clone((New-Object Drawing.Rectangle 0, 0, $n, $n), [Drawing.Imaging.PixelFormat]::Format32bppArgb)
         $full.Dispose()
         $crop.Save((Join-Path $pngDir "$id-$n.png"), [Drawing.Imaging.ImageFormat]::Png)
         $crop.Dispose()
     }
     Write-Host "rendered $id"
+}
+}
+finally {
+    # Temp files only; never touches any running Edge.
+    Remove-Item $tmp, $profileDir, $pyFile -Recurse -Force -ErrorAction SilentlyContinue
 }

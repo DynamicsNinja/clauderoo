@@ -61,6 +61,8 @@ public class ShortcutIconsTests
     {
         using var bmp = ShortcutIcons.Thumbnail("code", Color.Gray, target, Fake);
         Assert.Equal(new Size(target, target), bmp.Size);
+        Assert.True(bmp.GetPixel(target / 2, target / 2).A > 0);          // the picture, inside the front square
+        Assert.Equal(255, bmp.GetPixel(target / 5, target * 4 / 5).A);    // front square, clear of the picture
     }
 
     [Fact]
@@ -92,7 +94,8 @@ public class ShortcutIconsTests
     {
         using var h = new TempHome();
         var path = ShortcutIcons.EnsureIcon(h.Paths, "code", "ocean", Fake);
-        Assert.Equal(Path.Combine(h.Paths.Root, "icons", "code-ocean.ico"), path);
+        Assert.Equal(Path.Combine(h.Paths.Root, "icons"), h.Paths.IconsDir);
+        Assert.Equal(Path.Combine(h.Paths.IconsDir, "code-ocean.ico"), path);
         Assert.True(File.Exists(path));
         File.SetLastWriteTimeUtc(path, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         var before = File.GetLastWriteTimeUtc(path);
@@ -108,6 +111,17 @@ public class ShortcutIconsTests
         File.Delete(path);
         ShortcutIcons.EnsureIcon(h.Paths, "code", "ocean", Fake);
         Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public void EnsureIcon_ZeroByteFile_IsRegenerated()
+    {
+        using var h = new TempHome();
+        Directory.CreateDirectory(h.Paths.IconsDir);
+        var path = Path.Combine(h.Paths.IconsDir, "code-ocean.ico");
+        File.WriteAllBytes(path, []);
+        Assert.Equal(path, ShortcutIcons.EnsureIcon(h.Paths, "code", "ocean", Fake));
+        Assert.True(new FileInfo(path).Length > 0);
     }
 
     [Fact]

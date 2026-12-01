@@ -141,6 +141,22 @@ public class EditorLaunchTests
     }
 
     [Fact]
+    public void MarkerMatches_ThroughJunction()
+    {
+        using var h = new TempHome();
+        var real = Path.Combine(h.Dir, "real");
+        Directory.CreateDirectory(Path.Combine(real, "sub"));
+        var link = Path.Combine(h.Dir, "link");
+        Junction.Create(link, real);
+
+        Assert.True(EditorLaunch.MarkerMatches(real, link));
+        Assert.True(EditorLaunch.MarkerMatches(link, real));
+        Assert.True(EditorLaunch.MarkerMatches(Path.Combine(link, "sub"), Path.Combine(real, "sub")));
+        Assert.False(EditorLaunch.MarkerMatches(real, Path.Combine(link, "sub")));
+        Assert.False(EditorLaunch.MarkerMatches(real, Path.Combine(h.Dir, "missing")));
+    }
+
+    [Fact]
     public void MarkerMatches_FullPathCaseAndTrailingSeparatorInsensitive()
     {
         Assert.True(EditorLaunch.MarkerMatches(@"C:\Proj", @"c:\proj\"));

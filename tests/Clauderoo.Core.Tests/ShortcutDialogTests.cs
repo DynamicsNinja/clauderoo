@@ -57,6 +57,45 @@ public class ShortcutDialogTests : IDisposable
     }
 
     [Fact]
+    public void UnknownPicture_Throws()
+    {
+        using var dlg = Make(_app);
+        Assert.Throws<ArgumentException>(() => dlg.PictureForTest = "nope");
+        Assert.Null(dlg.PictureForTest);
+    }
+
+    [Fact]
+    public void Create_DefaultEnsureIcon_WritesIconUnderIconsDir()
+    {
+        using var dlg = Make(_app); // no ensureIcon seam: the real composer and embedded pictures
+        dlg.PictureForTest = "code";
+        dlg.ColourForTest = "ocean";
+        dlg.CreateForTest();
+
+        var expected = Path.Combine(new ClauderooPaths(_root).IconsDir, "code-ocean.ico");
+        Assert.NotNull(dlg.CreatedPath);
+        Assert.True(File.Exists(expected));
+        Assert.Equal(expected, DesktopShortcut.Read(dlg.CreatedPath!).IconPath);
+        Assert.False(dlg.IconFellBackForTest);
+    }
+
+    [Fact]
+    public void FolderTextbox_OpensWithNothingSelected()
+    {
+        var deep = Path.Combine(_root, new string('d', 120));
+        Directory.CreateDirectory(deep);
+        using var dlg = Make(deep);
+        dlg.Show();
+        try
+        {
+            for (var i = 0; i < 5; i++) Application.DoEvents();
+            Assert.Equal(0, dlg.FolderSelectionLengthForTest);
+            Assert.Equal(deep.Length, dlg.FolderSelectionStartForTest);
+        }
+        finally { dlg.Close(); }
+    }
+
+    [Fact]
     public void Tiles_And_Swatches_HaveNames()
     {
         using var dlg = Make(_app);

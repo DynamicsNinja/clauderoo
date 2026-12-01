@@ -37,6 +37,7 @@ sealed class ShortcutDialog : Form
     private readonly List<RadioButton> _tiles = [];
     private readonly List<ColourSwatch> _swatches = [];
     private readonly List<Bitmap> _tileImages = [];
+    private readonly ToolTip _tip = new();
     private readonly PictureBox _preview = new() { SizeMode = PictureBoxSizeMode.CenterImage, AccessibleName = "Icon preview" };
     private string? _picture;
     private string _colour = DefaultColour;
@@ -167,6 +168,7 @@ sealed class ShortcutDialog : Form
             _preview.Image = null;
             foreach (var image in _tileImages) image.Dispose();
             _tileImages.Clear();
+            _tip.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -175,7 +177,7 @@ sealed class ShortcutDialog : Form
     // Tiles and swatches are radio buttons sharing a parent per strip, so Tab lands on the chosen one and the arrow keys move within it.
     private TableLayoutPanel BuildIconRow(int width)
     {
-        var tip = new ToolTip();
+        var tip = _tip;
         var tileImage = LogicalToDeviceUnits(28);
         var tileSize = new Size(LogicalToDeviceUnits(34), LogicalToDeviceUnits(34));
         var stripWidth = width - LogicalToDeviceUnits(64 + 16);
@@ -325,9 +327,23 @@ sealed class ShortcutDialog : Form
 
     private ShortcutKind Kind => _vsCode.Checked ? ShortcutKind.VsCode : ShortcutKind.Terminal;
 
+    // Focus selects a textbox's whole text, which hides the end of a long folder path; caret at the end, nothing selected.
+    private void ClearFolderSelection()
+    {
+        _folder.SelectionStart = _folder.Text.Length;
+        _folder.SelectionLength = 0;
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ClearFolderSelection();
+    }
+
     private void SetFolder(string dir)
     {
         _folder.Text = dir;
+        ClearFolderSelection();
         if (!_nameEdited) SetName(dir.Length == 0 ? "" : DesktopShortcut.DefaultName(_profile, dir));
         UpdateCreate();
     }
@@ -367,6 +383,8 @@ sealed class ShortcutDialog : Form
             else if (_terminalProblem(_folder.Text) is { } problem) throw new ClauderooException(problem);
             var path = DesktopShortcut.PathFor(_desktopDir, _name.Text.Trim());
             if (File.Exists(path) && !_confirmReplace(this, path)) return;
+            // The task is written before the .lnk on purpose: an existing .lnk must not be overwritten before the user can decline
+            // the "no task" prompt below, and an orphan task is harmless because code-session only starts Claude when the marker is set.
             // The tray discards the CLI's output, so what the CLI would say about tasks.json is checked here, while the user is looking.
             if (Kind == ShortcutKind.VsCode && _startClaude.Checked && !AddTask()) return;
             var icon = ChosenIcon();
@@ -447,7 +465,12 @@ sealed class ShortcutDialog : Form
     internal string? PictureForTest
     {
         get => _picture;
-        set => _tiles[value is null ? 0 : 1 + ShortcutIcons.Pictures.ToList().FindIndex(p => p.Id == value)].Checked = true;
+        set
+        {
+            var index = value is null ? -1 : ShortcutIcons.Pictures.ToList().FindIndex(p => p.Id == value);
+            if (value is not null && index < 0) throw new ArgumentException($"Unknown picture '{value}'.", nameof(value));
+            _tiles[index + 1].Checked = true;
+        }
     }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal string ColourForTest
@@ -458,6 +481,8 @@ sealed class ShortcutDialog : Form
     internal bool ColoursEnabledForTest => _swatches.All(s => s.Enabled);
     internal IReadOnlyList<string> IconTileNamesForTest => _tiles.Select(t => t.AccessibleName!).ToList();
     internal IReadOnlyList<string> ColourNamesForTest => _swatches.Select(s => s.AccessibleName!).ToList();
+    internal int FolderSelectionLengthForTest => _folder.SelectionLength;
+    internal int FolderSelectionStartForTest => _folder.SelectionStart;
     internal bool IconFellBackForTest => IconFellBack;
     internal bool CreateEnabledForTest => _create.Enabled;
     internal string ErrorForTest => _error.Text;

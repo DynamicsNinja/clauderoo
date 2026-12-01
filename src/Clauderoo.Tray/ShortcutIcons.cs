@@ -67,7 +67,10 @@ internal static class ShortcutIcons
                 g.FillPath(front, path);
 
             using var pic = loadPicture(picture, size);
-            g.DrawImage(pic, new Rectangle(0, 0, size, size));
+            // Pixel-rect overload with flipped edge tiles, so bicubic sampling doesn't bleed transparent edge pixels in.
+            using var attrs = new ImageAttributes();
+            attrs.SetWrapMode(WrapMode.TileFlipXY);
+            g.DrawImage(pic, new Rectangle(0, 0, size, size), 0, 0, pic.Width, pic.Height, GraphicsUnit.Pixel, attrs);
             return bmp;
         }
         catch { bmp.Dispose(); throw; }
@@ -125,9 +128,9 @@ internal static class ShortcutIcons
     {
         if (Pictures.All(p => p.Id != picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
         if (Colors.All(c => c.Id != colour)) throw new ArgumentException($"Unknown colour '{colour}'.", nameof(colour));
-        var dir = Path.Combine(paths.Root, "icons");
+        var dir = paths.IconsDir;
         var file = Path.Combine(dir, $"{picture}-{colour}.ico");
-        if (File.Exists(file)) return file;
+        if (File.Exists(file) && new FileInfo(file).Length > 0) return file; // a zero-byte file is a failed earlier write
         Directory.CreateDirectory(dir);
         AtomicFile.WriteAllBytes(file, ComposeIco(picture, colour, loadPicture ?? LoadEmbedded));
         return file;

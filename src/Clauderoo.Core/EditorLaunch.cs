@@ -28,9 +28,36 @@ public static partial class EditorLaunch
     public static bool MarkerMatches(string? marker, string cwd)
     {
         if (string.IsNullOrEmpty(marker)) return false;
-        try { return MarkerPath(marker).Equals(MarkerPath(cwd), StringComparison.OrdinalIgnoreCase); }
+        try
+        {
+            if (MarkerPath(marker).Equals(MarkerPath(cwd), StringComparison.OrdinalIgnoreCase)) return true;
+        }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        // Fallback only: the same folder reached through a junction or symlink, or by its 8.3 name.
+        try { return FinalPath(marker).Equals(FinalPath(cwd), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception) { return false; }
     }
+
+    // Resolves links one segment at a time, then expands 8.3 short names.
+    private static string FinalPath(string path)
+    {
+        var full = MarkerPath(path);
+        var root = Path.GetPathRoot(full) ?? throw new ArgumentException("No root.");
+        var current = root;
+        foreach (var segment in full[root.Length..].Split(['\\', '/'],StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            var target = new DirectoryInfo(current).ResolveLinkTarget(returnFinalTarget: true);
+            if (target is not null) current = target.FullName;
+        }
+        var buffer = new char[1024];
+        var n = GetLongPathName(current, buffer, buffer.Length);
+        if (n > 0 && n < buffer.Length) current = new string(buffer, 0, (int)n);
+        return current.TrimEnd('\\', '/');
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "GetLongPathNameW")]
+    private static extern uint GetLongPathName(string shortPath, [System.Runtime.InteropServices.Out] char[] longPath, int bufferLength);
 
     // code.cmd ends with: "%~dp0..\Code.exe" "%~dp0..\<commit>\resources\app\out\cli.js" %*
     [GeneratedRegex(@"""%~dp0(?<exe>[^""]+?\.exe)""\s+""%~dp0(?<js>[^""]+?\.js)""", RegexOptions.IgnoreCase)]
