@@ -61,7 +61,7 @@ public static partial class Commands
   config [terminal wt|conhost] [shell cmd|pwsh|powershell]
                                       show or set where new tabs open and which shell runs them
   wt-profiles [--remove]              add (or remove) a Windows Terminal profile for each clauderoo profile
-  code [name] [dir] [--cursor | --editor <exe>]
+  code [name] [dir] [--cursor | --editor <exe>] [--claude]
                                       open VS Code (or Cursor) with the profile, for the Claude Code extension
   auto --schedule [on|off] [--every N]
                                       run 'auto --once' every N minutes (default 10) as a Task Scheduler task;
@@ -92,13 +92,14 @@ public static partial class Commands
         Func<LaunchSpec, int> startNewWindow, Func<LaunchSpec, int> runInPlace, bool? wtAvailable = null, string? claudePath = null,
         Func<string?>? readSecret = null, Func<CancellationTokenSource, IDisposable>? hookCancel = null, ReleaseHooks? hooks = null,
         UsageClient? usage = null, Func<DateTimeOffset>? clock = null, Func<string, bool>? clipboard = null,
-        TextReader? mcpInput = null)
+        TextReader? mcpInput = null, Func<string, string?>? getEnv = null)
     {
         try
         {
             Func<string, string?> secretReader = readSecret is null ? ReadSecretFromConsole : _ => readSecret();
             var code = Dispatch(args, output, err, pm, startNewWindow, runInPlace, wtAvailable, claudePath, secretReader,
-                hookCancel ?? HookConsoleCancel, hooks, usage, clock ?? (() => DateTimeOffset.UtcNow), clipboard, mcpInput);
+                hookCancel ?? HookConsoleCancel, hooks, usage, clock ?? (() => DateTimeOffset.UtcNow), clipboard, mcpInput,
+                getEnv ?? Environment.GetEnvironmentVariable);
             if (code == 0) TerminalCommands.AfterCommand(args, pm);
             return code;
         }
@@ -135,17 +136,32 @@ public static partial class Commands
     public static readonly string[] KnownCommands = ["init", "add", "list", "start", "run", "default", "own", "share", "remove", "restore", "rename",
         "status", "tray", "autostart", "install", "provider", "env", "check", "apikey", "forget", "manage", "map", "unmap", "maps", "which",
         "version", "upgrade", "uninstall", "usage", "auto", "export", "import", "sessions", "resume", "mcp", "doctor", "completion",
-        "removed", "purge", "logs", "config", "wt-profiles", "code", .. SetupCommands.Names, .. SharingCommands.Names,
+        "removed", "purge", "logs", "config", "wt-profiles", "code", "code-session", .. SetupCommands.Names, .. SharingCommands.Names,
         "__complete"];
 
     // --json before any "--" belongs to clauderoo; after it, it belongs to claude.
     private static bool WantsJson(string[] args) =>
         args.Length > 0 && JsonCommands.Contains(args[0]) && args.TakeWhile(a => a != "--").Skip(1).Contains("--json");
 
+    /// <summary>Runs Claude in this terminal as <paramref name="profile"/>: what `start` and `run` do without --tab.</summary>
+    private static int StartInPlace(ClauderooConfig cfg, ProfileManager pm, string profile, string dir, List<string> claudeArgs,
+        string? claudePath, bool isolated, TextWriter output, Func<LaunchSpec, int> runInPlace, Func<string, bool>? dropEnv = null)
+    {
+        // A token profile's token is decrypted here, just before launch, into the child's environment only.
+        var spec = pm.WithToken(Launcher.InPlace(cfg, pm.Paths, profile, dir, claudeArgs, claudePath, isolated), profile);
+        if (dropEnv is not null) spec = spec with { DropEnv = dropEnv };
+        if (isolated && pm.PrepareIsolated(profile).FirstRun)
+            output.WriteLine($"First isolated run for {profile}: log in once; later runs reuse it.");
+        // Claude takes a few seconds to load its plugins and MCP servers; say so instead of a silent terminal.
+        output.WriteLine($"Starting Claude as {profile}{(isolated ? " (isolated)" : "")} in {dir}. This can take a few seconds...");
+        output.Flush();
+        return runInPlace(spec);
+    }
+
     private static int Dispatch(string[] args, TextWriter output, TextWriter err, ProfileManager pm,
         Func<LaunchSpec, int> startNewWindow, Func<LaunchSpec, int> runInPlace, bool? wtAvailable, string? claudePath,
         Func<string, string?> readSecret, Func<CancellationTokenSource, IDisposable> hookCancel, ReleaseHooks? hooks, UsageClient? usage,
-        Func<DateTimeOffset> clock, Func<string, bool>? clipboard, TextReader? mcpInput)
+        Func<DateTimeOffset> clock, Func<string, bool>? clipboard, TextReader? mcpInput, Func<string, string?> getEnv)
     {
         if (args.Length == 0 || args[0] is "help" or "--help" or "-h" or "/?")
         {
@@ -267,17 +283,7 @@ public static partial class Commands
                     if (AskAboutMapping(cfg, pm, profile, dir, ask, output) is not { } chosen) return 1;
                     profile = chosen;
                 }
-                if (!tab)
-                {
-                    // A token profile's token is decrypted here, just before launch, into the child's environment only.
-                    var spec = pm.WithToken(Launcher.InPlace(cfg, pm.Paths, profile, dir, claudeArgs, claudePath, isolated), profile);
-                    if (isolated && pm.PrepareIsolated(profile).FirstRun)
-                        output.WriteLine($"First isolated run for {profile}: log in once; later runs reuse it.");
-                    // Claude takes a few seconds to load its plugins and MCP servers; say so instead of a silent terminal.
-                    output.WriteLine($"Starting Claude as {profile}{(isolated ? " (isolated)" : "")} in {dir}. This can take a few seconds...");
-                    output.Flush();
-                    return runInPlace(spec);
-                }
+                if (!tab) return StartInPlace(cfg, pm, profile, dir, claudeArgs, claudePath, isolated, output, runInPlace);
                 // The new tab runs `run <profile> [--isolated]`, which prepares the folder and injects any token itself,
                 // so the token never appears on a command line.
                 startNewWindow(Launcher.NewWindow(cfg, pm.Paths, profile, dir, claudeArgs, wtAvailable ?? Launcher.WtAvailable(), isolated: isolated));
@@ -325,6 +331,22 @@ public static partial class Commands
                 return TerminalCommands.WtProfiles(pos, output, pm);
             case "code":
                 return TerminalCommands.Code(pos, claudeArgs, output, pm, startNewWindow);
+            case "code-session":
+            {
+                // Run by the folder-open task `code --claude` adds. Only a window opened with --claude carries the marker (the
+                // folder it was opened for, so another folder opened from that window doesn't start Claude);
+                // CLAUDEROO_PROFILE alone is inherited by every terminal in a window opened for a profile.
+                if (pos.Count > 0 || claudeArgs.Count > 0) throw new ClauderooException("Usage: clauderoo code-session");
+                var session = getEnv(WhichProfile.SessionVar);
+                if (!EditorLaunch.MarkerMatches(getEnv(EditorLaunch.StartClaudeVar), Environment.CurrentDirectory) || string.IsNullOrEmpty(session))
+                {
+                    output.WriteLine("Not opened by clauderoo with --claude; nothing to start.");
+                    return 0;
+                }
+                return StartInPlace(pm.Config, pm, session, Environment.CurrentDirectory, claudeArgs, claudePath, false, output, runInPlace,
+                    // Claude and what it spawns shouldn't inherit the marker.
+                    n => n.Equals(EditorLaunch.StartClaudeVar, StringComparison.OrdinalIgnoreCase));
+            }
             case "sessions":
                 return SessionsCmd(pos, output, pm, json);
             case "resume":

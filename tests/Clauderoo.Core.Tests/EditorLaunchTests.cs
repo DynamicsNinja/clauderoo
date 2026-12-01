@@ -122,4 +122,71 @@ public class EditorLaunchTests
         Assert.Equal(@"C:\e\Code.exe", psi.FileName);
         Assert.Equal(new[] { @"C:\e\cli.js", "--new-window", @"C:\p" }, psi.ArgumentList);
     }
+
+    [Fact]
+    public void Spec_StartClaude_SetsMarker()
+    {
+        using var home = new TempHome();
+        var s = EditorLaunch.Spec(Cfg(), home.Paths, "work", @"C:\p", new EditorCommand(@"C:\e\Code.exe", [], false), startClaude: true);
+        Assert.Equal(@"C:\p", s.ExtraEnv!["CLAUDEROO_START_CLAUDE"]);
+        Assert.Equal(@"C:\p", Launcher.StartInfo(s).Environment["CLAUDEROO_START_CLAUDE"]);
+    }
+
+    [Fact]
+    public void Spec_StartClaude_MarkerIsTheNormalizedFullPath()
+    {
+        using var home = new TempHome();
+        var s = EditorLaunch.Spec(Cfg(), home.Paths, "work", @"C:\q\..\p\", new EditorCommand(@"C:\e\Code.exe", [], false), startClaude: true);
+        Assert.Equal(@"C:\p", s.ExtraEnv!["CLAUDEROO_START_CLAUDE"]);
+    }
+
+    [Fact]
+    public void MarkerMatches_ThroughJunction()
+    {
+        using var h = new TempHome();
+        var real = Path.Combine(h.Dir, "real");
+        Directory.CreateDirectory(Path.Combine(real, "sub"));
+        var link = Path.Combine(h.Dir, "link");
+        Junction.Create(link, real);
+
+        Assert.True(EditorLaunch.MarkerMatches(real, link));
+        Assert.True(EditorLaunch.MarkerMatches(link, real));
+        Assert.True(EditorLaunch.MarkerMatches(Path.Combine(link, "sub"), Path.Combine(real, "sub")));
+        Assert.False(EditorLaunch.MarkerMatches(real, Path.Combine(link, "sub")));
+        Assert.False(EditorLaunch.MarkerMatches(real, Path.Combine(h.Dir, "missing")));
+    }
+
+    [Fact]
+    public void MarkerMatches_FullPathCaseAndTrailingSeparatorInsensitive()
+    {
+        Assert.True(EditorLaunch.MarkerMatches(@"C:\Proj", @"c:\proj\"));
+        Assert.False(EditorLaunch.MarkerMatches(@"C:\Proj", @"C:\Proj2"));
+        Assert.False(EditorLaunch.MarkerMatches(@"C:\Proj", @"C:\Proj\sub"));
+        Assert.False(EditorLaunch.MarkerMatches("", @"C:\Proj"));
+        Assert.False(EditorLaunch.MarkerMatches(null, @"C:\Proj"));
+        Assert.False(EditorLaunch.MarkerMatches("1", @"C:\Proj"));
+    }
+
+    [Fact]
+    public void StartInfo_ExtraEnvWinsOverDropEnvForTheSameKey()
+    {
+        Environment.SetEnvironmentVariable("CR_TEST_DROP_AND_SET", "inherited");
+        try
+        {
+            var spec = new LaunchSpec("x.exe", [], @"C:\", null, ExtraEnv: new Dictionary<string, string> { ["CR_TEST_DROP_AND_SET"] = "ours" },
+                DropEnv: n => n == "CR_TEST_DROP_AND_SET");
+            Assert.Equal("ours", Launcher.StartInfo(spec).Environment["CR_TEST_DROP_AND_SET"]);
+        }
+        finally { Environment.SetEnvironmentVariable("CR_TEST_DROP_AND_SET", null); }
+    }
+
+    [Fact]
+    public void Spec_NoStartClaude_DropsMarker()
+    {
+        using var home = new TempHome();
+        var s = EditorLaunch.Spec(Cfg(), home.Paths, "work", @"C:\p", new EditorCommand(@"C:\e\Code.exe", [], false));
+        // Set empty (not just dropped) so a running editor's inherited marker is overridden too.
+        Assert.Equal("", s.ExtraEnv!["CLAUDEROO_START_CLAUDE"]);
+        Assert.True(s.DropEnv!("CLAUDEROO_START_CLAUDE"));
+    }
 }

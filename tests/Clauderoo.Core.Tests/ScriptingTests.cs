@@ -55,9 +55,9 @@ public class ScriptingTests
         var help = Help(pm);
         var visible = Completion.VisibleCommands.ToHashSet();
         var known = Commands.KnownCommands.ToHashSet();
-        // Every command the help names is accepted, and every accepted command (but the alias and the hidden one) has help.
+        // Every command the help names is accepted, and every accepted command (but the alias and the hidden ones) has help.
         Assert.Empty(HelpCommands(help).Except(known).Except(["help"]));
-        Assert.Empty(known.Except(HelpCommands(help)).Except(["run", "__complete"]));
+        Assert.Empty(known.Except(HelpCommands(help)).Except(["run", "code-session", "__complete"]));
         // The completion data covers exactly the visible commands.
         Assert.Equal(visible.Except(["help"]).Order(), Completion.Words.Keys.Order());
         Assert.DoesNotContain("__complete", visible);

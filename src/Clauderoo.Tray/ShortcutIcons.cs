@@ -1,0 +1,147 @@
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using Clauderoo.Core;
+
+namespace Clauderoo.Tray;
+
+/// <summary>
+/// Desktop-shortcut icons: one of 20 white pictures on the clauderoo two-square shape in one of 20 colours, composed
+/// into a multi-size .ico and cached under <c>~/.clauderoo/icons</c>.
+/// </summary>
+internal static class ShortcutIcons
+{
+    public static readonly IReadOnlyList<(string Id, string Name)> Pictures =
+        "rocket leaf cat coffee planet star bolt flame moon sun mountain wave flower music game book code bug gear heart"
+            .Split(' ').Select(id => (id, Capitalise(id))).ToArray();
+
+    public static readonly IReadOnlyList<(string Id, string Name, Color Color)> Colors =
+    [
+        C("terracotta", "D97757"), C("ocean", "3B82C4"), C("forest", "2F9E5B"), C("plum", "9B59B6"),
+        C("amber", "E0A526"), C("teal", "1FA2A0"), C("rose", "D9577F"), C("indigo", "5865D9"),
+        C("slate", "5B6B7F"), C("lime", "7DB534"), C("coral", "F06A5A"), C("sky", "3FB1E3"),
+        C("grape", "6C4AB6"), C("mustard", "C99A1E"), C("mint", "38B58F"), C("ruby", "C0392B"),
+        C("cocoa", "8B5E3C"), C("magenta", "C2459E"), C("steel", "46779B"), C("graphite", "3F4650"),
+    ];
+
+    public static readonly int[] Sizes = [16, 24, 32, 48, 256];
+
+    private static string Capitalise(string s) => char.ToUpperInvariant(s[0]) + s[1..];
+
+    private static (string, string, Color) C(string id, string hex) =>
+        (id, Capitalise(id), Color.FromArgb(Convert.ToInt32(hex[..2], 16), Convert.ToInt32(hex[2..4], 16), Convert.ToInt32(hex[4..], 16)));
+
+    /// <summary>
+    /// The coloured two-square shape with the white picture on top. <paramref name="loadPicture"/> returns a square
+    /// bitmap of side <c>size</c> with the picture already placed where it lands on the icon; Render owns the bitmap
+    /// it gets back only for the duration of the call (it is disposed here).
+    /// </summary>
+    public static Bitmap Render(string picture, string colour, int size, Func<string, int, Bitmap> loadPicture)
+    {
+        if (Pictures.All(p => p.Id != picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
+        var color = Colors.FirstOrDefault(c => c.Id == colour);
+        if (color.Id is null) throw new ArgumentException($"Unknown colour '{colour}'.", nameof(colour));
+        return Render(picture, color.Color, size, loadPicture);
+    }
+
+    /// <summary>Render in an arbitrary colour (the dialog's neutral grey tiles); the id-based overload is the public face.</summary>
+    internal static Bitmap Render(string picture, Color color, int size, Func<string, int, Bitmap> loadPicture)
+    {
+        if (Pictures.All(p => p.Id != picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
+
+        var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        try
+        {
+            using var g = Graphics.FromImage(bmp);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.Clear(Color.Transparent);
+
+            var k = size / 64f;
+            using (var back = new SolidBrush(Color.FromArgb((int)Math.Round(255 * .45), color)))
+            using (var path = Rounded(18 * k, 4 * k, 42 * k, 42 * k, 9 * k))
+                g.FillPath(back, path);
+            using (var front = new SolidBrush(color))
+            using (var path = Rounded(4 * k, 18 * k, 42 * k, 42 * k, 9 * k))
+                g.FillPath(front, path);
+
+            using var pic = loadPicture(picture, size);
+            // Pixel-rect overload with flipped edge tiles, so bicubic sampling doesn't bleed transparent edge pixels in.
+            using var attrs = new ImageAttributes();
+            attrs.SetWrapMode(WrapMode.TileFlipXY);
+            g.DrawImage(pic, new Rectangle(0, 0, size, size), 0, 0, pic.Width, pic.Height, GraphicsUnit.Pixel, attrs);
+            return bmp;
+        }
+        catch { bmp.Dispose(); throw; }
+    }
+
+    /// <summary>
+    /// A <paramref name="target"/>-pixel square preview: rendered at the nearest icon size at or above it and scaled down,
+    /// because the picture sources only exist at <see cref="Sizes"/>. The caller disposes it.
+    /// </summary>
+    internal static Bitmap Thumbnail(string picture, Color color, int target, Func<string, int, Bitmap>? loadPicture = null)
+    {
+        var size = Sizes.FirstOrDefault(s => s >= target);
+        if (size == 0) size = Sizes[^1];
+        using var full = Render(picture, color, size, loadPicture ?? LoadEmbedded);
+        if (size == target) return new Bitmap(full);
+        var bmp = new Bitmap(target, target, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bmp);
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.Clear(Color.Transparent);
+        g.DrawImage(full, new Rectangle(0, 0, target, target));
+        return bmp;
+    }
+
+    private static GraphicsPath Rounded(float x, float y, float w, float h, float r)
+    {
+        var d = r * 2;
+        var p = new GraphicsPath();
+        p.AddArc(x, y, d, d, 180, 90);
+        p.AddArc(x + w - d, y, d, d, 270, 90);
+        p.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+        p.AddArc(x, y + h - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+
+    public static byte[] ComposeIco(string picture, string colour, Func<string, int, Bitmap> loadPicture)
+    {
+        var frames = new List<IcoFile.Frame>();
+        foreach (var size in Sizes)
+        {
+            using var bmp = Render(picture, colour, size, loadPicture);
+            using var ms = new MemoryStream();
+            bmp.Save(ms, ImageFormat.Png);
+            frames.Add(new IcoFile.Frame(size, size, ms.ToArray()));
+        }
+        using var output = new MemoryStream();
+        IcoFile.Write(output, frames);
+        return output.ToArray();
+    }
+
+    /// <summary>The cached icon for this picture and colour, composed first when it isn't there yet.</summary>
+    public static string EnsureIcon(ClauderooPaths paths, string picture, string colour,
+        Func<string, int, Bitmap>? loadPicture = null)
+    {
+        if (Pictures.All(p => p.Id != picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
+        if (Colors.All(c => c.Id != colour)) throw new ArgumentException($"Unknown colour '{colour}'.", nameof(colour));
+        var dir = paths.IconsDir;
+        var file = Path.Combine(dir, $"{picture}-{colour}.ico");
+        if (File.Exists(file) && new FileInfo(file).Length > 0) return file; // a zero-byte file is a failed earlier write
+        Directory.CreateDirectory(dir);
+        AtomicFile.WriteAllBytes(file, ComposeIco(picture, colour, loadPicture ?? LoadEmbedded));
+        return file;
+    }
+
+    private static Bitmap LoadEmbedded(string picture, int size)
+    {
+        var name = $"Clauderoo.Tray.Icons.Shortcut.{picture}-{size}.png";
+        using var s = typeof(ShortcutIcons).Assembly.GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"Missing embedded resource {name}.");
+        using var img = new Bitmap(s);
+        return new Bitmap(img); // detached from the stream
+    }
+}

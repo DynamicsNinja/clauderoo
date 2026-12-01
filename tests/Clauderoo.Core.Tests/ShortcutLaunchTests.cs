@@ -6,6 +6,13 @@ public class ShortcutLaunchTests
 {
     [Fact] public void CliArgs_Terminal() =>
         Assert.Equal(["run", "work", @"C:\a b", "--tab"], ShortcutLaunch.CliArgs(["--launch", "terminal", "work", @"C:\a b"]));
+    [Fact] public void CliArgs_CodeClaude() =>
+        Assert.Equal(["code", "w", @"C:", "--claude"], ShortcutLaunch.CliArgs(["--launch", "code", "w", @"C:", "--claude"]));
+    [Fact] public void CliArgs_OldFourArgCode_Unchanged() =>
+        Assert.Equal(["code", "w", @"C:"], ShortcutLaunch.CliArgs(["--launch", "code", "w", @"C:"]));
+    [Theory, InlineData("terminal", "--claude"), InlineData("code", "--other")]
+    public void CliArgs_BadFifth_Null(string kind, string fifth) =>
+        Assert.Null(ShortcutLaunch.CliArgs(["--launch", kind, "w", @"C:", fifth]));
     [Fact] public void CliArgs_Code() =>
         Assert.Equal(["code", "work", @"C:\a"], ShortcutLaunch.CliArgs(["--launch", "code", "work", @"C:\a"]));
     [Theory, InlineData("cursor"), InlineData("")]

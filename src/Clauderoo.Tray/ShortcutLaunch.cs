@@ -15,9 +15,16 @@ internal static class ShortcutLaunch
     /// <summary>The CLI arguments for a --launch command line, or null when it is malformed.</summary>
     internal static IReadOnlyList<string>? CliArgs(string[] args)
     {
-        if (args.Length != 4 || !string.Equals(args[0], DesktopShortcut.LaunchArgument, StringComparison.OrdinalIgnoreCase)
+        if (args.Length is not (4 or 5) || !string.Equals(args[0], DesktopShortcut.LaunchArgument, StringComparison.OrdinalIgnoreCase)
             || !DesktopShortcut.TryParseKind(args[1], out var kind))
             return null;
+        if (args.Length == 5)
+        {
+            // Only a VS Code shortcut may carry the fifth argument, and only --claude.
+            return kind == ShortcutKind.VsCode && args[4] == DesktopShortcut.StartClaudeArgument
+                ? ["code", args[2], args[3], DesktopShortcut.StartClaudeArgument]
+                : null;
+        }
         return kind == ShortcutKind.Terminal ? ["run", args[2], args[3], "--tab"] : ["code", args[2], args[3]];
     }
 

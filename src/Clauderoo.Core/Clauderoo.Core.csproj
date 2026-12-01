@@ -10,6 +10,8 @@
     <InternalsVisibleTo Include="Clauderoo.Core.Tests" />
     <!-- The CLI's launch path reads the Claude token (ProfileManager.WithToken); nothing else may. -->
     <InternalsVisibleTo Include="clauderoo" />
+    <!-- The tray composes shortcut icons and writes them through AtomicFile. -->
+    <InternalsVisibleTo Include="clauderoow" />
   </ItemGroup>
 
 </Project>

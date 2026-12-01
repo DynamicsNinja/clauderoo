@@ -7,7 +7,7 @@ internal static class TerminalCommands
 {
     public const string ConfigUsage = "Usage: clauderoo config [terminal <wt|conhost>] [shell <cmd|pwsh|powershell>] [--json]";
     public const string WtProfilesUsage = "Usage: clauderoo wt-profiles [--remove]";
-    public const string CodeUsage = "Usage: clauderoo code [name] [dir] [--cursor | --editor <exe>]";
+    public const string CodeUsage = "Usage: clauderoo code [name] [dir] [--cursor | --editor <exe>] [--claude]";
 
     /// <summary>Commands that change the profile list: an existing Windows Terminal fragment follows them.</summary>
     private static readonly string[] ProfileListCommands = ["add", "remove", "rename", "restore", "import"];
@@ -65,6 +65,7 @@ internal static class TerminalCommands
     {
         if (extra.Count > 0) throw new ClauderooException(CodeUsage);
         var editor = EditorLaunch.VsCode;
+        var startClaude = pos.Remove("--claude");
         if (pos.Remove("--cursor")) editor = EditorLaunch.Cursor;
         var at = pos.IndexOf("--editor");
         if (at >= 0)
@@ -79,9 +80,11 @@ internal static class TerminalCommands
         var (profile, dir) = ProfileAndFolder(cfg, pos, output, CodeUsage);
         var cmd = EditorLaunch.Resolve(editor);
         // A token profile's token goes into the editor's environment only, as `run` does it.
-        var spec = pm.WithToken(EditorLaunch.Spec(cfg, pm.Paths, profile, dir, cmd), profile);
+        var spec = pm.WithToken(EditorLaunch.Spec(cfg, pm.Paths, profile, dir, cmd, startClaude), profile);
         var app = editor == EditorLaunch.Cursor ? "Cursor" : editor == EditorLaunch.VsCode ? "VS Code" : Path.GetFileNameWithoutExtension(cmd.FileName);
         var running = IsRunning(cmd.FileName);
+        // The task goes in before the window opens, so the folder-open task is there when VS Code looks for it.
+        if (startClaude) AddTask(dir, app, output);
         launch(spec);
         output.WriteLine($"Opened {dir} in {app} with {profile}.");
         // A running editor builds a new window's environment on top of the one it was first started with: what this
@@ -91,6 +94,27 @@ internal static class TerminalCommands
             output.WriteLine($"{app} was already running. If that window signs in as another profile, quit {app} completely and run this again. " +
                              "A folder that's already open keeps the profile it was opened with.");
         return 0;
+    }
+
+    private static void AddTask(string dir, string app, TextWriter output)
+    {
+        try
+        {
+            switch (VsCodeTasks.Ensure(dir))
+            {
+                case TasksResult.Created or TasksResult.Added:
+                    output.WriteLine($@"Added a task to .vscode\tasks.json that starts Claude when the folder opens. {app} asks once whether to allow automatic tasks; choose Allow.");
+                    break;
+                case TasksResult.LeftAlone:
+                    output.WriteLine($"Left {VsCodeTasks.FileIn(dir)} alone (it has comments or isn't plain JSON). Add this task to it to start Claude when the folder opens:");
+                    output.WriteLine(VsCodeTasks.TaskJson());
+                    break;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            output.WriteLine($"warning: couldn't add the Claude task to {VsCodeTasks.FileIn(dir)}: {e.Message} {app} opens without it.");
+        }
     }
 
     private static bool IsRunning(string exe)

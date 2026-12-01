@@ -15,6 +15,50 @@ public static partial class EditorLaunch
     public const string VsCode = "code";
     public const string Cursor = "cursor";
 
+    /// <summary>
+    /// Set to the folder in a window opened with --claude; `code-session` starts Claude only when it is run in that folder
+    /// (the marker is in every terminal of the window, including ones for other folders opened from it).
+    /// </summary>
+    public const string StartClaudeVar = "CLAUDEROO_START_CLAUDE";
+
+    /// <summary>The folder as the start marker records it: full path, no trailing separator.</summary>
+    public static string MarkerPath(string dir) => Path.GetFullPath(dir).TrimEnd('\\', '/');
+
+    /// <summary>True when <paramref name="marker"/> names <paramref name="cwd"/> (case-insensitive).</summary>
+    public static bool MarkerMatches(string? marker, string cwd)
+    {
+        if (string.IsNullOrEmpty(marker)) return false;
+        try
+        {
+            if (MarkerPath(marker).Equals(MarkerPath(cwd), StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        // Fallback only: the same folder reached through a junction or symlink, or by its 8.3 name.
+        try { return FinalPath(marker).Equals(FinalPath(cwd), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception) { return false; }
+    }
+
+    // Resolves links one segment at a time, then expands 8.3 short names.
+    private static string FinalPath(string path)
+    {
+        var full = MarkerPath(path);
+        var root = Path.GetPathRoot(full) ?? throw new ArgumentException("No root.");
+        var current = root;
+        foreach (var segment in full[root.Length..].Split(['\\', '/'],StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            var target = new DirectoryInfo(current).ResolveLinkTarget(returnFinalTarget: true);
+            if (target is not null) current = target.FullName;
+        }
+        var buffer = new char[1024];
+        var n = GetLongPathName(current, buffer, buffer.Length);
+        if (n > 0 && n < buffer.Length) current = new string(buffer, 0, (int)n);
+        return current.TrimEnd('\\', '/');
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "GetLongPathNameW")]
+    private static extern uint GetLongPathName(string shortPath, [System.Runtime.InteropServices.Out] char[] longPath, int bufferLength);
+
     // code.cmd ends with: "%~dp0..\Code.exe" "%~dp0..\<commit>\resources\app\out\cli.js" %*
     [GeneratedRegex(@"""%~dp0(?<exe>[^""]+?\.exe)""\s+""%~dp0(?<js>[^""]+?\.js)""", RegexOptions.IgnoreCase)]
     private static partial Regex LauncherLine();
@@ -25,7 +69,8 @@ public static partial class EditorLaunch
         || name.StartsWith("ELECTRON_", StringComparison.OrdinalIgnoreCase)
         || name.Equals("CLAUDECODE", StringComparison.OrdinalIgnoreCase)
         || name.Equals("CLAUDE_CODE_ENTRYPOINT", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("CLAUDE_CODE_SSE_PORT", StringComparison.OrdinalIgnoreCase);
+        || name.Equals("CLAUDE_CODE_SSE_PORT", StringComparison.OrdinalIgnoreCase)
+        || name.Equals(StartClaudeVar, StringComparison.OrdinalIgnoreCase);
 
     public static EditorCommand Resolve(string editor) =>
         Resolve(editor, Environment.GetEnvironmentVariable("PATH") ?? "",
@@ -95,13 +140,18 @@ public static partial class EditorLaunch
     /// <summary>
     /// The launch for <paramref name="profile"/>: its config folder and session marker, exactly as `run` sets them
     /// (the caller adds a token profile's token with WithToken). <paramref name="dir"/> null opens an empty window.
+    /// <paramref name="startClaude"/> marks the window so its folder-open task starts Claude.
     /// </summary>
-    public static LaunchSpec Spec(ClauderooConfig cfg, ClauderooPaths paths, string profile, string? dir, EditorCommand editor)
+    public static LaunchSpec Spec(ClauderooConfig cfg, ClauderooPaths paths, string profile, string? dir, EditorCommand editor,
+        bool startClaude = false)
     {
         // InPlace checks the profile and gives the same config folder and CLAUDEROO_PROFILE as `run`.
         var run = Launcher.InPlace(cfg, paths, profile, dir ?? Environment.CurrentDirectory, [], claudePath: editor.FileName);
         var env = new Dictionary<string, string>(run.ExtraEnv!, StringComparer.Ordinal);
         if (editor.RunAsNode) env["ELECTRON_RUN_AS_NODE"] = "1";
+        // Only this window starts Claude; Drops clears the marker when it was inherited from another window.
+        // Without it the marker is set empty, not just dropped: a running editor would otherwise keep the one from its first start.
+        env[StartClaudeVar] = startClaude && dir is not null ? MarkerPath(dir) : "";
         // A new window: an already open window would keep its own environment (see the README).
         List<string> args = [.. editor.PrefixArgs, "--new-window"];
         if (dir is not null) args.Add(dir);

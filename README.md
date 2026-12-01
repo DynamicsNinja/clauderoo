@@ -50,7 +50,7 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 - **Default profile.** Pick which profile a plain `claude` uses in new terminals.
 - **Vertex setup check.** A read-only checklist covers gcloud, sign-in, IAM permission, leftover environment variables and a live test of each model. All checks run in parallel, with live progress.
 - **Tray app.** Start sessions, switch the default profile and see problems at a glance. The tray icon shows a badge when something needs attention.
-- **Profile manager window.** A header with the profile's account, usage, **Start session** and **Set as default**, then tabs: **Account** (provider and the setup check), **Folders** (projects that use the profile, where Start session opens, and **Desktop shortcut…** to start Claude in a folder from an icon, in a terminal or VS Code), **Environment** and **Sharing**. The **File** menu renames, duplicates, removes, imports, exports and restores profiles (**Restore removed profiles…** can also delete them permanently); **Tools** has **Auto-switch…** and the MCP setup.
+- **Profile manager window.** A header with the profile's account, usage, **Start session** and **Set as default**, then tabs: **Account** (provider and the setup check), **Folders** (projects that use the profile, where Start session opens, and **Desktop shortcut…** to start Claude in a folder from an icon, in a terminal or VS Code (for VS Code, optionally with Claude already running in its terminal), with your choice of 20 pictures in 20 colours for its icon), **Environment** and **Sharing**. The **File** menu renames, duplicates, removes, imports, exports and restores profiles (**Restore removed profiles…** can also delete them permanently); **Tools** has **Auto-switch…** and the MCP setup.
 - **Usage limits.** See each Claude-login profile's 5-hour and 7-day usage (and per-model limits) with `cr usage`, in the tray menu and in the profile manager.
 - **Auto-switch.** When the default profile nears a usage limit, new terminals move to another profile that has room.
 - **MCP server.** `cr mcp` lets a Claude session list your profiles, check their usage, change the default and hand a one-shot prompt to another profile.
@@ -189,7 +189,7 @@ The tray does the same from **Continue a conversation…**. The window lists con
 | `config terminal wt\|conhost` | `wt` (default): a new Windows Terminal tab, or a console window when Windows Terminal isn't installed. `conhost`: always a classic console window |
 | `config shell cmd\|pwsh\|powershell` | The shell the new tab or window runs: Command Prompt (default), PowerShell 7 (`pwsh.exe`) or Windows PowerShell 5.1. It sets the profile's environment, runs `clauderoo run <profile>` and stays open afterwards |
 | `wt-profiles [--remove]` | Add a Windows Terminal profile for each clauderoo profile, named "Claude · &lt;name&gt;", with its own tab colour and the profile's start folder. They appear in Windows Terminal's new-tab dropdown (open a new Windows Terminal window to see them). Once added, they follow `add`, `rename`, `remove`, `restore`, `import` and the shell setting. `--remove` takes them out again |
-| `code [name] [dir] [--cursor \| --editor <exe>]` | Open VS Code on `dir` (default: the current folder) with the profile's environment, so the Claude Code extension in that window uses the profile. The profile is picked as `start` picks it. `--cursor` opens Cursor; `--editor` takes the path of another VS Code-based editor's `.exe` or `.cmd` launcher |
+| `code [name] [dir] [--cursor \| --editor <exe>] [--claude]` | Open VS Code on `dir` (default: the current folder) with the profile's environment, so the Claude Code extension in that window uses the profile. The profile is picked as `start` picks it. `--cursor` opens Cursor; `--editor` takes the path of another VS Code-based editor's `.exe` or `.cmd` launcher. `--claude` also adds a task to the folder's `.vscode/tasks.json` that starts Claude in VS Code's terminal under the same profile when the folder opens (only for windows opened this way, and only in that folder; VS Code asks once to allow automatic tasks). If you commit `.vscode/tasks.json`, teammates without clauderoo see a failed task when they open the folder: add the file to `.gitignore` or don't commit it |
 
 The same choices are in the tray under **Settings › New sessions open in**, and each profile's tray menu has **Open in VS Code…** (it opens the profile's start folder, or asks for one).
 
@@ -199,6 +199,10 @@ The same choices are in the tray under **Settings › New sessions open in**, an
 
 - A folder that's already open in VS Code is only brought to the front, and keeps the profile it was opened with. Close that window first.
 - Variables a profile sets always win, but a variable it doesn't set can carry over from VS Code's first start. The home profile has no `CLAUDE_CONFIG_DIR`, and only Claude-token profiles set a token. If VS Code was first started by `cr code` for another profile, a home-profile window (or a window of a profile without a token) may still use that profile. Quit VS Code completely and run `cr code` again. `cr code` says so when VS Code was already running.
+
+With `--claude`, the terminal sets the profile itself, so leftovers from VS Code's first start don't affect Claude there.
+
+The task `--claude` adds to `.vscode/tasks.json` closes its terminal when there is nothing to start, so opening the folder any other way leaves nothing behind. A `tasks.json` that already has the task from an earlier version is left as it is. Committing `.vscode/tasks.json` means teammates without clauderoo see a failed task when they open the folder, so add it to `.gitignore` or don't commit it.
 
 ### Folders
 
@@ -279,7 +283,7 @@ In the manager window, select a profile and choose **Sharing…** to see how eac
 | `install` | Copy clauderoo to `%LOCALAPPDATA%\clauderoo` and add it to `PATH` |
 | `version` | Print the installed version (`--version` works too) |
 | `upgrade [--check]` | Install the latest GitHub release after verifying its SHA256. `--check` only says whether a newer one exists. Builds not made from a release can't upgrade |
-| `uninstall [--yes] [--purge]` | Turn off autostart, remove clauderoo from `PATH` and delete the install folder. Asks whether to clear the default profile; `--yes` clears it without asking. Profile data is kept unless you add `--purge`, which also deletes `%USERPROFILE%\.clauderoo` after you type `delete` to confirm (`--yes` skips that). Purge removes junctions as links, never what they point to, and never touches `~/.claude`. Quit the tray app and close clauderoo's Claude sessions first |
+| `uninstall [--yes] [--purge]` | Turn off autostart, remove clauderoo from `PATH` and delete the install folder. Asks whether to clear the default profile; `--yes` clears it without asking. Profile data is kept unless you add `--purge`, which also deletes `%USERPROFILE%\.clauderoo` (including `.clauderoo\icons`, so desktop shortcuts made with a picked icon lose it) after you type `delete` to confirm (`--yes` skips that). Purge removes junctions as links, never what they point to, and never touches `~/.claude`. Quit the tray app and close clauderoo's Claude sessions first |
 | `mcp` | Run clauderoo's MCP server over stdio. Claude Code starts it; you don't run it yourself. See [MCP server](#mcp-server) |
 | `mcp install` | Print the `claude mcp add` command that registers the server, and copy it to the clipboard. It never runs it |
 

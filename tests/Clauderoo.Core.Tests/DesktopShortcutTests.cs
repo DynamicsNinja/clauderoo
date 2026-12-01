@@ -8,6 +8,10 @@ public class DesktopShortcutTests
         Assert.Equal(["--launch", "terminal", "work", @"C:\src\app"], DesktopShortcut.Arguments(ShortcutKind.Terminal, "work", @"C:\src\app"));
     [Fact] public void Arguments_VsCode() =>
         Assert.Equal("code", DesktopShortcut.Arguments(ShortcutKind.VsCode, "work", @"C:\x")[1]);
+    [Fact] public void Arguments_VsCodeStartClaude() =>
+        Assert.Equal(["--launch", "code", "w", @"C:", "--claude"], DesktopShortcut.Arguments(ShortcutKind.VsCode, "w", @"C:", true));
+    [Fact] public void Arguments_TerminalIgnoresStartClaude() =>
+        Assert.Equal(4, DesktopShortcut.Arguments(ShortcutKind.Terminal, "w", @"C:", true).Count);
     [Theory, InlineData("terminal", ShortcutKind.Terminal), InlineData("CODE", ShortcutKind.VsCode)]
     public void TryParseKind_Known(string s, ShortcutKind k) { Assert.True(DesktopShortcut.TryParseKind(s, out var got)); Assert.Equal(k, got); }
     [Fact] public void TryParseKind_Unknown() => Assert.False(DesktopShortcut.TryParseKind("cursor", out _));
@@ -95,6 +99,30 @@ public class DesktopShortcutTests
             Assert.Equal(0, info.IconIndex);
             Assert.Equal(dir, info.WorkingDir);
             Assert.Equal(["--launch", DesktopShortcut.KindArgument(kind), "my profile", dir], SplitArgs(info.Arguments));
+        }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
+    }
+
+    [Fact]
+    public void Write_WithIconPath_UsesIt()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "clauderoo-lnk-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tmp);
+            var exe = Path.Combine(tmp, "clauderoow.exe");
+            File.WriteAllText(exe, "");
+            var ico = Path.Combine(tmp, "code-ocean.ico");
+            File.WriteAllText(ico, "");
+            var lnk = Path.Combine(tmp, "i.lnk");
+            DesktopShortcut.Write(lnk, ShortcutKind.Terminal, "p", tmp, exe, iconPath: ico);
+            var info = DesktopShortcut.Read(lnk);
+            Assert.Equal(ico, info.IconPath);
+            Assert.Equal(0, info.IconIndex);
+
+            var lnk2 = Path.Combine(tmp, "j.lnk");
+            DesktopShortcut.Write(lnk2, ShortcutKind.Terminal, "p", tmp, exe);
+            Assert.Equal(exe, DesktopShortcut.Read(lnk2).IconPath);
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
     }

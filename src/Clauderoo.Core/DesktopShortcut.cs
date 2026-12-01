@@ -28,8 +28,13 @@ public static class DesktopShortcut
         return false;
     }
 
-    public static IReadOnlyList<string> Arguments(ShortcutKind kind, string profile, string dir) =>
-        [LaunchArgument, KindArgument(kind), profile, dir];
+    /// <summary>Optional fifth argument of a VS Code shortcut: also start Claude in VS Code's terminal.</summary>
+    public const string StartClaudeArgument = "--claude";
+
+    public static IReadOnlyList<string> Arguments(ShortcutKind kind, string profile, string dir, bool startClaude = false) =>
+        kind == ShortcutKind.VsCode && startClaude
+            ? [LaunchArgument, KindArgument(kind), profile, dir, StartClaudeArgument]
+            : [LaunchArgument, KindArgument(kind), profile, dir];
 
     /// <summary>"Claude · profile · folder"; a drive root (no folder name) uses the drive letter.</summary>
     public static string DefaultName(string profile, string dir)
@@ -72,7 +77,8 @@ public static class DesktopShortcut
             ? processPath
             : AutoStart.ResolveExe(localAppData, Path.Combine(baseDir, "clauderoow.exe"));
 
-    public static void Write(string lnkPath, ShortcutKind kind, string profile, string dir, string trayExe)
+    public static void Write(string lnkPath, ShortcutKind kind, string profile, string dir, string trayExe,
+        bool startClaude = false, string? iconPath = null)
     {
         object? link = null;
         try
@@ -82,11 +88,11 @@ public static class DesktopShortcut
             link = CreateLink();
             var sl = (IShellLinkW)link;
             sl.SetPath(trayExe);
-            sl.SetArguments(Launcher.WindowsCommandLine(Arguments(kind, profile, dir)));
+            sl.SetArguments(Launcher.WindowsCommandLine(Arguments(kind, profile, dir, startClaude)));
             // Explorer itself refuses a missing or offline "Start in" folder before clauderoow runs; the temp-dir fallback in
             // ShortcutLaunch.RunProcess covers launches that don't go through Explorer.
             sl.SetWorkingDirectory(dir);
-            sl.SetIconLocation(trayExe, 0);
+            sl.SetIconLocation(iconPath ?? trayExe, 0);
             sl.SetDescription($"Start Claude as {profile} in {dir}");
             ((IPersistFile)link).Save(lnkPath, true);
         }
