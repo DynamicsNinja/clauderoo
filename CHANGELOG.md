@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **Desktop shortcut…** on the profile manager's Folders tab: an icon that starts Claude as that profile in a chosen folder, in your terminal or in VS Code.
+
 ## [0.4.1] - 2026-11-19
 
 ### Added
