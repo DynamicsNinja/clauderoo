@@ -4,8 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-01
+
 ### Added
 - **Resume the previous conversation.** Desktop shortcuts (and `cr start`/`run`/`code --claude` with `--previous`) can resume the last conversation in that folder, or ask first, in a terminal or in VS Code's terminal. Headless runs aren't offered, and a conversation that may still be open in another window is asked about first. Delegated runs (the MCP `delegate` tool) are no longer saved as conversations.
+
+### Changed
+- README screenshots show the current app, re-rendered from sample data with the new `tools/Screenshots`; new ones show the Folders tab, the Desktop shortcut dialog and the shortcut icons.
 
 ## [0.6.0] - 2026-12-01
 
@@ -145,7 +150,8 @@ First public release.
 - `cr version`, `cr upgrade` and `cr uninstall`.
 - Release builds from GitHub Actions, with a draft winget manifest.
 
-[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/DynamicsNinja/clauderoo/compare/v0.4.1...v0.4.2
