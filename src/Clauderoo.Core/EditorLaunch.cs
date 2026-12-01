@@ -15,6 +15,9 @@ public static partial class EditorLaunch
     public const string VsCode = "code";
     public const string Cursor = "cursor";
 
+    /// <summary>Set to "1" in a window opened with --claude; `code-session` starts Claude only when it sees it.</summary>
+    public const string StartClaudeVar = "CLAUDEROO_START_CLAUDE";
+
     // code.cmd ends with: "%~dp0..\Code.exe" "%~dp0..\<commit>\resources\app\out\cli.js" %*
     [GeneratedRegex(@"""%~dp0(?<exe>[^""]+?\.exe)""\s+""%~dp0(?<js>[^""]+?\.js)""", RegexOptions.IgnoreCase)]
     private static partial Regex LauncherLine();
@@ -25,7 +28,8 @@ public static partial class EditorLaunch
         || name.StartsWith("ELECTRON_", StringComparison.OrdinalIgnoreCase)
         || name.Equals("CLAUDECODE", StringComparison.OrdinalIgnoreCase)
         || name.Equals("CLAUDE_CODE_ENTRYPOINT", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("CLAUDE_CODE_SSE_PORT", StringComparison.OrdinalIgnoreCase);
+        || name.Equals("CLAUDE_CODE_SSE_PORT", StringComparison.OrdinalIgnoreCase)
+        || name.Equals(StartClaudeVar, StringComparison.OrdinalIgnoreCase);
 
     public static EditorCommand Resolve(string editor) =>
         Resolve(editor, Environment.GetEnvironmentVariable("PATH") ?? "",
@@ -95,13 +99,17 @@ public static partial class EditorLaunch
     /// <summary>
     /// The launch for <paramref name="profile"/>: its config folder and session marker, exactly as `run` sets them
     /// (the caller adds a token profile's token with WithToken). <paramref name="dir"/> null opens an empty window.
+    /// <paramref name="startClaude"/> marks the window so its folder-open task starts Claude.
     /// </summary>
-    public static LaunchSpec Spec(ClauderooConfig cfg, ClauderooPaths paths, string profile, string? dir, EditorCommand editor)
+    public static LaunchSpec Spec(ClauderooConfig cfg, ClauderooPaths paths, string profile, string? dir, EditorCommand editor,
+        bool startClaude = false)
     {
         // InPlace checks the profile and gives the same config folder and CLAUDEROO_PROFILE as `run`.
         var run = Launcher.InPlace(cfg, paths, profile, dir ?? Environment.CurrentDirectory, [], claudePath: editor.FileName);
         var env = new Dictionary<string, string>(run.ExtraEnv!, StringComparer.Ordinal);
         if (editor.RunAsNode) env["ELECTRON_RUN_AS_NODE"] = "1";
+        // Only this window starts Claude; Drops clears the marker when it was inherited from another window.
+        if (startClaude) env[StartClaudeVar] = "1";
         // A new window: an already open window would keep its own environment (see the README).
         List<string> args = [.. editor.PrefixArgs, "--new-window"];
         if (dir is not null) args.Add(dir);

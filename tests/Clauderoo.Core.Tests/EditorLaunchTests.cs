@@ -122,4 +122,22 @@ public class EditorLaunchTests
         Assert.Equal(@"C:\e\Code.exe", psi.FileName);
         Assert.Equal(new[] { @"C:\e\cli.js", "--new-window", @"C:\p" }, psi.ArgumentList);
     }
+
+    [Fact]
+    public void Spec_StartClaude_SetsMarker()
+    {
+        using var home = new TempHome();
+        var s = EditorLaunch.Spec(Cfg(), home.Paths, "work", @"C:\p", new EditorCommand(@"C:\e\Code.exe", [], false), startClaude: true);
+        Assert.Equal("1", s.ExtraEnv!["CLAUDEROO_START_CLAUDE"]);
+        Assert.Equal("1", Launcher.StartInfo(s).Environment["CLAUDEROO_START_CLAUDE"]);
+    }
+
+    [Fact]
+    public void Spec_NoStartClaude_DropsMarker()
+    {
+        using var home = new TempHome();
+        var s = EditorLaunch.Spec(Cfg(), home.Paths, "work", @"C:\p", new EditorCommand(@"C:\e\Code.exe", [], false));
+        Assert.False(s.ExtraEnv!.ContainsKey("CLAUDEROO_START_CLAUDE"));
+        Assert.True(s.DropEnv!("CLAUDEROO_START_CLAUDE"));
+    }
 }

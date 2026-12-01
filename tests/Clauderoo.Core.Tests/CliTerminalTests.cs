@@ -23,13 +23,17 @@ public class CliTerminalTests
         return (pm, home, tokens);
     }
 
-    private static (int code, string o, string e, List<LaunchSpec> launched) Run(ProfileManager pm, params string[] args)
+    private static (int code, string o, string e, List<LaunchSpec> launched) Run(ProfileManager pm, params string[] args) =>
+        RunWithEnv(pm, null, args);
+
+    private static (int code, string o, string e, List<LaunchSpec> launched) RunWithEnv(ProfileManager pm,
+        Func<string, string?>? getEnv, params string[] args)
     {
         var o = new StringWriter();
         var e = new StringWriter();
         var launched = new List<LaunchSpec>();
         var code = Commands.Run(args, o, e, pm, s => { launched.Add(s); return 0; }, s => { launched.Add(s); return 7; },
-            wtAvailable: true, claudePath: "claude.cmd");
+            wtAvailable: true, claudePath: "claude.cmd", getEnv: getEnv);
         return (code, o.ToString(), e.ToString(), launched);
     }
 
@@ -209,5 +213,116 @@ public class CliTerminalTests
         var missing = Run(pm, "code", "work", home.Dir, "--editor", Path.Combine(home.Dir, "nothing", "code.cmd"));
         Assert.Equal(1, missing.code);
         Assert.Contains("was not found", missing.e);
+    }
+
+    // ---------- code --claude and code-session ----------
+
+    private static Func<string, string?> Env(params (string, string)[] vars) => n => vars.FirstOrDefault(v => v.Item1 == n).Item2;
+
+    [Fact]
+    public void Code_Claude_WritesTaskBeforeLaunch()
+    {
+        var (pm, home, _) = Make(); using var _h = home;
+        var dir = Path.Combine(home.Dir, "proj");
+        Directory.CreateDirectory(dir);
+        var o = new StringWriter();
+        var existedAtLaunch = false;
+        var launched = new List<LaunchSpec>();
+        var code = Commands.Run(["code", "work", dir, "--claude", "--editor", FakeCode(home)], o, new StringWriter(), pm,
+            s => { existedAtLaunch = File.Exists(VsCodeTasks.FileIn(dir)); launched.Add(s); return 0; });
+        Assert.Equal(0, code);
+        Assert.True(existedAtLaunch);
+        Assert.Equal("1", Assert.Single(launched).ExtraEnv!["CLAUDEROO_START_CLAUDE"]);
+        Assert.Contains(@"Added a task to .vscode\tasks.json that starts Claude when the folder opens. VS Code asks once whether to allow automatic tasks; choose Allow.", o.ToString());
+    }
+
+    [Fact]
+    public void Code_Claude_CommentedTasks_PrintsTaskToAdd()
+    {
+        var (pm, home, _) = Make(); using var _h = home;
+        var dir = Path.Combine(home.Dir, "proj");
+        Directory.CreateDirectory(Path.Combine(dir, ".vscode"));
+        const string original = "{\n  // mine\n  \"version\": \"2.0.0\"\n}\n";
+        File.WriteAllText(VsCodeTasks.FileIn(dir), original);
+        var r = Run(pm, "code", "work", dir, "--claude", "--editor", FakeCode(home));
+        Assert.Equal(0, r.code);
+        Assert.Equal(original, File.ReadAllText(VsCodeTasks.FileIn(dir)));
+        Assert.Contains("Left", r.o);
+        Assert.Contains("Claude (clauderoo)", r.o);
+        Assert.Single(r.launched);
+    }
+
+    [Fact]
+    public void Code_Claude_UnwritableTasks_WarnsAndStillOpens()
+    {
+        var (pm, home, _) = Make(); using var _h = home;
+        var dir = Path.Combine(home.Dir, "proj");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, ".vscode"), "a file where the folder should be");
+        var r = Run(pm, "code", "work", dir, "--claude", "--editor", FakeCode(home));
+        Assert.Equal(0, r.code);
+        Assert.Contains("warning: couldn't add the Claude task", r.o);
+        Assert.Single(r.launched);
+    }
+
+    [Fact]
+    public void Code_WithoutClaude_NoTasksFile()
+    {
+        var (pm, home, _) = Make(); using var _h = home;
+        var dir = Path.Combine(home.Dir, "proj");
+        Directory.CreateDirectory(dir);
+        var r = Run(pm, "code", "work", dir, "--editor", FakeCode(home));
+        Assert.Equal(0, r.code);
+        Assert.False(Directory.Exists(Path.Combine(dir, ".vscode")));
+        Assert.False(r.launched[0].ExtraEnv!.ContainsKey("CLAUDEROO_START_CLAUDE"));
+    }
+
+    [Fact]
+    public void CodeSession_NoMarker_NothingToStart()
+    {
+        var (pm, home, _) = Make(); using var _h = home;
+        var r = RunWithEnv(pm, Env(("CLAUDEROO_PROFILE", "work")), "code-session");
+        Assert.Equal(0, r.code);
+        Assert.Contains("Not opened by clauderoo with --claude; nothing to start.", r.o);
+        Assert.Empty(r.launched);
+    }
+
+    [Fact]
+    public void CodeSession_MarkerWithoutProfile_NothingToStart()
+    {
+        var (pm, home, _) = Make(); using var _h = home;
+        var r = RunWithEnv(pm, Env(("CLAUDEROO_START_CLAUDE", "1")), "code-session");
+        Assert.Equal(0, r.code);
+        Assert.Contains("nothing to start", r.o);
+        Assert.Empty(r.launched);
+    }
+
+    [Fact]
+    public void CodeSession_Marker_RunsProfileInPlace()
+    {
+        var (pm, home, _) = Make(); using var _h = home;
+        var r = RunWithEnv(pm, Env(("CLAUDEROO_PROFILE", "work"), ("CLAUDEROO_START_CLAUDE", "1")), "code-session");
+        Assert.Equal(7, r.code); // runInPlace's result
+        var s = Assert.Single(r.launched);
+        Assert.Equal(home.Paths.ProfileDir("work"), s.ConfigDirEnv);
+        Assert.Equal("work", s.ExtraEnv!["CLAUDEROO_PROFILE"]);
+        Assert.Equal(Environment.CurrentDirectory, s.WorkingDir);
+    }
+
+    [Fact]
+    public void CodeSession_UnknownProfile_Errors()
+    {
+        var (pm, home, _) = Make(); using var _h = home;
+        var r = RunWithEnv(pm, Env(("CLAUDEROO_PROFILE", "gone"), ("CLAUDEROO_START_CLAUDE", "1")), "code-session");
+        Assert.Equal(1, r.code);
+        Assert.Contains("Unknown profile 'gone'", r.e);
+        Assert.Empty(r.launched);
+    }
+
+    [Fact]
+    public void CodeSession_RejectsArguments()
+    {
+        var (pm, home, _) = Make(); using var _h = home;
+        Assert.Equal(1, Run(pm, "code-session", "work").code);
     }
 }
