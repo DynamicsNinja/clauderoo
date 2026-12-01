@@ -274,7 +274,7 @@ public class CliTerminalTests
         var r = Run(pm, "code", "work", dir, "--editor", FakeCode(home));
         Assert.Equal(0, r.code);
         Assert.False(Directory.Exists(Path.Combine(dir, ".vscode")));
-        Assert.False(r.launched[0].ExtraEnv!.ContainsKey("CLAUDEROO_START_CLAUDE"));
+        Assert.Equal("", r.launched[0].ExtraEnv!["CLAUDEROO_START_CLAUDE"]);
     }
 
     [Fact]
@@ -307,6 +307,32 @@ public class CliTerminalTests
         Assert.Equal(home.Paths.ProfileDir("work"), s.ConfigDirEnv);
         Assert.Equal("work", s.ExtraEnv!["CLAUDEROO_PROFILE"]);
         Assert.Equal(Environment.CurrentDirectory, s.WorkingDir);
+        Assert.True(s.DropEnv!("CLAUDEROO_START_CLAUDE"));
+        Assert.False(s.DropEnv!("VSCODE_IPC_HOOK_CLI"));
+    }
+
+    [Fact]
+    public void CodeSession_HomeProfile_ClearsInheritedConfigDir()
+    {
+        var (pm, home, _) = Make(); using var _h = home;
+        var r = RunWithEnv(pm, Env(("CLAUDEROO_PROFILE", "personal"), ("CLAUDEROO_START_CLAUDE", "1")), "code-session");
+        var s = Assert.Single(r.launched);
+        Assert.Null(s.ConfigDirEnv);
+        var old = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        var oldMarker = Environment.GetEnvironmentVariable("CLAUDEROO_START_CLAUDE");
+        try
+        {
+            Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", @"C:\leftover");
+            Environment.SetEnvironmentVariable("CLAUDEROO_START_CLAUDE", "1");
+            var env = Launcher.StartInfo(s).Environment;
+            Assert.False(env.ContainsKey("CLAUDE_CONFIG_DIR"));
+            Assert.False(env.ContainsKey("CLAUDEROO_START_CLAUDE"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", old);
+            Environment.SetEnvironmentVariable("CLAUDEROO_START_CLAUDE", oldMarker);
+        }
     }
 
     [Fact]

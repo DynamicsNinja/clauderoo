@@ -109,7 +109,8 @@ public static partial class EditorLaunch
         var env = new Dictionary<string, string>(run.ExtraEnv!, StringComparer.Ordinal);
         if (editor.RunAsNode) env["ELECTRON_RUN_AS_NODE"] = "1";
         // Only this window starts Claude; Drops clears the marker when it was inherited from another window.
-        if (startClaude) env[StartClaudeVar] = "1";
+        // Without it the marker is set empty, not just dropped: a running editor would otherwise keep the one from its first start.
+        env[StartClaudeVar] = startClaude ? "1" : "";
         // A new window: an already open window would keep its own environment (see the README).
         List<string> args = [.. editor.PrefixArgs, "--new-window"];
         if (dir is not null) args.Add(dir);

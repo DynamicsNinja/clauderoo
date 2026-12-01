@@ -145,10 +145,11 @@ public static partial class Commands
 
     /// <summary>Runs Claude in this terminal as <paramref name="profile"/>: what `start` and `run` do without --tab.</summary>
     private static int StartInPlace(ClauderooConfig cfg, ProfileManager pm, string profile, string dir, List<string> claudeArgs,
-        string? claudePath, bool isolated, TextWriter output, Func<LaunchSpec, int> runInPlace)
+        string? claudePath, bool isolated, TextWriter output, Func<LaunchSpec, int> runInPlace, Func<string, bool>? dropEnv = null)
     {
         // A token profile's token is decrypted here, just before launch, into the child's environment only.
         var spec = pm.WithToken(Launcher.InPlace(cfg, pm.Paths, profile, dir, claudeArgs, claudePath, isolated), profile);
+        if (dropEnv is not null) spec = spec with { DropEnv = dropEnv };
         if (isolated && pm.PrepareIsolated(profile).FirstRun)
             output.WriteLine($"First isolated run for {profile}: log in once; later runs reuse it.");
         // Claude takes a few seconds to load its plugins and MCP servers; say so instead of a silent terminal.
@@ -341,7 +342,9 @@ public static partial class Commands
                     output.WriteLine("Not opened by clauderoo with --claude; nothing to start.");
                     return 0;
                 }
-                return StartInPlace(pm.Config, pm, session, Environment.CurrentDirectory, claudeArgs, claudePath, false, output, runInPlace);
+                return StartInPlace(pm.Config, pm, session, Environment.CurrentDirectory, claudeArgs, claudePath, false, output, runInPlace,
+                    // Claude and what it spawns shouldn't inherit the marker.
+                    n => n.Equals(EditorLaunch.StartClaudeVar, StringComparison.OrdinalIgnoreCase));
             }
             case "sessions":
                 return SessionsCmd(pos, output, pm, json);

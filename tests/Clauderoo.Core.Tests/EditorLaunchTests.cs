@@ -137,7 +137,8 @@ public class EditorLaunchTests
     {
         using var home = new TempHome();
         var s = EditorLaunch.Spec(Cfg(), home.Paths, "work", @"C:\p", new EditorCommand(@"C:\e\Code.exe", [], false));
-        Assert.False(s.ExtraEnv!.ContainsKey("CLAUDEROO_START_CLAUDE"));
+        // Set empty (not just dropped) so a running editor's inherited marker is overridden too.
+        Assert.Equal("", s.ExtraEnv!["CLAUDEROO_START_CLAUDE"]);
         Assert.True(s.DropEnv!("CLAUDEROO_START_CLAUDE"));
     }
 }
