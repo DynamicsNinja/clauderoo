@@ -31,7 +31,7 @@ cr start work          # your company's Vertex AI project, in another terminal, 
 - [Requirements](#requirements) · [Installation](#installation) · [Quick start](#quick-start)
 - [Limitations and non-goals](#limitations-and-non-goals)
 - [Documentation](#documentation): [Commands](#commands) · [Providers](#providers) · [How it works](#how-it-works) · [Development](#development)
-- [Contributing](#contributing) · [Security](#security) · [License](#license)
+- [Contributing](#contributing) · [Security](#security) · [Support](#support) · [License](#license)
 
 ## Why
 
@@ -224,6 +224,12 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for
 ## Security
 
 clauderoo handles Claude login tokens, API keys and Google sign-ins. Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
+## Support
+
+If clauderoo saves you time, you can buy me a coffee ☕
+
+<a href="https://buymeacoffee.com/dynamicsninja"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=dynamicsninja&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff" alt="Buy me a coffee" height="40"></a>
 
 ## License
 
