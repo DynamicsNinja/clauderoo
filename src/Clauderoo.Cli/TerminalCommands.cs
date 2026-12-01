@@ -7,7 +7,7 @@ internal static class TerminalCommands
 {
     public const string ConfigUsage = "Usage: clauderoo config [terminal <wt|conhost>] [shell <cmd|pwsh|powershell>] [--json]";
     public const string WtProfilesUsage = "Usage: clauderoo wt-profiles [--remove]";
-    public const string CodeUsage = "Usage: clauderoo code [name] [dir] [--cursor | --editor <exe>] [--claude]";
+    public const string CodeUsage = "Usage: clauderoo code [name] [dir] [--cursor | --editor <exe>] [--claude [--previous last|ask|new]]";
 
     /// <summary>Commands that change the profile list: an existing Windows Terminal fragment follows them.</summary>
     private static readonly string[] ProfileListCommands = ["add", "remove", "rename", "restore", "import"];
@@ -66,6 +66,15 @@ internal static class TerminalCommands
         if (extra.Count > 0) throw new ClauderooException(CodeUsage);
         var editor = EditorLaunch.VsCode;
         var startClaude = pos.Remove("--claude");
+        var previous = PreviousMode.New;
+        var previousAt = pos.IndexOf(PreviousConversation.Flag);
+        if (previousAt >= 0)
+        {
+            // --previous says what Claude's folder-open task does, so it means nothing without --claude.
+            if (!startClaude || !PreviousConversation.TryParse(previousAt + 1 < pos.Count ? pos[previousAt + 1] : null, out previous))
+                throw new ClauderooException(CodeUsage);
+            pos.RemoveRange(previousAt, 2);
+        }
         if (pos.Remove("--cursor")) editor = EditorLaunch.Cursor;
         var at = pos.IndexOf("--editor");
         if (at >= 0)
@@ -80,7 +89,8 @@ internal static class TerminalCommands
         var (profile, dir) = ProfileAndFolder(cfg, pos, output, CodeUsage);
         var cmd = EditorLaunch.Resolve(editor);
         // A token profile's token goes into the editor's environment only, as `run` does it.
-        var spec = pm.WithToken(EditorLaunch.Spec(cfg, pm.Paths, profile, dir, cmd, startClaude), profile);
+        var spec = pm.WithToken(EditorLaunch.Spec(cfg, pm.Paths, profile, dir, cmd, startClaude,
+            PreviousConversation.Id(previous)), profile);
         var app = editor == EditorLaunch.Cursor ? "Cursor" : editor == EditorLaunch.VsCode ? "VS Code" : Path.GetFileNameWithoutExtension(cmd.FileName);
         var running = IsRunning(cmd.FileName);
         // The task goes in before the window opens, so the folder-open task is there when VS Code looks for it.

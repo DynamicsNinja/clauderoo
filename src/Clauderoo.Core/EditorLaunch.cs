@@ -70,7 +70,8 @@ public static partial class EditorLaunch
         || name.Equals("CLAUDECODE", StringComparison.OrdinalIgnoreCase)
         || name.Equals("CLAUDE_CODE_ENTRYPOINT", StringComparison.OrdinalIgnoreCase)
         || name.Equals("CLAUDE_CODE_SSE_PORT", StringComparison.OrdinalIgnoreCase)
-        || name.Equals(StartClaudeVar, StringComparison.OrdinalIgnoreCase);
+        || name.Equals(StartClaudeVar, StringComparison.OrdinalIgnoreCase)
+        || name.Equals(PreviousConversation.EnvVar, StringComparison.OrdinalIgnoreCase);
 
     public static EditorCommand Resolve(string editor) =>
         Resolve(editor, Environment.GetEnvironmentVariable("PATH") ?? "",
@@ -140,10 +141,11 @@ public static partial class EditorLaunch
     /// <summary>
     /// The launch for <paramref name="profile"/>: its config folder and session marker, exactly as `run` sets them
     /// (the caller adds a token profile's token with WithToken). <paramref name="dir"/> null opens an empty window.
-    /// <paramref name="startClaude"/> marks the window so its folder-open task starts Claude.
+    /// <paramref name="startClaude"/> marks the window so its folder-open task starts Claude;
+    /// <paramref name="previous"/> (last, ask or new) says what that task does about the folder's previous conversation.
     /// </summary>
     public static LaunchSpec Spec(ClauderooConfig cfg, ClauderooPaths paths, string profile, string? dir, EditorCommand editor,
-        bool startClaude = false)
+        bool startClaude = false, string previous = "new")
     {
         // InPlace checks the profile and gives the same config folder and CLAUDEROO_PROFILE as `run`.
         var run = Launcher.InPlace(cfg, paths, profile, dir ?? Environment.CurrentDirectory, [], claudePath: editor.FileName);
@@ -152,6 +154,8 @@ public static partial class EditorLaunch
         // Only this window starts Claude; Drops clears the marker when it was inherited from another window.
         // Without it the marker is set empty, not just dropped: a running editor would otherwise keep the one from its first start.
         env[StartClaudeVar] = startClaude && dir is not null ? MarkerPath(dir) : "";
+        // Always explicit, for the same reason: a choice inherited from another window must not apply to this one.
+        env[PreviousConversation.EnvVar] = startClaude ? previous : "new";
         // A new window: an already open window would keep its own environment (see the README).
         List<string> args = [.. editor.PrefixArgs, "--new-window"];
         if (dir is not null) args.Add(dir);
