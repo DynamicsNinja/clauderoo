@@ -6,7 +6,9 @@ namespace Clauderoo.Tray;
 /// The folder launcher (Ctrl+Alt+C, or the tray's "Open a folder…"): a search box, the profiles on the left, their
 /// mapped folders on the right, and Enter / Ctrl+Enter to open the selected folder in a terminal / VS Code through the
 /// hidden CLI. It closes when it loses focus, on Esc and after a successful launch. The filter, the Previous choice,
-/// the size and when each folder was last opened from here are kept in launcher.json.
+/// the size and when each folder was last opened from here are kept in launcher.json. It opens at once: whether each
+/// folder still exists is checked in the background (a dead network share can't freeze the tray), and a folder whose
+/// check doesn't answer in time counts as present.
 /// </summary>
 internal sealed class LauncherForm : Form
 {
@@ -17,6 +19,8 @@ internal sealed class LauncherForm : Form
     static readonly string[] PreviousIds = ["last", "ask", "new"];
     static readonly Size DefaultClient = new(640, 420); // logical units
     static readonly Size MinimumClient = new(480, 300);
+    const int ProfilesWidth = 170, PreviousWidth = 160, HintSide = 24; // logical units
+    internal static readonly TimeSpan DefaultCheckTimeout = TimeSpan.FromSeconds(1.5);
 
     // Light theme (Windows 11 list selection); High Contrast uses the system colours instead.
     static readonly Color SelectedBack = Color.FromArgb(0xCC, 0xE8, 0xFF);
@@ -34,7 +38,9 @@ internal sealed class LauncherForm : Form
     readonly Func<DateTimeOffset> _now;
     readonly Func<string, bool> _dirExists;
     readonly Action<IWin32Window, string> _showError;
-    readonly Dictionary<string, bool> _exists = new(StringComparer.OrdinalIgnoreCase); // each folder checked once per opening
+    readonly TimeSpan _checkTimeout;
+    // Each folder checked once per opening, in the background; a folder not in here yet is shown as present.
+    readonly Dictionary<string, bool> _exists = new(StringComparer.OrdinalIgnoreCase);
     readonly LauncherState _state;
     readonly Icon _icon;
 
@@ -47,25 +53,27 @@ internal sealed class LauncherForm : Form
     readonly Label _hint = new()
     {
         Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, UseMnemonic = false, Visible = false,
-        BackColor = SystemColors.Window, ForeColor = SystemColors.GrayText, Padding = new Padding(24, 0, 24, 0),
+        BackColor = SystemColors.Window, ForeColor = SystemColors.GrayText,
     };
+    readonly TableLayoutPanel _body = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
     readonly Label _status = new() { AutoSize = true, Margin = new Padding(0, 6, 0, 0), UseMnemonic = false };
     readonly Label _previousLabel = new() { Text = "&Previous", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 6, 0) };
-    readonly ComboBox _previous = new() { DropDownStyle = ComboBoxStyle.DropDownList, Anchor = AnchorStyles.Left, Margin = new Padding(0), Width = 160 };
+    readonly ComboBox _previous = new() { DropDownStyle = ComboBoxStyle.DropDownList, Anchor = AnchorStyles.Left, Margin = new Padding(0) };
     readonly Button _terminal = new() { Text = "&Terminal ↵", AutoSize = true, Margin = new Padding(0, 0, 8, 0) };
     readonly Button _code = new() { Text = "&VS Code Ctrl+↵", AutoSize = true, Margin = new Padding(0) };
 
     IReadOnlyList<LauncherProfile> _profileItems = [];
     IReadOnlyList<LauncherRow> _rows = [];
     Font? _boldFont;
-    bool _busy;          // a launch is running
+    bool _busy;          // a launch is running (its folder check, then the CLI)
+    Task _checks = Task.CompletedTask;
     bool _modal;         // an error box is up: losing focus to it doesn't close the window
     bool _hintShown;
     bool _placed;
 
     public LauncherForm(ClauderooConfig cfg, ClauderooPaths paths, IReadOnlyDictionary<string, UsageReading> usage,
         Func<IReadOnlyList<string>, (int Code, string Err)> runCli, Func<DateTimeOffset> now, Func<string, bool> dirExists,
-        Action<IWin32Window, string>? showError = null)
+        Action<IWin32Window, string>? showError = null, TimeSpan? checkTimeout = null)
     {
         _cfg = cfg;
         _paths = paths;
@@ -73,6 +81,7 @@ internal sealed class LauncherForm : Form
         _runCli = runCli;
         _now = now;
         _dirExists = dirExists;
+        _checkTimeout = checkTimeout ?? DefaultCheckTimeout;
         _showError = showError ?? ((owner, text) => MessageBox.Show(owner, text, "clauderoo", MessageBoxButtons.OK, MessageBoxIcon.Warning));
         _state = LauncherState.Load(paths);
 
@@ -96,8 +105,8 @@ internal sealed class LauncherForm : Form
         var right = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
         right.Controls.Add(_hint);
         right.Controls.Add(_folders);
-        var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
-        body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
+        var body = _body;
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ProfilesWidth));
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         body.Controls.Add(_profiles, 0, 0);
@@ -127,14 +136,10 @@ internal sealed class LauncherForm : Form
 
         // Literals above are logical (96 DPI) units.
         ScaleLiterals(this);
-        body.ColumnStyles[0].Width = LogicalToDeviceUnits(170);
-        _previous.Width = LogicalToDeviceUnits(160);
-        _hint.Padding = new Padding(LogicalToDeviceUnits(24), 0, LogicalToDeviceUnits(24), 0);
-        MinimumSize = SizeFromClientSize(LogicalToDeviceUnits(MinimumClient));
+        ApplyMetrics();
         ClientSize = LogicalToDeviceUnits(new Size(
             Math.Max(MinimumClient.Width, _state.Width ?? DefaultClient.Width),
             Math.Max(MinimumClient.Height, _state.Height ?? DefaultClient.Height)));
-        ApplyMetrics();
 
         _profiles.DrawItem += DrawProfile;
         _folders.DrawItem += DrawFolder;
@@ -148,10 +153,10 @@ internal sealed class LauncherForm : Form
             FillRows();
         };
         _folders.SelectedIndexChanged += (_, _) => SetStatus("");
-        _folders.DoubleClick += (_, _) => { if (_folders.IndexFromPoint(_folders.PointToClient(Cursor.Position)) >= 0) Launch(vsCode: false); };
+        _folders.DoubleClick += (_, _) => { if (_folders.IndexFromPoint(_folders.PointToClient(Cursor.Position)) >= 0) _ = LaunchAsync(vsCode: false); };
         _previous.SelectedIndexChanged += (_, _) => _state.Previous = PreviousIds[Math.Max(0, _previous.SelectedIndex)];
-        _terminal.Click += (_, _) => Launch(vsCode: false);
-        _code.Click += (_, _) => Launch(vsCode: true);
+        _terminal.Click += (_, _) => _ = LaunchAsync(vsCode: false);
+        _code.Click += (_, _) => _ = LaunchAsync(vsCode: true);
         Deactivate += (_, _) =>
         {
             if (_modal || _busy) return;
@@ -163,6 +168,7 @@ internal sealed class LauncherForm : Form
         FillProfiles();
         FillRows();
         ActiveControl = _search;
+        _checks = CheckAllAsync();
     }
 
     LauncherRow? SelectedRow => _folders.SelectedIndex >= 0 && _folders.SelectedIndex < _rows.Count ? _rows[_folders.SelectedIndex] : null;
@@ -197,19 +203,19 @@ internal sealed class LauncherForm : Form
         _profileItems = LauncherModel.Profiles(_cfg, _usage);
         _profiles.BeginUpdate();
         _profiles.Items.Clear();
-        foreach (var p in _profileItems) _profiles.Items.Add(p.Title);
+        foreach (var p in _profileItems) _profiles.Items.Add(Spoken(p.Title, p.Detail));
         _profiles.EndUpdate();
         var index = _profileItems.ToList().FindIndex(p => p.Name == _state.Filter);
         _profiles.SelectedIndex = Math.Max(0, index);
     }
 
-    void FillRows()
+    void FillRows(bool keepStatus = false)
     {
         var keep = SelectedRow?.Dir;
         _rows = LauncherModel.Rows(_cfg, _state, _state.Filter, _search.Text, _now(), Exists);
         _folders.BeginUpdate();
         _folders.Items.Clear();
-        foreach (var r in _rows) _folders.Items.Add(r.Name);
+        foreach (var r in _rows) _folders.Items.Add(Spoken(r.Name, r.Detail, r.LastUsedLabel));
         _folders.EndUpdate();
         if (_rows.Count > 0)
         {
@@ -218,17 +224,41 @@ internal sealed class LauncherForm : Form
         }
         var noneMapped = _profileItems.Count <= 1;
         ShowHint(noneMapped ? EmptyText : _rows.Count == 0 ? NoMatchText : null);
-        _terminal.Enabled = _code.Enabled = _rows.Count > 0;
-        SetStatus("");
+        _terminal.Enabled = _code.Enabled = _rows.Count > 0 && !_busy;
+        if (!keepStatus) SetStatus("");
     }
 
-    bool Exists(string dir)
+    // The item text of the owner-drawn lists: never drawn, but what a screen reader says for the item.
+    static string Spoken(params string[] parts) => string.Join(", ", parts.Where(p => p.Length > 0));
+
+    // Not checked yet, or its check timed out: present.
+    bool Exists(string dir) => !_exists.TryGetValue(dir, out var known) || known;
+
+    /// <summary>Checks every mapped folder off the UI thread (all at once), then marks the missing ones.</summary>
+    async Task CheckAllAsync()
     {
-        if (_exists.TryGetValue(dir, out var known)) return known;
-        bool found;
-        try { found = _dirExists(dir); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { found = false; }
-        return _exists[dir] = found;
+        var dirs = (_cfg.Folders ?? new()).Keys.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var found = await Task.WhenAll(dirs.Select(CheckAsync));
+        if (IsDisposed) return;
+        var missing = false;
+        for (var i = 0; i < dirs.Count; i++)
+        {
+            if (!_exists.TryAdd(dirs[i], found[i])) continue; // a launch checked it meanwhile
+            missing |= !found[i];
+        }
+        if (missing) FillRows(keepStatus: true);
+    }
+
+    /// <summary>Whether <paramref name="dir"/> exists, asked on a worker thread; no answer within the timeout counts as present.</summary>
+    async Task<bool> CheckAsync(string dir)
+    {
+        var check = Task.Run(() =>
+        {
+            try { return _dirExists(dir); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+        });
+        // A blocked check (a dead share) is left on its worker thread; nothing waits for it.
+        return await Task.WhenAny(check, Task.Delay(_checkTimeout)) != check || await check;
     }
 
     void ShowHint(string? text)
@@ -249,40 +279,59 @@ internal sealed class LauncherForm : Form
 
     // ---------- launching ----------
 
-    void Launch(bool vsCode)
+    /// <summary>
+    /// Opens the selected folder: checks it first when its background check hasn't answered, then runs the CLI on a
+    /// worker thread. The window stays busy (nothing to click) until that is done, closes on success and shows the
+    /// error otherwise.
+    /// </summary>
+    async Task LaunchAsync(bool vsCode)
     {
         if (_busy || SelectedRow is not { } row) return;
-        if (row.Missing)
-        {
-            SetStatus(MissingText, error: true);
-            return;
-        }
         var previous = PreviousIds[Math.Max(0, _previous.SelectedIndex)];
-        List<string> args = vsCode
-            ? ["code", row.Profile, row.Dir, DesktopShortcut.StartClaudeArgument, DesktopShortcut.PreviousArgument, previous]
-            : ["run", row.Profile, row.Dir, "--tab", DesktopShortcut.PreviousArgument, previous];
-        LastCliForTest = string.Join(" ", args);
+        SetBusy(true);
+        try
+        {
+            if (!_exists.ContainsKey(row.Dir))
+            {
+                var found = await CheckAsync(row.Dir); // this one folder, with the same timeout
+                if (IsDisposed) return;
+                if (_exists.TryAdd(row.Dir, found) && !found) FillRows();
+            }
+            if (!Exists(row.Dir))
+            {
+                SetStatus(MissingText, error: true);
+                return;
+            }
+            List<string> args = vsCode
+                ? ["code", row.Profile, row.Dir, DesktopShortcut.StartClaudeArgument, DesktopShortcut.PreviousArgument, previous]
+                : ["run", row.Profile, row.Dir, "--tab", DesktopShortcut.PreviousArgument, previous];
+            LastCliForTest = string.Join(" ", args);
 
-        (int Code, string Err) result;
-        _busy = true;
-        UseWaitCursor = true;
-        try { result = _runCli(args); }
-        finally
-        {
-            _busy = false;
-            if (!IsDisposed) UseWaitCursor = false;
+            var result = await Task.Run(() => _runCli(args));
+            if (result.Code != 0)
+            {
+                if (IsDisposed) return;
+                var text = result.Err.Trim();
+                _modal = true;
+                try { _showError(this, text.Length > 0 ? text : FailedText); }
+                finally { _modal = false; }
+                return;
+            }
+            _state.MarkUsed(row.Dir, _now());
+            if (IsDisposed) SaveState(); // closed while it ran: the FormClosing save came before this launch
+            else Close();                // FormClosing saves the state
         }
-        if (result.Code != 0)
-        {
-            var text = result.Err.Trim();
-            _modal = true;
-            try { _showError(this, text.Length > 0 ? text : FailedText); }
-            finally { _modal = false; }
-            return;
-        }
-        _state.MarkUsed(row.Dir, _now());
-        SaveState();
-        Close();
+        finally { SetBusy(false); }
+    }
+
+    // While a launch runs: the wait cursor, and nothing to click or pick that could start another or change the row.
+    void SetBusy(bool busy)
+    {
+        _busy = busy;
+        if (IsDisposed) return;
+        UseWaitCursor = busy;
+        _profiles.Enabled = _folders.Enabled = _previous.Enabled = !busy;
+        _terminal.Enabled = _code.Enabled = !busy && _rows.Count > 0;
     }
 
     void SaveState()
@@ -314,12 +363,12 @@ internal sealed class LauncherForm : Form
         switch (keyData)
         {
             case Keys.Escape when !_previous.DroppedDown:
-                Close();
+                if (!_busy) Close(); // a launch that is running finishes first
                 return true;
             case Keys.Enter or (Keys.Control | Keys.Enter) when !_previous.DroppedDown:
                 // A focused button presses itself on Enter.
                 if (keyData == Keys.Enter && ActiveControl is Button) break;
-                Launch(vsCode: keyData != Keys.Enter);
+                _ = LaunchAsync(vsCode: keyData != Keys.Enter);
                 return true;
             // Up and Down move through the folders while typing in the search box.
             case Keys.Up when ActiveControl == _search: MoveFolder(-1); return true;
@@ -338,8 +387,13 @@ internal sealed class LauncherForm : Form
         ApplyMetrics();
     }
 
+    // Everything sized in code from logical units: at creation, and again when the window moves to another scale.
     void ApplyMetrics()
     {
+        _body.ColumnStyles[0].Width = LogicalToDeviceUnits(ProfilesWidth);
+        _previous.Width = LogicalToDeviceUnits(PreviousWidth);
+        _hint.Padding = new Padding(LogicalToDeviceUnits(HintSide), 0, LogicalToDeviceUnits(HintSide), 0);
+        MinimumSize = SizeFromClientSize(LogicalToDeviceUnits(MinimumClient));
         var old = _boldFont;
         _boldFont = new Font(Font, FontStyle.Bold);
         old?.Dispose();
@@ -458,7 +512,25 @@ internal sealed class LauncherForm : Form
         set => _previous.SelectedIndex = Array.IndexOf(PreviousIds, value) is >= 0 and var i ? i : throw new ArgumentException(value);
     }
 
-    internal void EnterForTest(bool ctrl) => Launch(vsCode: ctrl);
+    internal Task EnterForTest(bool ctrl) => LaunchAsync(vsCode: ctrl);
+    internal bool ChecksDoneForTest => _checks.IsCompleted;
+    internal bool BusyForTest => _busy;
+    internal bool ControlsEnabledForTest => _profiles.Enabled && _folders.Enabled && _previous.Enabled && _terminal.Enabled && _code.Enabled;
+    internal IReadOnlyList<string> ProfileItemsForTest => _profiles.Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
+    internal IReadOnlyList<string> RowItemsForTest => _folders.Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
+    internal (int Profiles, int Previous, int HintSide, Size Minimum) MetricsForTest =>
+        ((int)_body.ColumnStyles[0].Width, _previous.Width, _hint.Padding.Left, MinimumSize);
+    internal void BreakMetricsForTest()
+    {
+        _body.ColumnStyles[0].Width = 1;
+        _previous.Width = 1;
+        _hint.Padding = Padding.Empty;
+        MinimumSize = Size.Empty;
+    }
+    internal void ApplyMetricsForTest() => ApplyMetrics();
+    internal (int Profiles, int Previous, int HintSide, Size Minimum) ExpectedMetricsForTest =>
+        (LogicalToDeviceUnits(ProfilesWidth), LogicalToDeviceUnits(PreviousWidth), LogicalToDeviceUnits(HintSide),
+            SizeFromClientSize(LogicalToDeviceUnits(MinimumClient)));
     internal string? LastCliForTest { get; private set; }
     internal string StatusForTest => _status.Text;
     internal string? HintForTest => _hintShown ? _hint.Text : null;

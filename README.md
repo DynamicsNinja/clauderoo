@@ -248,6 +248,8 @@ Press **Ctrl+Alt+C** anywhere (or pick **Open a folder…** in the tray menu) to
 
 **Previous** chooses what happens to the folder's last conversation: resume it, ask, or start a new one. The launcher remembers the profile filter, that choice and its size. To change the hotkey or turn it off, use **Settings › Folder launcher hotkey…** in the tray menu.
 
+Ctrl+Alt+C is also a shortcut in some IDEs (Visual Studio's Debug › Call Stack, JetBrains' Extract Constant): while the tray runs, the launcher gets it first, so if you use it there, pick another combination under **Settings › Folder launcher hotkey…** in the tray menu.
+
 <p align="center">
   <img src="docs/images/launcher.png" width="480" alt="Open a folder window: a search box, All profiles and each profile with its usage or provider on the left, and the mapped folders with their paths and when each was last used on the right, above the Previous choice and the Terminal and VS Code buttons"><br>
   <em>Folder launcher: pick a mapped folder and open it in a terminal or VS Code.</em>

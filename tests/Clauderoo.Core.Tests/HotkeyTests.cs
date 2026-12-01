@@ -51,6 +51,12 @@ public class HotkeyTests
 
     static Hotkey Parse(string s) { Assert.True(Hotkey.TryParse(s, out var h)); return h; }
 
+    // The keyboard-layout seam: no installed layout types anything (tests never depend on this PC's layouts).
+    static string? NoLayoutTypesIt(Hotkey _) => null;
+
+    // Polish (Programmers): AltGr+C types "ć".
+    static string? PolishProgrammers(Hotkey h) => h is { Key: Keys.C, Ctrl: true, Alt: true, Shift: false, Win: false } ? "ć" : null;
+
     [Fact]
     public void Listener_RegisterFails_ReturnsFalse()
     {
@@ -105,7 +111,7 @@ public class HotkeyTests
         using var menu = new ContextMenuStrip();
         TrayMenu.Build(menu, new TrayMenuState([Login("work")], [], new Dictionary<string, int>(), false, LauncherHotkey: hotkey),
             new TrayMenuActions { OpenLauncher = () => opened++ });
-        var item = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "Open a folder…");
+        var item = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "Open a &folder…");
         Assert.Equal(hotkey ?? "", item.ShortcutKeyDisplayString ?? "");
         item.PerformClick();
         Assert.Equal(1, opened);
@@ -125,7 +131,7 @@ public class HotkeyTests
 
     [Fact]
     public void InUseNotice_Text() =>
-        Assert.Equal("Ctrl+Alt+C is already used by another app. Choose another under Settings › Folder launcher hotkey.",
+        Assert.Equal("Ctrl+Alt+C is reserved by Windows or used by another app. Choose another under Settings › Folder launcher hotkey.",
             TrayText.HotkeyInUse("Ctrl+Alt+C"));
 
     [Fact]
@@ -177,7 +183,7 @@ public class HotkeyTests
     [InlineData(Keys.F12, Keys.Control | Keys.Shift, false, HotkeyDialog.KeyAction.Accept)]
     internal void Dialog_Classify(Keys key, Keys mods, bool win, HotkeyDialog.KeyAction expected)
     {
-        var r = HotkeyDialog.Classify(key, mods, win);
+        var r = HotkeyDialog.Classify(key, mods, win, NoLayoutTypesIt);
         Assert.Equal(expected, r.Action);
         Assert.Equal(expected == HotkeyDialog.KeyAction.Reject, !string.IsNullOrEmpty(r.Hint));
         if (expected == HotkeyDialog.KeyAction.Accept) Assert.True(Hotkey.TryParse(r.Hotkey!.Value.ToString(), out _));
@@ -185,7 +191,7 @@ public class HotkeyTests
 
     [Fact]
     public void Dialog_Classify_RejectsKeysThatDontRoundTrip() =>
-        Assert.Equal(HotkeyDialog.KeyAction.Reject, HotkeyDialog.Classify((Keys)0xE8, Keys.Control).Action);
+        Assert.Equal(HotkeyDialog.KeyAction.Reject, HotkeyDialog.Classify((Keys)0xE8, Keys.Control, typedCharacter: NoLayoutTypesIt).Action);
 
     [Fact]
     public void Listener_WindowCreationFails_StaysOff()
@@ -211,7 +217,7 @@ public class HotkeyTests
         var d = new Desktop();
         using var l = d.Make();
         var inUse = new List<string>(); var changed = new List<string?>(); var saved = new List<string?>();
-        var c = new LauncherHotkeyController(l, inUse.Add, changed.Add);
+        var c = new LauncherHotkeyController(l, inUse.Add, changed.Add, NoLayoutTypesIt);
         c.Apply(Parse("Ctrl+Alt+C"));
         d.Taken.Add((uint)Keys.K);
         c.Suspend();
@@ -219,7 +225,7 @@ public class HotkeyTests
         Assert.False(ok);
         Assert.Empty(saved);
         Assert.Empty(changed);
-        Assert.Equal(["Ctrl+Alt+K"], inUse);
+        Assert.Equal([TrayText.HotkeyInUse("Ctrl+Alt+K")], inUse);
         Assert.Equal("Ctrl+Alt+C", c.Registered!.Value.ToString());
         Assert.Equal("C", d.Registered[^1]); // the old one is back
     }
@@ -230,7 +236,7 @@ public class HotkeyTests
         var d = new Desktop();
         using var l = d.Make();
         var inUse = new List<string>(); var changed = new List<string?>(); var saved = new List<string?>();
-        var c = new LauncherHotkeyController(l, inUse.Add, changed.Add);
+        var c = new LauncherHotkeyController(l, inUse.Add, changed.Add, NoLayoutTypesIt);
         c.Apply(Parse("Ctrl+Alt+C"));
         c.Suspend();
         Assert.True(await c.ChangeAsync("Ctrl+Alt+K", s => { saved.Add(s); return Task.CompletedTask; }));
@@ -252,7 +258,7 @@ public class HotkeyTests
     {
         var d = new Desktop();
         using var l = d.Make();
-        var c = new LauncherHotkeyController(l, _ => { }, _ => { });
+        var c = new LauncherHotkeyController(l, _ => { }, _ => { }, NoLayoutTypesIt);
         c.Apply(Parse("Ctrl+Alt+C"));
         c.Suspend();
         await Assert.ThrowsAsync<IOException>(() => c.ChangeAsync("Ctrl+Alt+K", _ => throw new IOException()));
@@ -267,7 +273,7 @@ public class HotkeyTests
         d.Taken.Add((uint)Keys.C);
         using var l = d.Make();
         var inUse = new List<string>();
-        var c = new LauncherHotkeyController(l, inUse.Add, _ => { });
+        var c = new LauncherHotkeyController(l, inUse.Add, _ => { }, NoLayoutTypesIt);
         c.Apply(Parse("Ctrl+Alt+C"));
         c.Sync(Parse("Ctrl+Alt+C")); // config re-read, unchanged: no second notice
         Assert.Single(inUse);
@@ -275,5 +281,130 @@ public class HotkeyTests
         Assert.Equal("Ctrl+Alt+K", c.Registered!.Value.ToString());
         c.Sync(null);
         Assert.Null(c.Registered);
+    }
+
+    // ---------- final fixes ----------
+
+    [Fact]
+    public void Dialog_Classify_RefusesAltGrCharacter()
+    {
+        var r = HotkeyDialog.Classify(Keys.C, Keys.Control | Keys.Alt, typedCharacter: PolishProgrammers);
+        Assert.Equal(HotkeyDialog.KeyAction.Reject, r.Action);
+        Assert.Equal("Ctrl+Alt+C types \"ć\" on your keyboard; choose another.", r.Hint);
+        // Another key on the same layout is fine.
+        Assert.Equal(HotkeyDialog.KeyAction.Accept, HotkeyDialog.Classify(Keys.K, Keys.Control | Keys.Alt, typedCharacter: PolishProgrammers).Action);
+    }
+
+    [Fact]
+    public void KeyboardLayouts_OnlyCtrlAltWithoutWin_CanType()
+    {
+        // Read-only on this PC's layouts; these combinations never type, whatever is installed.
+        Assert.Null(KeyboardLayouts.TypedCharacter(Parse("Ctrl+C")));
+        Assert.Null(KeyboardLayouts.TypedCharacter(Parse("Alt+C")));
+        Assert.Null(KeyboardLayouts.TypedCharacter(Parse("Ctrl+Alt+Win+C")));
+        Assert.Null(KeyboardLayouts.TypedCharacter(Parse("Ctrl+Alt+F12")));
+    }
+
+    [Fact]
+    public void Controller_Startup_TypesCharacter_NotRegistered_NoticeOnce()
+    {
+        var d = new Desktop();
+        using var l = d.Make();
+        var notices = new List<string>();
+        var c = new LauncherHotkeyController(l, notices.Add, _ => { }, PolishProgrammers);
+        c.Apply(Parse("Ctrl+Alt+C"));
+        Assert.Null(c.Registered);
+        Assert.Empty(d.Registered); // never handed to Windows
+        Assert.Equal(["Ctrl+Alt+C types \"ć\" on your keyboard. Choose another under Settings › Folder launcher hotkey."], notices);
+        c.Sync(Parse("Ctrl+Alt+C")); // the menu opened again: retried quietly, still refused
+        c.Sync(Parse("Ctrl+Alt+C"));
+        Assert.Single(notices);
+        Assert.Null(c.Registered);
+        c.Sync(Parse("Ctrl+Alt+K")); // hand-edited to one that doesn't type
+        Assert.Equal("Ctrl+Alt+K", c.Registered!.Value.ToString());
+        Assert.Single(notices);
+    }
+
+    [Fact]
+    public async Task Controller_Change_TypesCharacter_KeepsOldAndSavesNothing()
+    {
+        var d = new Desktop();
+        using var l = d.Make();
+        var notices = new List<string>(); var saved = new List<string?>();
+        var c = new LauncherHotkeyController(l, notices.Add, _ => { }, PolishProgrammers);
+        c.Apply(Parse("Ctrl+Alt+K"));
+        c.Suspend();
+        Assert.False(await c.ChangeAsync(Hotkey.Default, s => { saved.Add(s); return Task.CompletedTask; })); // the Default button
+        Assert.Empty(saved);
+        Assert.Equal([TrayText.HotkeyTypesCharacter("Ctrl+Alt+C", "ć")], notices);
+        Assert.Equal("Ctrl+Alt+K", c.Registered!.Value.ToString());
+        Assert.Equal("K", d.Registered[^1]); // the old one is back
+    }
+
+    [Fact]
+    public void Controller_RefusedHotkey_RetriedSilentlyOnSync()
+    {
+        var d = new Desktop();
+        d.Taken.Add((uint)Keys.C);
+        using var l = d.Make();
+        var notices = new List<string>();
+        var c = new LauncherHotkeyController(l, notices.Add, _ => { }, NoLayoutTypesIt);
+        c.Apply(Parse("Ctrl+Alt+C"));
+        Assert.Null(c.Registered);
+        c.Sync(Parse("Ctrl+Alt+C")); // still taken: no second notice
+        Assert.Null(c.Registered);
+        d.Taken.Clear(); // the other app let it go
+        c.Sync(Parse("Ctrl+Alt+C"));
+        Assert.Equal("Ctrl+Alt+C", c.Registered!.Value.ToString());
+        Assert.Equal([TrayText.HotkeyInUse("Ctrl+Alt+C")], notices);
+    }
+
+    [Fact]
+    public void Menu_ShowsTheRegisteredHotkey_NotJustTheConfiguredOne()
+    {
+        var d = new Desktop();
+        d.Taken.Add((uint)Keys.C);
+        using var l = d.Make();
+        var c = new LauncherHotkeyController(l, _ => { }, _ => { }, NoLayoutTypesIt);
+        c.Apply(Hotkey.FromConfig(null)); // the default, refused
+        string Shown()
+        {
+            using var menu = new ContextMenuStrip();
+            // What TrayContext.RebuildMenu passes.
+            TrayMenu.Build(menu, new TrayMenuState([Login("work")], [], new Dictionary<string, int>(), false,
+                LauncherHotkey: c.Registered?.ToString()), new TrayMenuActions());
+            return menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "Open a &folder…").ShortcutKeyDisplayString ?? "";
+        }
+        Assert.Equal("", Shown());
+        d.Taken.Clear();
+        c.Sync(Hotkey.FromConfig(null));
+        Assert.Equal("Ctrl+Alt+C", Shown());
+    }
+
+    [Fact]
+    public void Menu_OpenAFolder_AccessKeyIsUniqueInItsMenu()
+    {
+        using var menu = new ContextMenuStrip();
+        TrayMenu.Build(menu, new TrayMenuState([Login("work")], [], new Dictionary<string, int>(), false, RecentCount: 1,
+            UpdateVersion: "9.9.9", UpdateChecksAvailable: true), new TrayMenuActions());
+        var keys = menu.Items.OfType<ToolStripMenuItem>()
+            .Select(i => System.Text.RegularExpressions.Regex.Match(i.Text ?? "", "&([^&])"))
+            .Where(m => m.Success).Select(m => char.ToUpperInvariant(m.Groups[1].Value[0])).ToList();
+        Assert.Single(keys, k => k == 'F');
+    }
+
+    [Fact]
+    public void FromConfig_Unreadable_WarnsOnceNamingTheValue()
+    {
+        var warnings = new List<string>();
+        var value = "Ctrl+Bogus" + Guid.NewGuid().ToString("N")[..6];
+        Assert.Equal(Hotkey.Default, Hotkey.FromConfig(value, warnings.Add)!.Value.ToString());
+        Assert.Equal(Hotkey.Default, Hotkey.FromConfig(value, warnings.Add)!.Value.ToString()); // every menu opening reads it
+        Assert.Contains($"\"{value}\"", Assert.Single(warnings));
+        Assert.Contains(Hotkey.Default, warnings[0]);
+        Hotkey.FromConfig("Ctrl+Alt+K", warnings.Add);
+        Hotkey.FromConfig(null, warnings.Add);
+        Hotkey.FromConfig("", warnings.Add);
+        Assert.Single(warnings); // readable values, missing and off never warn
     }
 }

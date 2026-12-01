@@ -148,6 +148,9 @@ public class LauncherModelTests
         Assert.Null(LauncherModel.ResolveFilter(c, "spare"));
         Assert.Null(LauncherModel.ResolveFilter(c, "gone"));
         Assert.Null(LauncherModel.ResolveFilter(c, null));
+        c.Folders[@"C:\old"] = "gone"; // a mapping left behind by a removed profile
+        Assert.Null(LauncherModel.ResolveFilter(c, "gone"));
+        Assert.Equal("personal", LauncherModel.ResolveFilter(c, "personal"));
     }
 
     [Fact]

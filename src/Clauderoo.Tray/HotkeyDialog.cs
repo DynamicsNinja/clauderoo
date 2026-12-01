@@ -110,9 +110,10 @@ internal sealed class HotkeyDialog : Form
     /// Decides what pressing <paramref name="keyCode"/> with <paramref name="modifiers"/> (Control, Alt, Shift flags) and
     /// the Windows key does in the box. Escape, and Tab with Ctrl or Shift, keep working for the dialog; a lone modifier or a
     /// key with none is ignored; a hotkey needs Ctrl, Alt or Win (Shift alone would take over typing) and must be
-    /// a name that is read back from the config.
+    /// a name that is read back from the config, and must not be AltGr+key that types a character on an installed keyboard
+    /// layout (<paramref name="typedCharacter"/>; default: <see cref="KeyboardLayouts.TypedCharacter"/>).
     /// </summary>
-    internal static KeyResult Classify(Keys keyCode, Keys modifiers, bool win = false)
+    internal static KeyResult Classify(Keys keyCode, Keys modifiers, bool win = false, Func<Hotkey, string?>? typedCharacter = null)
     {
         var ctrl = (modifiers & Keys.Control) != 0;
         var alt = (modifiers & Keys.Alt) != 0;
@@ -124,6 +125,8 @@ internal sealed class HotkeyDialog : Form
         if (alt && keyCode == Keys.F4) return new(KeyAction.Reject, null, "Alt+F4 closes windows. Choose another shortcut.");
         var h = new Hotkey(keyCode, ctrl, alt, shift, win);
         if (!Hotkey.TryParse(h.ToString(), out var back) || back != h) return new(KeyAction.Reject, null, "That key can't be used in a shortcut.");
+        if ((typedCharacter ?? KeyboardLayouts.TypedCharacter)(h) is { } ch)
+            return new(KeyAction.Reject, null, TrayText.HotkeyTypesCharacterHint(h.ToString(), ch));
         return new(KeyAction.Accept, h);
     }
 

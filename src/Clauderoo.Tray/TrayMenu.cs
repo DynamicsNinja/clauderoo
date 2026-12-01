@@ -142,7 +142,7 @@ internal static class TrayMenu
         var resume = Item("Continue a &conversation…", Neutral(Glyph.History, dpi), a.ContinueConversation);
         resume.ToolTipText = "Pick a past conversation and carry on with it under another profile.";
         items.Add(resume);
-        var openFolder = Item("Open a folder…", Neutral(Glyph.FolderOpen, dpi), a.OpenLauncher);
+        var openFolder = Item("Open a &folder…", Neutral(Glyph.FolderOpen, dpi), a.OpenLauncher);
         openFolder.ShortcutKeyDisplayString = s.LauncherHotkey ?? "";
         openFolder.ToolTipText = "Pick a folder and a profile, then start a session there.";
         items.Add(openFolder);

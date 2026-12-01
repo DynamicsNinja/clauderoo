@@ -1,14 +1,16 @@
 namespace Clauderoo.Tray;
 
 /// <summary>
-/// The folder-launcher hotkey's life in the tray: registers what the config asks for, says so once when another app
-/// already has it, and changes it only when the new one registers. No windows here, so it is tested with a fake listener.
+/// The folder-launcher hotkey's life in the tray: registers what the config asks for, says so once when it can't (another
+/// app or Windows has it, or it types a character on an installed keyboard layout), retries a refused one quietly, and
+/// changes it only when the new one registers. No windows here, so it is tested with a fake listener and layout check.
 /// </summary>
 internal sealed class LauncherHotkeyController
 {
     private readonly HotkeyListener _listener;
-    private readonly Action<string> _inUse;
+    private readonly Action<string> _notice;
     private readonly Action<string?> _changed;
+    private readonly Func<Hotkey, string?> _typedCharacter;
     private Hotkey? _wanted;
     private bool _haveWanted;
     private bool _suspended;
@@ -16,30 +18,47 @@ internal sealed class LauncherHotkeyController
     /// <summary>The hotkey Windows accepted (null: off, or refused).</summary>
     public Hotkey? Registered { get; private set; }
 
-    public LauncherHotkeyController(HotkeyListener listener, Action<string> inUse, Action<string?> changed)
+    /// <param name="notice">Shows a refusal (the whole text: in use, or types a character).</param>
+    /// <param name="changed">Announces a hotkey changed from the dialog (null: off).</param>
+    /// <param name="typedCharacter">What the hotkey types on an installed keyboard layout, or null (default: <see cref="KeyboardLayouts.TypedCharacter"/>).</param>
+    public LauncherHotkeyController(HotkeyListener listener, Action<string> notice, Action<string?> changed,
+        Func<Hotkey, string?>? typedCharacter = null)
     {
         _listener = listener;
-        _inUse = inUse;
+        _notice = notice;
         _changed = changed;
+        _typedCharacter = typedCharacter ?? KeyboardLayouts.TypedCharacter;
     }
 
     /// <summary>At startup, and when the config names a different hotkey: registers it (or releases it when off).</summary>
-    public void Apply(Hotkey? wanted)
+    public void Apply(Hotkey? wanted) => Apply(wanted, notify: true);
+
+    private void Apply(Hotkey? wanted, bool notify)
     {
         _wanted = wanted;
         _haveWanted = true;
         Registered = null;
         if (wanted is not { } h) { _listener.Unregister(); return; }
         if (!_listener.Available) return; // already logged; the tray runs without the hotkey
+        if (_typedCharacter(h) is { } ch)
+        {
+            _listener.Unregister();
+            if (notify) _notice(TrayText.HotkeyTypesCharacter(h.ToString(), ch));
+            return;
+        }
         if (_listener.Register(h)) { Registered = h; return; }
-        _inUse(h.ToString());
+        if (notify) _notice(TrayText.HotkeyInUse(h.ToString()));
     }
 
-    /// <summary>The config was read again (menu opened, sync): applies it only when it names another hotkey.</summary>
+    /// <summary>
+    /// The config was read again (menu opened, sync): applies it when it names another hotkey; when it names the same
+    /// one and that was refused, tries it again without a second notice (the other app may have let it go).
+    /// </summary>
     public void Sync(Hotkey? configured)
     {
-        if (_suspended || (_haveWanted && _wanted == configured)) return;
-        Apply(configured);
+        if (_suspended) return;
+        if (!_haveWanted || _wanted != configured) Apply(configured, notify: true);
+        else if (Registered == null && configured != null) Apply(configured, notify: false);
     }
 
     /// <summary>Releases the hotkey while its dialog is open (pressing it would otherwise open the launcher).</summary>
@@ -58,8 +77,8 @@ internal sealed class LauncherHotkeyController
 
     /// <summary>
     /// Switches to <paramref name="value"/> (a hotkey, "" for off, or <see cref="Hotkey.Default"/>): registered first,
-    /// saved only when Windows accepts it. When it doesn't, the old hotkey is registered again, nothing is saved and only
-    /// the in-use notice is shown. Call between <see cref="Suspend"/> and the end of the dialog.
+    /// saved only when Windows accepts it. When it doesn't (or it types a character), the old hotkey is registered again,
+    /// nothing is saved and only the notice is shown. Call between <see cref="Suspend"/> and the end of the dialog.
     /// </summary>
     public async Task<bool> ChangeAsync(string value, Func<string?, Task> save)
     {
@@ -67,10 +86,17 @@ internal sealed class LauncherHotkeyController
         {
             var stored = value == Hotkey.Default ? null : value; // the default is "not set", so it follows future defaults
             var wanted = Hotkey.FromConfig(stored);
-            if (wanted is { } h && (!_listener.Available || !_listener.Register(h)))
+            if (wanted is { } h && _listener.Available && _typedCharacter(h) is { } ch)
             {
                 _suspended = false;
-                if (_listener.Available) _inUse(h.ToString());
+                _notice(TrayText.HotkeyTypesCharacter(h.ToString(), ch));
+                Resume();
+                return false;
+            }
+            if (wanted is { } w && (!_listener.Available || !_listener.Register(w)))
+            {
+                _suspended = false;
+                if (_listener.Available) _notice(TrayText.HotkeyInUse(w.ToString()));
                 Resume();
                 return false;
             }

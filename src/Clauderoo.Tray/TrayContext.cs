@@ -70,7 +70,7 @@ sealed class TrayContext : ApplicationContext
 
     public TrayContext(bool openProfiles = false)
     {
-        _launcherHotkey = new LauncherHotkeyController(_hotkey, ReportHotkeyInUse,
+        _launcherHotkey = new LauncherHotkeyController(_hotkey, ReportHotkeyNotice,
             now => QueueNotices([TrayText.HotkeyChanged(now)], now: true));
         if (SynchronizationContext.Current == null)
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
@@ -415,7 +415,7 @@ sealed class TrayContext : ApplicationContext
             _usage.Readings, _usage.Results, DateTimeOffset.Now, cfg?.AutoSwitch,
             cfg is null ? TerminalChoice.Wt : TerminalChoice.TerminalOf(cfg),
             cfg is null ? TerminalChoice.Cmd : TerminalChoice.ShellOf(cfg),
-            LauncherHotkey: cfg is null ? Hotkey.Default : Hotkey.FromConfig(cfg.LauncherHotkey)?.ToString()), actions);
+            LauncherHotkey: _launcherHotkey.Registered?.ToString()), actions); // what pressing it does now, not just the setting
     }
 
     // The fetch runs on a worker thread; the result comes back through the poller's Updated event.
@@ -821,9 +821,9 @@ sealed class TrayContext : ApplicationContext
         catch (Exception e) when (e is ClauderooException or IOException or UnauthorizedAccessException) { return Hotkey.FromConfig(null); }
     }
 
-    private void ReportHotkeyInUse(string hotkey)
+    /// <summary>Why the folder-launcher hotkey couldn't be registered: logged, kept in Recent messages and shown once.</summary>
+    private void ReportHotkeyNotice(string text)
     {
-        var text = TrayText.HotkeyInUse(hotkey);
         AppLog.Warn("Tray: " + text);
         AddRecent([text]);
         Balloon(text, ToolTipIcon.Warning);

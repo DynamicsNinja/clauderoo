@@ -30,7 +30,7 @@ public static class LauncherModel
 
     /// <summary>The saved filter if it is one of the profiles <see cref="Profiles"/> shows, else null (All profiles).</summary>
     public static string? ResolveFilter(ClauderooConfig cfg, string? filter) =>
-        filter != null && Profiles(cfg, new Dictionary<string, UsageReading>()).Any(p => p.Name == filter) ? filter : null;
+        filter != null && cfg.Profiles.ContainsKey(filter) && (cfg.Folders ?? new()).ContainsValue(filter) ? filter : null;
 
     /// <summary>The LastUsed key for a folder: its normalized full path.</summary>
     public static string Key(string dir)

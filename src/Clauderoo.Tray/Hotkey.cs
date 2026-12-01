@@ -74,12 +74,23 @@ internal readonly record struct Hotkey(Keys Key, bool Ctrl, bool Alt, bool Shift
         return string.Join('+', parts);
     }
 
-    /// <summary>The configured hotkey: missing is the default, "" is off (null), anything unreadable is the default.</summary>
-    public static Hotkey? FromConfig(string? configValue)
+    /// <summary>The configured hotkey: missing is the default, "" is off (null), anything unreadable is the default (logged).</summary>
+    public static Hotkey? FromConfig(string? configValue) => FromConfig(configValue, Core.AppLog.Warn);
+
+    static string? _warnedAbout; // the config is read on every menu opening: one warning per unreadable value
+
+    /// <summary><see cref="FromConfig(string?)"/> with the warning about an unreadable value going to <paramref name="warn"/>.</summary>
+    internal static Hotkey? FromConfig(string? configValue, Action<string> warn)
     {
         if (configValue == null) return Parse(Default);
         if (configValue.Length == 0) return null;
-        return TryParse(configValue, out var h) ? h : Parse(Default);
+        if (TryParse(configValue, out var h)) return h;
+        if (configValue != _warnedAbout)
+        {
+            _warnedAbout = configValue;
+            warn($"Tray: the folder launcher hotkey \"{configValue}\" in config.json isn't a shortcut clauderoo can read; using {Default}.");
+        }
+        return Parse(Default);
     }
 
     static Hotkey Parse(string s) => TryParse(s, out var h) ? h : throw new InvalidOperationException(s);

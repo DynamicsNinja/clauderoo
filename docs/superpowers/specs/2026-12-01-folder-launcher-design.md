@@ -20,7 +20,8 @@ terminal or in VS Code, with a keyboard shortcut and without hunting for a deskt
 - **Remembered between uses:** the selected profile filter, the Previous conversation choice (default *Resume the last one*), and per-folder last-used times.
 - **Tray menu:** a new **Open a folder…** item shows the hotkey, e.g. `Open a folder…   Ctrl+Alt+C`.
 - **Settings:** under the tray's **Settings**, **Folder launcher hotkey…** lets you press a new combination or turn the hotkey off.
-  - If Windows refuses the combination because another app owns it, the tray shows a notice: `Ctrl+Alt+C is already used by another app. Choose another under Settings › Folder launcher hotkey.`
+  - If Windows refuses the combination (Windows reserves it or another app owns it), the tray shows a notice: `Ctrl+Alt+C is reserved by Windows or used by another app. Choose another under Settings › Folder launcher hotkey.`
+  - If the combination is AltGr+key that types a character on an installed keyboard layout (Windows treats AltGr as Ctrl+Alt), the dialog refuses it (`<combo> types "<char>" on your keyboard; choose another.`) and at startup the tray doesn't register it and says once: `<combo> types "<char>" on your keyboard. Choose another under Settings › Folder launcher hotkey.`
 - **Empty state.** With no mapped folders, the list says: `No mapped folders yet. Map one on a profile's Folders tab, or with 'cr map <profile> <dir>'.`
 - **Look.** Light only, matching the rest of clauderoo (Windows 11 themed controls, DPI-aware). Pressing the hotkey while the launcher is already open brings it to the front.
 
