@@ -60,12 +60,27 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 
 <p align="center">
   <img src="docs/images/profiles-window.png" width="640" alt="Profiles window with the home profile selected: a header with its account, usage bars and Start session, then Account, Folders and Sharing tabs; the list shows each profile's account and usage"><br>
-  <em>Profile manager: every profile at a glance, with the home profile's usage, plan and the folders that start it.</em>
+  <em>Profile manager: every profile at a glance, with the home profile's account, usage, plan and running sessions.</em>
 </p>
 
 <p align="center">
   <img src="docs/images/profiles-vertex.png" width="640" alt="Profiles window with a Google Vertex AI profile selected: provider, project and region on the Account tab, with the optional model names unfolded"><br>
   <em>A Vertex profile: project, region and models, a setup check, its folders and its own environment variables.</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/profiles-folders.png" width="640" alt="Profiles window on the Folders tab of the work profile: a mapped project folder with Add folder, Remove folder and Desktop shortcut buttons, and where Start session opens"><br>
+  <em>Folders: the projects that use a profile, where Start session opens, and a desktop shortcut for a folder.</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/shortcut-dialog.png" width="400" alt="Desktop shortcut dialog for the work profile: folder C:\src\api, opens in VS Code with Claude started in its terminal, resumes the last conversation, and a code picture in blue picked as the icon"><br>
+  <em>Desktop shortcut: open a folder in a terminal or VS Code under a profile, resume its last conversation, and pick an icon.</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/shortcut-icons.png" width="640" alt="Eight desktop-shortcut icons: code, rocket, leaf, cat, coffee, game, book and heart pictures in different colours"><br>
+  <em>Shortcut icons: 20 pictures in 20 colours, so each shortcut is easy to tell apart on the desktop.</em>
 </p>
 
 <p align="center">
