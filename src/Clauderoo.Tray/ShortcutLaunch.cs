@@ -36,9 +36,12 @@ internal static class ShortcutLaunch
     internal static int RunHidden(string[] args) => Run(args, RunCliHidden,
         s => MessageBox.Show(s, "clauderoo", MessageBoxButtons.OK, MessageBoxIcon.Warning));
 
-    private static (int Code, string Err) RunCliHidden(IReadOnlyList<string> cliArgs)
+    private static (int Code, string Err) RunCliHidden(IReadOnlyList<string> cliArgs) =>
+        RunProcess(HelperExePath.Resolve(), cliArgs);
+
+    /// <summary>Runs <paramref name="exe"/> with no window and returns its exit code and stderr (see <see cref="Finish"/>).</summary>
+    internal static (int Code, string Err) RunProcess(string exe, IReadOnlyList<string> cliArgs)
     {
-        var exe = HelperExePath.Resolve();
         if (!File.Exists(exe)) return (1, "clauderoo isn't installed properly — reinstall it.");
         var dir = cliArgs.Count > 2 ? cliArgs[2] : "";
         var psi = new ProcessStartInfo(exe)
@@ -65,7 +68,15 @@ internal static class ShortcutLaunch
             p.BeginErrorReadLine();
             // WaitForExit(ms) returns when the process exits; only the no-argument form also waits for the pipes to close.
             var exited = Task.Run(() => p.WaitForExit(30_000));
-            return Finish(exited, () => p.ExitCode, errEof.Task, () => { lock (err) return err.ToString(); }, TimeSpan.FromSeconds(2));
+            var result = Finish(exited, () => p.ExitCode, errEof.Task, () => { lock (err) return err.ToString(); }, TimeSpan.FromSeconds(2));
+            if (!exited.Result)
+            {
+                // Still running at the limit: the tray exits and the CLI may keep writing to the inherited pipes. That is
+                // harmless: a write to a pipe whose reader is gone just fails in the CLI, and nothing here waits for it.
+                // Stop the async reads first so no event fires into a disposed Process.
+                try { p.CancelOutputRead(); p.CancelErrorRead(); } catch (InvalidOperationException) { }
+            }
+            return result;
         }
         catch (System.ComponentModel.Win32Exception ex) { return (1, ex.Message); }
     }

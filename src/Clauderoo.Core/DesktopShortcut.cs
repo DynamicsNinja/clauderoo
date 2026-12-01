@@ -46,15 +46,31 @@ public static class DesktopShortcut
         var sb = new StringBuilder(name.Length);
         foreach (var c in name) sb.Append(Array.IndexOf(invalid, c) >= 0 ? '_' : c);
         var s = sb.ToString().Trim(' ', '.');
-        return s.Length == 0 ? "Claude" : s;
+        if (s.Length == 0) return "Claude";
+        // Device names are reserved with or without an extension ("con", "con.txt"): "_" ends the name before any dot.
+        var dot = s.IndexOf('.');
+        var stem = (dot < 0 ? s : s[..dot]).TrimEnd(' ');
+        return Reserved.Contains(stem) ? stem + "_" + s[stem.Length..] : s;
     }
+
+    private static readonly HashSet<string> Reserved = new(
+        ["CON", "PRN", "AUX", "NUL", .. Enumerable.Range(1, 9).SelectMany(i => new[] { $"COM{i}", $"LPT{i}" })],
+        StringComparer.OrdinalIgnoreCase);
 
     public static string PathFor(string desktopDir, string name) => Path.Combine(desktopDir, SafeFileName(name) + ".lnk");
 
-    /// <summary>The installed tray exe if present, otherwise the one next to this program.</summary>
-    public static string TrayExe() => AutoStart.ResolveExe(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        Path.Combine(AppContext.BaseDirectory, "clauderoow.exe"));
+    /// <summary>The running tray exe, else the installed one if present, else the one next to this program.</summary>
+    public static string TrayExe() => TrayExe(Environment.ProcessPath,
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppContext.BaseDirectory);
+
+    /// <summary>
+    /// A dev build's shortcuts must start that build, not an older installed tray that has no --launch, so the running
+    /// process wins when it is a clauderoow.exe (the CLI isn't, and falls back to the installed tray).
+    /// </summary>
+    public static string TrayExe(string? processPath, string localAppData, string baseDir) =>
+        processPath is not null && string.Equals(Path.GetFileName(processPath), "clauderoow.exe", StringComparison.OrdinalIgnoreCase)
+            ? processPath
+            : AutoStart.ResolveExe(localAppData, Path.Combine(baseDir, "clauderoow.exe"));
 
     public static void Write(string lnkPath, ShortcutKind kind, string profile, string dir, string trayExe)
     {
@@ -67,12 +83,15 @@ public static class DesktopShortcut
             var sl = (IShellLinkW)link;
             sl.SetPath(trayExe);
             sl.SetArguments(Launcher.WindowsCommandLine(Arguments(kind, profile, dir)));
+            // Explorer itself refuses a missing or offline "Start in" folder before clauderoow runs; the temp-dir fallback in
+            // ShortcutLaunch.RunProcess covers launches that don't go through Explorer.
             sl.SetWorkingDirectory(dir);
             sl.SetIconLocation(trayExe, 0);
             sl.SetDescription($"Start Claude as {profile} in {dir}");
             ((IPersistFile)link).Save(lnkPath, true);
         }
-        catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or InvalidCastException)
+        catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or InvalidCastException
+                                      or ArgumentException)
         {
             throw new ClauderooException($"Couldn't create the shortcut: {e.Message}");
         }
@@ -87,7 +106,7 @@ public static class DesktopShortcut
             link = CreateLink();
             ((IPersistFile)link).Load(lnkPath, 0);
             var sl = (IShellLinkW)link;
-            var sb = new StringBuilder(1024);
+            var sb = new StringBuilder(MaxPath);
             sl.GetPath(sb, sb.Capacity, IntPtr.Zero, SLGP_RAWPATH);
             var target = sb.ToString();
             sb.Clear(); sl.GetArguments(sb, sb.Capacity);
@@ -105,6 +124,7 @@ public static class DesktopShortcut
     }
 
     private const int SLGP_RAWPATH = 4;
+    private const int MaxPath = 32768; // the long-path maximum, for the path, arguments and working directory
 
     private static object CreateLink() =>
         Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("00021401-0000-0000-C000-000000000046"))

@@ -8,9 +8,10 @@ sealed class ShortcutDialog : Form
 {
     private readonly string _profile;
     private readonly string _desktopDir;
-    private readonly Func<string, bool> _confirmReplace;
+    private readonly Func<IWin32Window, string, bool> _confirmReplace;
     private readonly Func<string> _trayExe;
     private readonly Action _checkVsCode;
+    private readonly Func<string, string?> _terminalProblem;
 
     private readonly TextBox _folder = new() { ReadOnly = true, Dock = DockStyle.Fill, AccessibleName = "Folder" };
     private readonly RadioButton _terminal = new() { Text = "&Terminal", Checked = true, AutoSize = true };
@@ -20,18 +21,20 @@ sealed class ShortcutDialog : Form
     private readonly Button _create;
     private bool _nameEdited;
     private bool _settingName;
+    private bool _creating;
 
     /// <summary>The .lnk written by Create; null until then.</summary>
     internal string? CreatedPath { get; private set; }
 
-    internal ShortcutDialog(string profile, string? initialDir, string desktopDir, Func<string, bool> confirmReplace,
-        Func<string> trayExe, Action checkVsCode)
+    internal ShortcutDialog(string profile, string? initialDir, string desktopDir, Func<IWin32Window, string, bool> confirmReplace,
+        Func<string> trayExe, Action checkVsCode, Func<string, string?> terminalProblem)
     {
         _profile = profile;
         _desktopDir = desktopDir;
         _confirmReplace = confirmReplace;
         _trayExe = trayExe;
         _checkVsCode = checkVsCode;
+        _terminalProblem = terminalProblem;
 
         Text = "Desktop shortcut";
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -156,13 +159,16 @@ sealed class ShortcutDialog : Form
 
     private void Create()
     {
-        if (!CanCreate) return;
+        // The replace prompt pumps messages, so a second click or Enter could arrive while it is up.
+        if (_creating || !CanCreate) return;
+        _creating = true;
         _error.Show(null, StatusColors.Muted, "");
         try
         {
             if (Kind == ShortcutKind.VsCode) _checkVsCode();
+            else if (_terminalProblem(_folder.Text) is { } problem) throw new ClauderooException(problem);
             var path = DesktopShortcut.PathFor(_desktopDir, _name.Text.Trim());
-            if (File.Exists(path) && !_confirmReplace(path)) return;
+            if (File.Exists(path) && !_confirmReplace(this, path)) return;
             DesktopShortcut.Write(path, Kind, _profile, _folder.Text, _trayExe());
             CreatedPath = path;
         }
@@ -171,15 +177,17 @@ sealed class ShortcutDialog : Form
             ShowError(e.Message);
             return;
         }
+        finally { _creating = false; }
         DialogResult = DialogResult.OK;
         Close();
     }
 
     /// <summary>Shows the dialog above <paramref name="owner"/>; the created .lnk path, or null on Cancel.</summary>
     public static string? Ask(IWin32Window owner, string profile, string? initialDir, string desktopDir,
-        Func<string, bool> confirmReplace, Func<string> trayExe, Action checkVsCode)
+        Func<IWin32Window, string, bool> confirmReplace, Func<string> trayExe, Action checkVsCode,
+        Func<string, string?> terminalProblem)
     {
-        using var dlg = new ShortcutDialog(profile, initialDir, desktopDir, confirmReplace, trayExe, checkVsCode);
+        using var dlg = new ShortcutDialog(profile, initialDir, desktopDir, confirmReplace, trayExe, checkVsCode, terminalProblem);
         return dlg.ShowDialog(owner) == DialogResult.OK ? dlg.CreatedPath : null;
     }
 

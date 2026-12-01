@@ -629,6 +629,7 @@ sealed class ProfilesForm : Form
                      (_signIn, Glyph.Person), (_envDelete, Glyph.Remove), (_setDefault, Glyph.StarOutline),
                      (_start, Glyph.Play), (_save, Glyph.Save), (_usageRefresh, Glyph.Refresh),
                      (_addFolder, Glyph.FolderOpen), (_removeFolder, Glyph.Remove), (_revert, Glyph.Undo),
+                     (_shortcut, Glyph.Add),
                  })
         {
             b.Image = Glyphs.Get(g, 16, dpi, SystemColors.ControlText);
@@ -660,7 +661,7 @@ sealed class ProfilesForm : Form
         SizeFolderList();
     }
 
-    // Three rows high, and never shorter than its two buttons.
+    // Three rows high, and never shorter than its three buttons.
     private void SizeFolderList()
     {
         var border = _folders.Height - _folders.ClientSize.Height;
@@ -2075,9 +2076,10 @@ sealed class ProfilesForm : Form
         var initial = _folders.SelectedItem as string ?? _pm.Get(_current).StartDir;
         var created = ShortcutDialog.Ask(this, _current, initial,
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-            path => MessageBox.Show(this, $"{Path.GetFileName(path)} is already on your desktop. Replace it?", "clauderoo",
+            (owner, path) => MessageBox.Show(owner, $"{Path.GetFileName(path)} is already on your desktop. Replace it?", "clauderoo",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes,
-            DesktopShortcut.TrayExe, () => EditorLaunch.Resolve(EditorLaunch.VsCode));
+            DesktopShortcut.TrayExe, () => EditorLaunch.Resolve(EditorLaunch.VsCode),
+            dir => Launcher.TerminalFolderProblem(_pm.Config, dir));
         if (created != null) SetResult($"Made a desktop shortcut: {Path.GetFileName(created)}.", SystemColors.ControlText);
     }
 

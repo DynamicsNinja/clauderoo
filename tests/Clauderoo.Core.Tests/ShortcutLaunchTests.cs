@@ -32,6 +32,20 @@ public class ShortcutLaunchTests
         var (code, err) = ShortcutLaunch.Finish(Task.FromResult(true), () => 1, never, () => "Folder not found", TimeSpan.FromMilliseconds(50));
         Assert.Equal(1, code); Assert.Equal("Folder not found", err);
     }
+    // A real process: cmd.exe writes to stderr and exits 3, through the same code the shortcut uses to run clauderoo.exe.
+    [Fact] public void RunProcess_RealProcess_ReturnsExitCodeAndStderr()
+    {
+        var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        var (code, err) = ShortcutLaunch.RunProcess(cmd, ["/c", "echo oops 1>&2 & exit 3"]);
+        Assert.Equal(3, code);
+        Assert.Equal("oops", err.Trim());
+    }
+    [Fact] public void RunProcess_MissingExe_Explains()
+    {
+        var (code, err) = ShortcutLaunch.RunProcess(@"C:\nope\clauderoo.exe", ["run", "w", @"C:\a", "--tab"]);
+        Assert.Equal(1, code); Assert.Contains("isn't installed properly", err);
+    }
+
     [Fact] public void Finish_StillRunningAtLimit_IsNotAFailure() =>
         Assert.Equal((0, ""), ShortcutLaunch.Finish(Task.FromResult(false), () => 1, Task.CompletedTask, () => "x", TimeSpan.Zero));
 }

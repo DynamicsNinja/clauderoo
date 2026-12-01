@@ -24,6 +24,22 @@ public class LauncherShellTests
         IReadOnlyList<string>? args = null, bool wt = true, string exe = Exe, bool isolated = false) =>
         Launcher.NewWindow(cfg, home.Paths, profile, dir, args ?? [], wt, exe, isolated, AllOnPath);
 
+    [Theory, InlineData(@"C:\R&D"), InlineData(@"C:\50%"), InlineData(@"C:\a;b")]
+    public void TerminalFolderProblem_Cmd_RejectsWhatNewWindowRejects(string dir)
+    {
+        using var home = new TempHome();
+        Assert.Throws<ClauderooException>(() => New(home, Cfg(), dir: dir));
+        var msg = Launcher.TerminalFolderProblem(Cfg(), dir);
+        Assert.StartsWith("Command Prompt can't start in a folder", msg);
+        Assert.Contains("cr config shell pwsh", msg);
+    }
+
+    [Fact] public void TerminalFolderProblem_PlainFolder_Null() =>
+        Assert.Null(Launcher.TerminalFolderProblem(Cfg(), @"C:\My Projects\app"));
+
+    [Fact] public void TerminalFolderProblem_PowerShell_Null() =>
+        Assert.Null(Launcher.TerminalFolderProblem(Cfg(shell: "pwsh"), @"C:\R&D"));
+
     /// <summary>The PowerShell script behind -EncodedCommand.</summary>
     private static string Script(LaunchSpec s)
     {

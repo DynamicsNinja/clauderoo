@@ -29,8 +29,10 @@ public class ShortcutDialogTests : IDisposable
         try { Directory.Delete(_root, true); } catch (IOException) { }
     }
 
-    private ShortcutDialog Make(string? initial, Func<string, bool>? confirm = null, Action? checkVsCode = null) =>
-        new("work", initial, _desktop, confirm ?? (_ => true), () => _tray, checkVsCode ?? (() => { }));
+    private ShortcutDialog Make(string? initial, Func<IWin32Window, string, bool>? confirm = null, Action? checkVsCode = null,
+        Func<string, string?>? terminalProblem = null) =>
+        new("work", initial, _desktop, confirm ?? ((_, _) => true), () => _tray, checkVsCode ?? (() => { }),
+            terminalProblem ?? (_ => null));
 
     [Fact]
     public void NoFolder_CreateDisabled()
@@ -85,7 +87,7 @@ public class ShortcutDialogTests : IDisposable
     [Fact]
     public void Create_Existing_Declined_KeepsFile()
     {
-        using var dlg = Make(_app, confirm: _ => false);
+        using var dlg = Make(_app, confirm: (_, _) => false);
         var path = DesktopShortcut.PathFor(_desktop, dlg.NameForTest);
         File.WriteAllText(path, "x");
         dlg.CreateForTest();
@@ -97,12 +99,56 @@ public class ShortcutDialogTests : IDisposable
     [Fact]
     public void Create_Existing_Accepted_Replaces()
     {
-        using var dlg = Make(_app, confirm: _ => true);
+        using var dlg = Make(_app, confirm: (_, _) => true);
         var path = DesktopShortcut.PathFor(_desktop, dlg.NameForTest);
         File.WriteAllText(path, "x");
         dlg.CreateForTest();
 
         Assert.NotNull(DesktopShortcut.Read(path));
         Assert.Equal(path, dlg.CreatedPath);
+    }
+
+    [Fact]
+    public void Create_Existing_ConfirmIsOwnedByTheDialog_AndCannotReenter()
+    {
+        IWin32Window? owner = null;
+        var asked = 0;
+        ShortcutDialog? dlg = null;
+        dlg = Make(_app, confirm: (o, _) =>
+        {
+            owner = o; asked++;
+            dlg!.CreateForTest(); // a click that arrives while the prompt is up
+            return true;
+        });
+        using (dlg)
+        {
+            File.WriteAllText(DesktopShortcut.PathFor(_desktop, dlg.NameForTest), "x");
+            dlg.CreateForTest();
+
+            Assert.Same(dlg, owner);
+            Assert.Equal(1, asked);
+            Assert.NotNull(dlg.CreatedPath);
+        }
+    }
+
+    [Fact]
+    public void Create_Terminal_FolderCmdRejects_ShowsError_WritesNothing()
+    {
+        using var dlg = Make(_app, terminalProblem: _ => "Command Prompt can't start in a folder whose path has any of");
+        dlg.CreateForTest();
+
+        Assert.StartsWith("Command Prompt can't start", dlg.ErrorForTest);
+        Assert.Null(dlg.CreatedPath);
+        Assert.Empty(Directory.GetFiles(_desktop));
+    }
+
+    [Fact]
+    public void Create_VsCode_IgnoresTheTerminalCheck()
+    {
+        using var dlg = Make(_app, terminalProblem: _ => "no");
+        dlg.KindForTest = ShortcutKind.VsCode;
+        dlg.CreateForTest();
+
+        Assert.NotNull(dlg.CreatedPath);
     }
 }

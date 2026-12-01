@@ -168,6 +168,18 @@ public static class Launcher
         return "cmd.exe /k " + CmdCommandLine(configDir, clauderooExe, profile, false, []);
     }
 
+    /// <summary>
+    /// Why a new terminal can't start in <paramref name="dir"/> under the configured shell, or null when it can. Only Command
+    /// Prompt is affected (the same check <see cref="NewWindow"/> makes); PowerShell gets its script encoded.
+    /// </summary>
+    public static string? TerminalFolderProblem(ClauderooConfig cfg, string dir)
+    {
+        var shell = TerminalChoice.ShellOf(cfg);
+        if (TerminalChoice.IsPowerShell(shell) || dir.IndexOfAny(BadPathChars) < 0) return null;
+        return $"{TerminalChoice.ShellName(shell)} can't start in a folder whose path has any of \" % ! ; & | < > ^. " +
+               "Pick VS Code, or switch the shell to PowerShell with 'cr config shell pwsh'.";
+    }
+
     /// <summary>The helper the new terminal runs must exist, or the tab would just show "not recognized".</summary>
     internal static string RequireHelper(string exe) =>
         File.Exists(exe) ? exe : throw new ClauderooException("clauderoo isn't installed properly — reinstall it.");

@@ -17,6 +17,44 @@ public class DesktopShortcutTests
         Assert.Equal("Claude · work · C", DesktopShortcut.DefaultName("work", @"C:\"));
     [Theory, InlineData("a<b>c", "a_b_c"), InlineData("  x.  ", "x"), InlineData("...", "Claude"), InlineData("<>", "__")]
     public void SafeFileName_Cleans(string input, string expected) => Assert.Equal(expected, DesktopShortcut.SafeFileName(input));
+    [Theory, InlineData("con", "con_"), InlineData("CON", "CON_"), InlineData("con.txt", "con_.txt"), InlineData("Aux", "Aux_"),
+     InlineData("nul .x", "nul_ .x"), InlineData("COM1", "COM1_"), InlineData("lpt9.a.b", "lpt9_.a.b"),
+     InlineData("COM0", "COM0"), InlineData("console", "console"), InlineData("com10", "com10")]
+    public void SafeFileName_GuardsReservedDeviceNames(string input, string expected) =>
+        Assert.Equal(expected, DesktopShortcut.SafeFileName(input));
+
+    [Fact] public void TrayExe_RunningTray_Wins()
+    {
+        var local = Path.Combine(Path.GetTempPath(), "clauderoo-tx-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(local, "clauderoo"));
+            File.WriteAllText(Path.Combine(local, "clauderoo", "clauderoow.exe"), "");
+            var dev = @"C:\dev\bin\Clauderoow.exe";
+            Assert.Equal(dev, DesktopShortcut.TrayExe(dev, local, @"C:\dev\bin"));
+        }
+        finally { try { Directory.Delete(local, true); } catch { } }
+    }
+
+    [Fact] public void TrayExe_NotATray_UsesInstalledThenBaseDir()
+    {
+        var local = Path.Combine(Path.GetTempPath(), "clauderoo-tx-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cli = @"C:\dev\bin\clauderoo.exe";
+            Assert.Equal(Path.Combine(@"C:\dev\bin", "clauderoow.exe"), DesktopShortcut.TrayExe(cli, local, @"C:\dev\bin"));
+            Directory.CreateDirectory(Path.Combine(local, "clauderoo"));
+            var installed = Path.Combine(local, "clauderoo", "clauderoow.exe");
+            File.WriteAllText(installed, "");
+            Assert.Equal(installed, DesktopShortcut.TrayExe(cli, local, @"C:\dev\bin"));
+            Assert.Equal(installed, DesktopShortcut.TrayExe(null, local, @"C:\dev\bin"));
+        }
+        finally { try { Directory.Delete(local, true); } catch { } }
+    }
+
+    [Fact] public void Write_BadPathChars_ThrowsClauderooException() =>
+        Assert.Throws<ClauderooException>(() => DesktopShortcut.Write("bad|name?.lnk", ShortcutKind.Terminal, "p", @"C:\a", @"C:\x.exe"));
+
     [Fact] public void PathFor_AddsLnk() =>
         Assert.Equal(@"D:\Desk\Claude · w · a.lnk", DesktopShortcut.PathFor(@"D:\Desk", "Claude · w · a"));
 
@@ -37,8 +75,10 @@ public class DesktopShortcutTests
     }
 
     // Round trip through a real .lnk (temp dir): spaces, &, ·, and a drive root.
-    [Theory, InlineData(@"C:\My Projects\a&b · c"), InlineData(@"C:\"), InlineData(@"C:\My Dir\")]
-    public void Write_Read_RoundTrip(string dir)
+    [Theory]
+    [InlineData(ShortcutKind.Terminal, @"C:\My Projects\a&b · c"), InlineData(ShortcutKind.Terminal, @"C:\"),
+     InlineData(ShortcutKind.Terminal, @"C:\My Dir\"), InlineData(ShortcutKind.VsCode, @"C:\My Projects\a&b · c")]
+    public void Write_Read_RoundTrip(ShortcutKind kind, string dir)
     {
         var tmp = Path.Combine(Path.GetTempPath(), "clauderoo-lnk-" + Guid.NewGuid().ToString("N"));
         try
@@ -47,14 +87,14 @@ public class DesktopShortcutTests
             var exe = Path.Combine(tmp, "clauderoow.exe");
             File.WriteAllText(exe, "");
             var lnk = Path.Combine(tmp, "sub", "t.lnk"); // directory is created if missing
-            DesktopShortcut.Write(lnk, ShortcutKind.Terminal, "my profile", dir, exe);
+            DesktopShortcut.Write(lnk, kind, "my profile", dir, exe);
 
             var info = DesktopShortcut.Read(lnk);
             Assert.Equal(exe, info.Target);
             Assert.Equal(exe, info.IconPath);
             Assert.Equal(0, info.IconIndex);
             Assert.Equal(dir, info.WorkingDir);
-            Assert.Equal(["--launch", "terminal", "my profile", dir], SplitArgs(info.Arguments));
+            Assert.Equal(["--launch", DesktopShortcut.KindArgument(kind), "my profile", dir], SplitArgs(info.Arguments));
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
     }
