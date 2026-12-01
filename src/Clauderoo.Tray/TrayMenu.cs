@@ -17,7 +17,8 @@ internal sealed record TrayMenuState(
     DateTimeOffset Now = default,
     AutoSwitchSettings? AutoSwitch = null,
     string Terminal = TerminalChoice.Wt,
-    string Shell = TerminalChoice.Cmd)
+    string Shell = TerminalChoice.Cmd,
+    string? LauncherHotkey = null)
 {
     /// <summary>Profiles whose usage is tracked: Claude login, home included.</summary>
     public static bool TracksUsage(ProfileInfo p) => p.IsHome || p.Provider == Providers.Login;
@@ -56,6 +57,8 @@ internal sealed class TrayMenuActions
     public Action<string> OpenInCode { get; init; } = _ => { };
     public Action<string> SetTerminal { get; init; } = _ => { };
     public Action<string> SetShell { get; init; } = _ => { };
+    public Action OpenLauncher { get; init; } = () => { };
+    public Action ChooseLauncherHotkey { get; init; } = () => { };
 }
 
 /// <summary>Builds the tray menu. The default profile is bold (double-click starts it) and marked with a star.</summary>
@@ -139,6 +142,10 @@ internal static class TrayMenu
         var resume = Item("Continue a &conversation…", Neutral(Glyph.History, dpi), a.ContinueConversation);
         resume.ToolTipText = "Pick a past conversation and carry on with it under another profile.";
         items.Add(resume);
+        var openFolder = Item("Open a folder…", Neutral(Glyph.FolderOpen, dpi), a.OpenLauncher);
+        openFolder.ShortcutKeyDisplayString = s.LauncherHotkey ?? "";
+        openFolder.ToolTipText = "Pick a folder and a profile, then start a session there.";
+        items.Add(openFolder);
 
         // Settings first, then a Troubleshoot group.
         var advanced = new ToolStripMenuItem(SettingsMenu) { Image = Neutral(Glyph.Settings, dpi) };
@@ -150,6 +157,9 @@ internal static class TrayMenu
                                  + "Change the threshold and order in Manage profiles.";
         advanced.DropDownItems.Add(autoSwitch);
         advanced.DropDownItems.Add(SessionsOpenIn(s, a, dpi));
+        var hotkey = Item("Folder launcher &hotkey…", Neutral(Glyph.Settings, dpi), a.ChooseLauncherHotkey);
+        hotkey.ToolTipText = "The shortcut that opens Open a folder… from anywhere.";
+        advanced.DropDownItems.Add(hotkey);
         if (s.UpdateChecksAvailable)
         {
             var checks = Toggle("Check for &updates automatically", s.UpdateChecksOn, a.SetUpdateChecks);
