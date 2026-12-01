@@ -25,4 +25,13 @@ public class ShortcutLaunchTests
     }
     [Fact] public void Run_Success_ShowsNothing() =>
         Assert.Equal(0, ShortcutLaunch.Run(["--launch", "code", "w", @"C:\a"], _ => (0, ""), _ => Assert.Fail("no message")));
+
+    [Fact] public void Finish_ExitedNonZero_PipeNeverCloses_ReturnsCodeAndTextSoFar()
+    {
+        var never = new TaskCompletionSource().Task;
+        var (code, err) = ShortcutLaunch.Finish(Task.FromResult(true), () => 1, never, () => "Folder not found", TimeSpan.FromMilliseconds(50));
+        Assert.Equal(1, code); Assert.Equal("Folder not found", err);
+    }
+    [Fact] public void Finish_StillRunningAtLimit_IsNotAFailure() =>
+        Assert.Equal((0, ""), ShortcutLaunch.Finish(Task.FromResult(false), () => 1, Task.CompletedTask, () => "x", TimeSpan.Zero));
 }
