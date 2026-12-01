@@ -134,6 +134,7 @@ sealed class ProfilesForm : Form
     };
     private readonly Button _addFolder = Btn("Add folder…");
     private readonly Button _removeFolder = Btn("Remove folder");
+    private readonly Button _shortcut = Btn("Desktop s&hortcut…");
     // Own / Share again / what's left out, per shared item (SharingDialog).
     private readonly Button _sharing = Btn("Sharin&g…");
     internal Button SharingButtonForTest => _sharing;
@@ -366,8 +367,9 @@ sealed class ProfilesForm : Form
         // Folders tab: the projects that pick this profile, then where Start session opens. Both saved right away.
         var folderButtons = Flow(FlowDirection.TopDown);
         _addFolder.Margin = new Padding(0, 0, 0, 4);
-        _removeFolder.Margin = Padding.Empty;
-        folderButtons.Controls.AddRange([_addFolder, _removeFolder]);
+        _removeFolder.Margin = new Padding(0, 0, 0, 4);
+        _shortcut.Margin = Padding.Empty;
+        folderButtons.Controls.AddRange([_addFolder, _removeFolder, _shortcut]);
         _foldersRow = Table(2);
         _foldersRow.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _foldersRow.Margin = new Padding(0, 0, 0, 6);
@@ -571,6 +573,7 @@ sealed class ProfilesForm : Form
         _folders.SelectedIndexChanged += (_, _) => _removeFolder.Enabled = _folders.SelectedIndex >= 0;
         _addFolder.Click += (_, _) => Guard(AddFolder);
         _removeFolder.Click += (_, _) => Guard(RemoveFolder);
+        _shortcut.Click += (_, _) => Guard(MakeShortcut);
         _tips.SetToolTip(_sharing, "Choose what this profile shares with your home profile, owns, or leaves out.");
         _sharing.Click += (_, _) => Guard(() => { if (_current != null) SharingDialog.ShowFor(this, _pm, _current, w => RunWriteAsync(w)); });
         // Commit each keystroke so validation and the Save state follow typing in the grid.
@@ -662,7 +665,8 @@ sealed class ProfilesForm : Form
     {
         var border = _folders.Height - _folders.ClientSize.Height;
         var buttons = _addFolder.GetPreferredSize(Size.Empty).Height + _addFolder.Margin.Vertical
-                      + _removeFolder.GetPreferredSize(Size.Empty).Height;
+                      + _removeFolder.GetPreferredSize(Size.Empty).Height + _removeFolder.Margin.Vertical
+                      + _shortcut.GetPreferredSize(Size.Empty).Height;
         _folders.Height = Math.Max(3 * _folders.ItemHeight + border, buttons);
     }
 
@@ -945,6 +949,7 @@ sealed class ProfilesForm : Form
             }
 
             _start.Enabled = info != null;
+            _shortcut.Enabled = info != null;
             UpdateHeader();
             UpdateRestartNote();
             ShowUsage();
@@ -2060,6 +2065,20 @@ sealed class ProfilesForm : Form
         Write(() => _pm.Unmap(dir));
         LoadFolders(name);
         SetResult($"{dir} no longer uses {name}.", SystemColors.ControlText);
+    }
+
+    // The selected folder, else where Start session opens, else nothing: the shortcut dialog asks for the rest.
+    private void MakeShortcut()
+    {
+        if (_current == null) return;
+        ClearResult();
+        var initial = _folders.SelectedItem as string ?? _pm.Get(_current).StartDir;
+        var created = ShortcutDialog.Ask(this, _current, initial,
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            path => MessageBox.Show(this, $"{Path.GetFileName(path)} is already on your desktop. Replace it?", "clauderoo",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes,
+            DesktopShortcut.TrayExe, () => EditorLaunch.Resolve(EditorLaunch.VsCode));
+        if (created != null) SetResult($"Made a desktop shortcut: {Path.GetFileName(created)}.", SystemColors.ControlText);
     }
 
     // ---------- start folder / duplicate ----------
