@@ -256,6 +256,8 @@ internal sealed class LauncherForm : Form
         {
             try { return _dirExists(dir); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+            // Anything else is "don't know", like a timeout: count it as present so one odd folder can't stop the rest.
+            catch (Exception) { return true; }
         });
         // A blocked check (a dead share) is left on its worker thread; nothing waits for it.
         return await Task.WhenAny(check, Task.Delay(_checkTimeout)) != check || await check;
