@@ -156,7 +156,7 @@ public static partial class EditorLaunch
         env[StartClaudeVar] = startClaude && dir is not null ? MarkerPath(dir) : "";
         // Always explicit, for the same reason: a choice inherited from another window must not apply to this one.
         env[PreviousConversation.EnvVar] = startClaude ? previous : "new";
-        // A new window: an already open window would keep its own environment (see the README).
+        // A new window: an already open window would keep its own environment (see "VS Code and a running instance" in docs/commands.md).
         List<string> args = [.. editor.PrefixArgs, "--new-window"];
         if (dir is not null) args.Add(dir);
         return new LaunchSpec(editor.FileName, args, run.WorkingDir, run.ConfigDirEnv, ExtraEnv: env, DropEnv: Drops);

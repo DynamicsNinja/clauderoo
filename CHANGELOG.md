@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- `cr help` no longer sends you to the README for shell completion (that section moved to the docs): the completion script's own first line tells you how to install it.
+
 ### Added
 - An 80-second promo video at the top of the README. `tools/promo-video` re-renders it: an HTML timeline captured frame by frame with headless Edge, original synthesised music, and ffmpeg.
 
