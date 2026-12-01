@@ -28,7 +28,9 @@ public sealed class LauncherState
             var s = JsonSerializer.Deserialize<LauncherState>(text);
             if (s is null) return new LauncherState();
             s.Previous = PreviousConversation.TryParse(s.Previous, out var mode) ? PreviousConversation.Id(mode) : "last";
-            s.LastUsed = new Dictionary<string, DateTimeOffset>(s.LastUsed ?? [], StringComparer.OrdinalIgnoreCase);
+            var used = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in s.LastUsed ?? []) used[kv.Key] = kv.Value; // keys differing only by case: last wins
+            s.LastUsed = used;
             if (string.IsNullOrWhiteSpace(s.Filter)) s.Filter = null;
             if (s.Width is <= 0) s.Width = null;
             if (s.Height is <= 0) s.Height = null;
@@ -40,6 +42,9 @@ public sealed class LauncherState
             return new LauncherState();
         }
     }
+
+    /// <summary>Records a launch of <paramref name="dir"/>, under its normalized path (the key Rows looks up).</summary>
+    public void MarkUsed(string dir, DateTimeOffset when) => LastUsed[LauncherModel.Key(dir)] = when.ToUniversalTime();
 
     public void Save(ClauderooPaths p)
     {

@@ -128,6 +128,69 @@ public class LauncherModelTests
         Assert.Equal(Now, l.LastUsed[@"c:\A"]);
     }
 
+    [Fact]
+    public void State_CaseDuplicateKeys_LastWins()
+    {
+        using var h = new TempHome();
+        Directory.CreateDirectory(h.Paths.Root);
+        File.WriteAllText(h.Paths.LauncherFile,
+            "{\"Filter\":\"work\",\"LastUsed\":{\"C:\\\\a\":\"2026-12-01T10:00:00Z\",\"c:\\\\a\":\"2026-12-01T11:00:00Z\"}}");
+        var l = LauncherState.Load(h.Paths);
+        Assert.Equal("work", l.Filter);
+        Assert.Equal(new DateTimeOffset(2026, 12, 1, 11, 0, 0, TimeSpan.Zero), l.LastUsed[@"C:\a"]);
+    }
+
+    [Fact]
+    public void ResolveFilter_UnknownOrUnmapped_GivesAll()
+    {
+        var c = Cfg();
+        Assert.Equal("work", LauncherModel.ResolveFilter(c, "work"));
+        Assert.Null(LauncherModel.ResolveFilter(c, "spare"));
+        Assert.Null(LauncherModel.ResolveFilter(c, "gone"));
+        Assert.Null(LauncherModel.ResolveFilter(c, null));
+    }
+
+    [Fact]
+    public void MarkUsed_NormalizesKey_RowsFindsIt()
+    {
+        var c = new ClauderooConfig();
+        c.Profiles["work"] = new ProfileEntry();
+        c.Folders[@"C:\src\api"] = "work";
+        var s = new LauncherState();
+        s.MarkUsed(@"c:\SRC\api\", Now.AddMinutes(-5));
+        Assert.Equal("5 minutes ago", R(c, s).Single().LastUsedLabel);
+    }
+
+    [Fact]
+    public void Profiles_IgnoresFoldersOfUnknownProfiles()
+    {
+        var c = Cfg();
+        c.Folders[@"C:\x"] = "gone";
+        var p = LauncherModel.Profiles(c, NoUsage);
+        Assert.Equal("3 folders", p[0].Detail);
+        Assert.DoesNotContain(p, x => x.Name == "gone");
+    }
+
+    [Fact]
+    public void Profiles_SingularFolder()
+    {
+        var c = new ClauderooConfig();
+        c.Profiles["work"] = new ProfileEntry();
+        c.Folders[@"C:\a"] = "work";
+        Assert.Equal("1 folder", LauncherModel.Profiles(c, NoUsage)[0].Detail);
+    }
+
+    [Fact]
+    public void Profiles_PartialWindow_ShowsDash()
+    {
+        var usage = new Dictionary<string, UsageReading> { ["work"] = new("work", Now, null, [new("5h", 42, null)]) };
+        Assert.Equal("5h 42% · 7d -", LauncherModel.Profiles(Cfg(), usage)[1].Detail);
+    }
+
+    [Theory, InlineData(24 * 3600, "yesterday"), InlineData(48 * 3600, "2 days ago"), InlineData(-3600, "just now")]
+    public void Ago_Boundaries(int seconds, string expected) =>
+        Assert.Equal(expected, LauncherModel.Ago(Now.AddSeconds(-seconds), Now));
+
     [Theory, InlineData(""), InlineData("{"), InlineData("[]"), InlineData("{\"Previous\":\"bogus\"}")]
     public void State_Corrupt_GivesDefaults(string text)
     {

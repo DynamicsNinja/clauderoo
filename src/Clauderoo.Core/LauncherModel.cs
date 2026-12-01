@@ -17,7 +17,7 @@ public static class LauncherModel
     {
         var folders = cfg.Folders ?? new();
         var mapped = folders.Values.ToHashSet(StringComparer.Ordinal);
-        var n = folders.Count;
+        var n = folders.Count(kv => cfg.Profiles.ContainsKey(kv.Value));
         var list = new List<LauncherProfile> { new(null, "All profiles", $"{n} {(n == 1 ? "folder" : "folders")}") };
         foreach (var (name, entry) in cfg.Profiles)
         {
@@ -26,6 +26,17 @@ public static class LauncherModel
             list.Add(new LauncherProfile(name, name, DetailOf(provider, name, usage)));
         }
         return list;
+    }
+
+    /// <summary>The saved filter if it is one of the profiles <see cref="Profiles"/> shows, else null (All profiles).</summary>
+    public static string? ResolveFilter(ClauderooConfig cfg, string? filter) =>
+        filter != null && Profiles(cfg, new Dictionary<string, UsageReading>()).Any(p => p.Name == filter) ? filter : null;
+
+    /// <summary>The LastUsed key for a folder: its normalized full path.</summary>
+    public static string Key(string dir)
+    {
+        try { return FolderMap.Normalize(dir); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return dir; }
     }
 
     private static string DetailOf(string provider, string name, IReadOnlyDictionary<string, UsageReading> usage)
@@ -63,7 +74,7 @@ public static class LauncherModel
             if (q.Length > 0
                 && dir.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0
                 && prof.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
-            DateTimeOffset? used = state.LastUsed.TryGetValue(dir, out var u) ? u : null;
+            DateTimeOffset? used = state.LastUsed.TryGetValue(Key(dir), out var u) ? u : null;
             var missing = !dirExists(dir);
             var label = missing ? MissingLabel : used is { } t ? Ago(t, now) : "";
             rows.Add((new LauncherRow(dir, prof, NameOf(dir), $"{dir} · {prof}", label, missing), used));
