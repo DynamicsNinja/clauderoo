@@ -5,6 +5,7 @@ public record ClauderooPaths(string UserProfile)
     public string Root => Path.Combine(UserProfile, ".clauderoo");
     public string IconsDir => Path.Combine(Root, "icons");
     public string ConfigFile => Path.Combine(Root, "config.json");
+    public string LauncherFile => Path.Combine(Root, "launcher.json");
     public string ProfilesDir => Path.Combine(Root, "profiles");
     public string RemovedDir => Path.Combine(ProfilesDir, "_removed");
     public string DefaultHomeDir => Path.Combine(UserProfile, ".claude");

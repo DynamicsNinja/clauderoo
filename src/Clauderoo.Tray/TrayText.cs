@@ -234,6 +234,23 @@ internal static class TrayText
     public static string Notices(IReadOnlyList<string> notices) =>
         notices.Count == 1 ? Cut(notices[0], 250) : Cut($"{notices.Count} updates: " + string.Join(" · ", notices), 250);
 
+    /// <summary>The balloon when Windows refuses the folder-launcher hotkey.</summary>
+    public static string HotkeyInUse(string hotkey) =>
+        $"{hotkey} is reserved by Windows or used by another app. Choose another under Settings › Folder launcher hotkey.";
+
+    /// <summary>The notice when the folder-launcher hotkey is AltGr+key on an installed keyboard layout (it types a character).</summary>
+    public static string HotkeyTypesCharacter(string hotkey, string character) =>
+        $"{hotkey} types \"{character}\" on your keyboard. Choose another under Settings › Folder launcher hotkey.";
+
+    /// <summary>The hotkey dialog's hint for the same.</summary>
+    public static string HotkeyTypesCharacterHint(string hotkey, string character) =>
+        $"{hotkey} types \"{character}\" on your keyboard; choose another.";
+
+    /// <summary>The answer after the hotkey was changed; null = off.</summary>
+    public static string HotkeyChanged(string? hotkey) => hotkey == null
+        ? "The folder launcher hotkey is off. Open a folder… in the tray menu still works."
+        : $"Press {hotkey} anywhere to open the folder launcher.";
+
     // ---------- usage ----------
 
     /// <summary>A reading older than this shows "As of hh:mm".</summary>

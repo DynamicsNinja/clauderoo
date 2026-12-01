@@ -45,6 +45,7 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 - **Side-by-side sessions.** Run `work` and `personal` in different terminals at the same time.
 - **Four ways to sign in.** Each profile can use its own Claude login, a **Claude token** from `claude setup-token`, **Google Vertex AI** or an Anthropic **API key**. Keys and tokens are stored encrypted with Windows DPAPI.
 - **Folder mapping.** Map a folder to a profile and `cr start` there picks it without a name.
+- **Folder launcher.** Press Ctrl+Alt+C anywhere to pick a mapped folder (filter by profile, type to search) and open it in a terminal (Enter) or VS Code (Ctrl+Enter).
 - **Isolated sessions.** `cr start work --isolated` runs a profile with nothing shared: no plugins, skills, hooks or MCP servers.
 - **Shared setup.** Shared folders are linked with junctions, and shared files are copied one way from home, with a backup made before anything is overwritten.
 - **Default profile.** Pick which profile a plain `claude` uses in new terminals.
@@ -231,6 +232,28 @@ The task `--claude` adds to `.vscode/tasks.json` closes its terminal when there 
 The longest mapped folder wins. When you `cr start` in a folder that isn't mapped, clauderoo offers to map it to the profile you're starting (**Y**es, **n**o, or ne**v**er ask for this folder). When you name a profile other than the one the folder is mapped to, it asks first: **y** starts yours anyway, Enter starts the mapped profile instead, **r** remaps the folder to yours. Only `cr start` in a real console asks; `cr run`, new tabs, the tray and scripts never do.
 
 Mappings follow a profile when it's renamed and are dropped when it's removed. You can also edit them on the **Folders** tab of the manager window.
+
+### Folder launcher
+
+Press **Ctrl+Alt+C** anywhere (or pick **Open a folder…** in the tray menu) to open the launcher. It lists your mapped folders, the ones you opened from it most recently first; the left pane filters them by profile and the search box by path or profile name.
+
+| Key | What it does |
+| --- | --- |
+| Type | Search folders |
+| Up / Down | Move through the folders, even while typing |
+| Tab | Move between the search box, the profiles and the folders |
+| Enter (or double-click) | Open the folder in a terminal tab |
+| Ctrl+Enter | Open the folder in VS Code with Claude started in its terminal |
+| Esc | Close |
+
+**Previous** chooses what happens to the folder's last conversation: resume it, ask, or start a new one. The launcher remembers the profile filter, that choice and its size. To change the hotkey or turn it off, use **Settings › Folder launcher hotkey…** in the tray menu.
+
+Ctrl+Alt+C is also a shortcut in some IDEs (Visual Studio's Debug › Call Stack, JetBrains' Extract Constant): while the tray runs, the launcher gets it first, so if you use it there, pick another combination under **Settings › Folder launcher hotkey…** in the tray menu.
+
+<p align="center">
+  <img src="docs/images/launcher.png" width="480" alt="Open a folder window: a search box, All profiles and each profile with its usage or provider on the left, and the mapped folders with their paths and when each was last used on the right, above the Previous choice and the Terminal and VS Code buttons"><br>
+  <em>Folder launcher: pick a mapped folder and open it in a terminal or VS Code.</em>
+</p>
 
 ### Providers and environment
 

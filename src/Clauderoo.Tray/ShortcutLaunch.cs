@@ -57,7 +57,8 @@ internal static class ShortcutLaunch
     internal static int RunHidden(string[] args) => Run(args, RunCliHidden,
         s => MessageBox.Show(s, "clauderoo", MessageBoxButtons.OK, MessageBoxIcon.Warning));
 
-    private static (int Code, string Err) RunCliHidden(IReadOnlyList<string> cliArgs) =>
+    /// <summary>Runs the CLI (clauderoo.exe) hidden; shared by desktop shortcuts and the folder launcher.</summary>
+    internal static (int Code, string Err) RunCliHidden(IReadOnlyList<string> cliArgs) =>
         RunProcess(HelperExePath.Resolve(), cliArgs);
 
     /// <summary>Runs <paramref name="exe"/> with no window and returns its exit code and stderr (see <see cref="Finish"/>).</summary>
