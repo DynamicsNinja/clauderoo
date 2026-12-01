@@ -8,6 +8,12 @@ public record LaunchSpec(string FileName, IReadOnlyList<string> Args, string Wor
     // DropEnv: inherited variables it matches are removed before ConfigDirEnv and ExtraEnv are applied (a delegated
     // run's clean environment, see DelegateEnv). Null for every normal launch.
     /// <summary>ExtraEnv can carry a secret (CLAUDE_CODE_OAUTH_TOKEN), so only its names are ever printed.</summary>
+    /// <summary>
+    /// The folder whose conversations this Claude run writes to: set for Claude started in a terminal (not isolated),
+    /// and recorded with the session so a later `--previous` can tell Claude may still be open there.
+    /// </summary>
+    public string? ConversationDir { get; init; }
+
     public override string ToString() =>
         $"LaunchSpec {{ FileName = {FileName}, Args = [{string.Join(", ", Args)}], WorkingDir = {WorkingDir}, " +
         $"ConfigDirEnv = {ConfigDirEnv}, Profile = {Profile}, " +
@@ -250,7 +256,7 @@ public static class Launcher
         var p = Start(s);
         if (s.Profile != null)
         {
-            try { sessions.Record(s.Profile, p); }
+            try { sessions.Record(s.Profile, p, s.ConversationDir); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* tracking is best effort */ }
         }
         return p;

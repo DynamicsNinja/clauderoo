@@ -356,7 +356,7 @@ sealed class ShortcutDialog : Form
         _previousRow.Visible = _previousShown;
     }
 
-    private string Previous => _prevNew.Checked ? "new" : _prevAsk.Checked ? "ask" : "last";
+    private string Previous => PreviousConversation.Id(_prevNew.Checked ? PreviousMode.New : _prevAsk.Checked ? PreviousMode.Ask : PreviousMode.Last);
 
     private ShortcutKind Kind => _vsCode.Checked ? ShortcutKind.VsCode : ShortcutKind.Terminal;
 
@@ -498,8 +498,9 @@ sealed class ShortcutDialog : Form
         get => Previous;
         set
         {
-            var button = value switch { "last" => _prevLast, "ask" => _prevAsk, "new" => _prevNew,
-                _ => throw new ArgumentException($"Unknown mode '{value}'.", nameof(value)) };
+            if (!PreviousConversation.TryParse(value, out var mode))
+                throw new ArgumentException($"Unknown mode '{value}'.", nameof(value));
+            var button = mode switch { PreviousMode.Last => _prevLast, PreviousMode.Ask => _prevAsk, _ => _prevNew };
             button.Checked = true;
         }
     }

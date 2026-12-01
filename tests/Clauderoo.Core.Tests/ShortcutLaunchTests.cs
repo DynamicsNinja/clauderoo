@@ -34,6 +34,12 @@ public class ShortcutLaunchTests
         string[] args = ["--launch", kind, "w", @"C:", a, .. new[] { b, c }.OfType<string>()];
         Assert.Null(ShortcutLaunch.CliArgs(args));
     }
+    [Fact] public void CliArgs_TerminalClaudePrevious_Null() =>
+        Assert.Null(ShortcutLaunch.CliArgs(["--launch", "terminal", "w", @"C:", "--claude", "--previous", "last"]));
+    [Fact] public void CliArgs_SevenArgsWithJunk_Null() =>
+        Assert.Null(ShortcutLaunch.CliArgs(["--launch", "terminal", "w", @"C:", "--previous", "last", "junk"]));
+    [Fact] public void CliArgs_PreviousAnyCase_WrittenLowerCase() =>
+        Assert.Equal(["run", "w", @"C:", "--tab", "--previous", "ask"], ShortcutLaunch.CliArgs(["--launch", "terminal", "w", @"C:", "--previous", "ASK"]));
     [Fact] public void CliArgs_Code() =>
         Assert.Equal(["code", "work", @"C:\a"], ShortcutLaunch.CliArgs(["--launch", "code", "work", @"C:\a"]));
     [Theory, InlineData("cursor"), InlineData("")]

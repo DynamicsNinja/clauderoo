@@ -147,8 +147,13 @@ public static partial class Commands
     private static bool WantsJson(string[] args) =>
         args.Length > 0 && JsonCommands.Contains(args[0]) && args.TakeWhile(a => a != "--").Skip(1).Contains("--json");
 
-    /// <summary>What a question to the person is read from: the console, or nothing when stdin is redirected.</summary>
-    private static TextReader? DefaultAskInput() => Console.IsInputRedirected ? null : Console.In;
+    /// <summary>What a question to the person is read from: the console, or nothing when stdin or stdout is redirected
+    /// (the same condition Program.cs uses for <see cref="ConsoleAsk"/>: nobody may be there to see the question).</summary>
+    private static TextReader? DefaultAskInput() =>
+        AskInputFor(Console.IsInputRedirected, Console.IsOutputRedirected, Console.In);
+
+    public static TextReader? AskInputFor(bool inputRedirected, bool outputRedirected, TextReader stdin) =>
+        inputRedirected || outputRedirected ? null : stdin;
 
     /// <summary>Takes `--previous &lt;mode&gt;` out of <paramref name="pos"/>; null when it isn't there.</summary>
     private static PreviousMode? TakePrevious(List<string> pos)
@@ -167,24 +172,42 @@ public static partial class Commands
         string? claudePath, bool isolated, TextWriter output, Func<LaunchSpec, int> runInPlace, Func<string, bool>? dropEnv = null,
         PreviousMode previous = PreviousMode.New, Func<TextReader?>? askInput = null, Func<DateTimeOffset>? clock = null)
     {
+        var resuming = "";
         // An isolated run has its own conversations, so the profile's previous conversation isn't there to resume.
-        if (previous != PreviousMode.New && !isolated)
+        if (previous != PreviousMode.New && isolated) output.WriteLine(PreviousConversation.IsolatedNote);
+        else if (previous != PreviousMode.New)
         {
-            var input = askInput?.Invoke();
             var now = (clock ?? (() => DateTimeOffset.UtcNow))();
-            var extra = PreviousConversation.Args(previous, PreviousConversation.Latest(pm, profile, dir), claudeArgs,
-                c => input is null ? null : PreviousConversation.AskConsole(c, input, output, now), output);
-            if (extra.Count > 0) claudeArgs = [.. extra, .. claudeArgs];
+            var latest = PreviousConversation.Latest(pm, profile, dir);
+            var mayBeOpen = latest != null && !PreviousConversation.PicksConversation(claudeArgs)
+                && PreviousConversation.MayBeOpen(latest, dir, now, RunningOrNone(pm));
+            TextReader? input = null;
+            var extra = PreviousConversation.Args(previous, latest, claudeArgs,
+                (c, open) => (input ??= askInput?.Invoke()) is { } i ? PreviousConversation.AskConsole(c, i, output, now, open) : null,
+                output, mayBeOpen);
+            if (extra.Count > 0)
+            {
+                claudeArgs = [.. extra, .. claudeArgs];
+                resuming = $" Resuming your conversation from {PreviousConversation.Ago(latest!.When, now)}.";
+            }
         }
         // A token profile's token is decrypted here, just before launch, into the child's environment only.
-        var spec = pm.WithToken(Launcher.InPlace(cfg, pm.Paths, profile, dir, claudeArgs, claudePath, isolated), profile);
+        var spec = pm.WithToken(Launcher.InPlace(cfg, pm.Paths, profile, dir, claudeArgs, claudePath, isolated), profile)
+            with { ConversationDir = isolated ? null : dir };
         if (dropEnv is not null) spec = spec with { DropEnv = dropEnv };
         if (isolated && pm.PrepareIsolated(profile).FirstRun)
             output.WriteLine($"First isolated run for {profile}: log in once; later runs reuse it.");
         // Claude takes a few seconds to load its plugins and MCP servers; say so instead of a silent terminal.
-        output.WriteLine($"Starting Claude as {profile}{(isolated ? " (isolated)" : "")} in {dir}. This can take a few seconds...");
+        output.WriteLine($"Starting Claude as {profile}{(isolated ? " (isolated)" : "")} in {dir}.{resuming} This can take a few seconds...");
         output.Flush();
         return runInPlace(spec);
+    }
+
+    // Which clauderoo-started sessions are running; none when the sessions file can't be read right now.
+    private static IReadOnlyList<RunningSession> RunningOrNone(ProfileManager pm)
+    {
+        try { return pm.Sessions.TryRunning() ?? []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
     private static int Dispatch(string[] args, TextWriter output, TextWriter err, ProfileManager pm,
@@ -840,7 +863,8 @@ public static partial class Commands
         List<string> args = ["--resume", c.Id, .. claudeArgs];
         // Built before the copy, so a missing token or claude fails before anything is written.
         var spec = tab ? null
-            : pm.WithToken(Launcher.InPlace(cfg, pm.Paths, profile, c.Cwd, args, claudePath, isolated), profile);
+            : pm.WithToken(Launcher.InPlace(cfg, pm.Paths, profile, c.Cwd, args, claudePath, isolated), profile)
+                with { ConversationDir = isolated ? null : c.Cwd };
         var where = isolated ? $"{profile} (isolated)" : profile;
         var shortId = ConversationIndex.Short(c.Id);
         switch (ConversationIndex.CopyTo(pm, c, profile, isolated))

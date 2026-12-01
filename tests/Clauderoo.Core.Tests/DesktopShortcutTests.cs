@@ -18,6 +18,18 @@ public class DesktopShortcutTests
         Assert.Equal(["--launch", "code", "w", @"C:", "--claude", "--previous", "ask"], DesktopShortcut.Arguments(ShortcutKind.VsCode, "w", @"C:", true, "ask"));
     [Fact] public void Arguments_VsCodeNoClaude_NoPrevious() =>
         Assert.Equal(["--launch", "code", "w", @"C:"], DesktopShortcut.Arguments(ShortcutKind.VsCode, "w", @"C:", false, "ask"));
+    [Theory, InlineData("maybe"), InlineData(""), InlineData("resume")]
+    public void Arguments_UnknownPrevious_Throws(string previous) =>
+        Assert.Throws<ArgumentException>(() => DesktopShortcut.Arguments(ShortcutKind.Terminal, "w", @"C:", previous: previous));
+    [Fact] public void Arguments_PreviousAnyCase_WrittenLowerCase() =>
+        Assert.Equal("last", DesktopShortcut.Arguments(ShortcutKind.Terminal, "w", @"C:", previous: "LAST")[^1]);
+    [Fact] public void Write_UnknownPrevious_ThrowsBeforeWriting()
+    {
+        var lnk = Path.Combine(Path.GetTempPath(), $"cr-test-{Guid.NewGuid():N}", "x.lnk");
+        Assert.Throws<ArgumentException>(() =>
+            DesktopShortcut.Write(lnk, ShortcutKind.Terminal, "w", @"C:\", @"C:\x\clauderoow.exe", previous: "maybe"));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(lnk)));
+    }
     [Theory, InlineData("terminal", ShortcutKind.Terminal), InlineData("CODE", ShortcutKind.VsCode)]
     public void TryParseKind_Known(string s, ShortcutKind k) { Assert.True(DesktopShortcut.TryParseKind(s, out var got)); Assert.Equal(k, got); }
     [Fact] public void TryParseKind_Unknown() => Assert.False(DesktopShortcut.TryParseKind("cursor", out _));

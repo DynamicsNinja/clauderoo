@@ -262,7 +262,7 @@ public class McpServerTests
     }
 
     private static readonly string[] FixedArgs =
-        ["-p", "--output-format", "text", "--strict-mcp-config", "--mcp-config", """{"mcpServers":{}}"""];
+        ["-p", "--output-format", "text", "--strict-mcp-config", "--mcp-config", """{"mcpServers":{}}""", "--no-session-persistence"];
 
     // The prompt never reaches argv, so it can't be read as a claude option or cut the command line short.
     [Fact]

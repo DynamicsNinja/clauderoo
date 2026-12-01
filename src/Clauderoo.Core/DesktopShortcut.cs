@@ -36,11 +36,12 @@ public static class DesktopShortcut
 
     /// <summary>
     /// <paramref name="previous"/> (last, ask or new) is written only where Claude starts: always for Terminal, and for
-    /// VS Code only with <paramref name="startClaude"/>.
+    /// VS Code only with <paramref name="startClaude"/>. Anything else throws ArgumentException.
     /// </summary>
     public static IReadOnlyList<string> Arguments(ShortcutKind kind, string profile, string dir, bool startClaude = false,
         string? previous = null)
     {
+        previous = CheckPrevious(previous);
         var claude = kind == ShortcutKind.VsCode && startClaude;
         List<string> args = [LaunchArgument, KindArgument(kind), profile, dir];
         if (claude) args.Add(StartClaudeArgument);
@@ -89,9 +90,16 @@ public static class DesktopShortcut
             ? processPath
             : AutoStart.ResolveExe(localAppData, Path.Combine(baseDir, "clauderoow.exe"));
 
+    // last, ask or new (any case, written lower-case); a shortcut must never carry a mode `cr` would refuse.
+    private static string? CheckPrevious(string? previous) =>
+        previous is null ? null
+        : PreviousConversation.TryParse(previous, out var mode) ? PreviousConversation.Id(mode)
+        : throw new ArgumentException($"Unknown previous-conversation mode '{previous}' (expected last, ask or new).", nameof(previous));
+
     public static void Write(string lnkPath, ShortcutKind kind, string profile, string dir, string trayExe,
         bool startClaude = false, string? iconPath = null, string? previous = null)
     {
+        previous = CheckPrevious(previous); // before anything is created
         object? link = null;
         try
         {

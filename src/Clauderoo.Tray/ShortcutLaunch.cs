@@ -32,9 +32,9 @@ internal static class ShortcutLaunch
         {
             // Only a shortcut that starts Claude may say what to do with the previous conversation.
             if (args.Length - i != 2 || args[i] != DesktopShortcut.PreviousArgument
-                || args[i + 1] is not ("last" or "ask" or "new") || (kind == ShortcutKind.VsCode && !claude))
+                || !PreviousConversation.TryParse(args[i + 1], out var mode) || (kind == ShortcutKind.VsCode && !claude))
                 return null;
-            previous = [DesktopShortcut.PreviousArgument, args[i + 1]];
+            previous = [DesktopShortcut.PreviousArgument, PreviousConversation.Id(mode)];
         }
         List<string> cli = kind == ShortcutKind.Terminal ? ["run", args[2], args[3], "--tab"] : ["code", args[2], args[3]];
         if (claude) cli.Add(DesktopShortcut.StartClaudeArgument);

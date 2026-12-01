@@ -547,10 +547,10 @@ public sealed class McpServer(ProfileManager pm, UsageClient usage,
     /// <summary>
     /// The arguments every delegated run gets, whatever the prompt: the prompt itself goes on stdin, so it can never be
     /// read as a claude option, cut the command line short (NUL) or meet cmd.exe's parsing (claude.cmd). Never a
-    /// permission override; always no MCP servers.
+    /// permission override; always no MCP servers; never saved as a conversation (so it isn't offered to resume).
     /// </summary>
     public static readonly IReadOnlyList<string> DelegateArgs =
-        ["-p", "--output-format", "text", "--strict-mcp-config", "--mcp-config", EmptyMcpConfig];
+        ["-p", "--output-format", "text", "--strict-mcp-config", "--mcp-config", EmptyMcpConfig, "--no-session-persistence"];
 
     /// <summary>The longest prompt delegate accepts, in characters.</summary>
     public const int MaxPromptChars = 100 * 1024;
