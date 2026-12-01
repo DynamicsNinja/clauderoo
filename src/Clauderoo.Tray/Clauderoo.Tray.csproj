@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Clauderoo.Core.Tests" />
+    <!-- tools/Screenshots renders the windows for the README. -->
+    <InternalsVisibleTo Include="Screenshots" />
   </ItemGroup>
 
   <ItemGroup>
