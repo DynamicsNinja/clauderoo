@@ -22,3 +22,15 @@ node tools/promo-video/render.mjs --stills 3.8,16,33 --stills-dir out  # a few P
 The PNG frames go to `%TEMP%\clauderoo-promo-frames` (change it with `--frames <dir>`). A full render takes a few minutes. Don't commit frames or the MP4.
 
 To add music later: `ffmpeg -i clauderoo-promo.mp4 -i music.mp3 -map 0:v -map 1:a -c:v copy -c:a aac -shortest out.mp4`.
+
+## Music
+
+`music.py` synthesises the original background track (numpy only, no samples or third-party audio), timed to the
+storyboard: pad-only hook, beat with the title at 5 s, full arrangement through the features, resolve and fade on the
+end card.
+
+```powershell
+python tools/promo-video/music.py promo-music.wav --seconds 80
+ffmpeg -i clauderoo-promo-silent.mp4 -i promo-music.wav -map 0:v -map 1:a -c:v copy `
+  -af "loudnorm=I=-16:TP=-1.5:LRA=7" -c:a aac -b:a 192k -shortest -movflags +faststart clauderoo-promo.mp4
+```
