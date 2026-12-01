@@ -141,6 +141,7 @@ static class Renderer
         ShortcutWindow(world);
         AutoSwitchWindow(world);
         ConversationsWindow(world);
+        LauncherWindow(world);
         TrayMenuImage(world);
         IconStrip();
         Console.WriteLine($"Done: {outDir}");
@@ -208,6 +209,28 @@ static class Renderer
             Pump(() => lv.Items.Count == list.Count, 5000);
             lv.Items[0].Selected = true;
         }, focus: lv);
+    }
+
+    static void LauncherWindow(World world)
+    {
+        // Extra sample folders for this picture only (in memory: the other windows keep showing one mapped folder).
+        var paths = world.Pm.Paths;
+        var cfg = ConfigStore.Load(paths) ?? throw new InvalidOperationException("No sample config.");
+        cfg.Folders[@"C:\src\upload-client"] = "personal";
+        cfg.Folders[@"C:\src\website"] = "personal";
+        cfg.Folders[@"C:\src\api"] = "work";
+        cfg.Folders[@"C:\src\photo-tools"] = "ci";
+        var now = DateTimeOffset.Now;
+        var state = new LauncherState();
+        state.MarkUsed(@"C:\src\company", now.AddMinutes(-20));
+        state.MarkUsed(@"C:\src\upload-client", now.AddHours(-3));
+        state.MarkUsed(@"C:\src\api", now.AddDays(-1).AddHours(-2));
+        state.Save(paths); // launcher.json in the temp home
+        // The sample folders aren't on this PC; in real use they exist.
+        using var f = new LauncherForm(cfg, paths, world.Usage.Readings, _ => (0, ""), () => now, _ => true);
+        // Focus on the folder list rather than the (empty) search box, so the box shows its "Search folders" cue.
+        var folders = All<ListBox>(f).Single(l => l.AccessibleName == "Folders");
+        Shoot(f, "launcher.png", () => f.SelectRowForTest(0), focus: folders);
     }
 
     static void TrayMenuImage(World world)

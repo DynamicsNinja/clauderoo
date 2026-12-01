@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **Folder launcher.** Press Ctrl+Alt+C anywhere to pick a mapped folder (filter by profile, type to search) and open it in a terminal (Enter) or VS Code (Ctrl+Enter).
+
 ## [0.7.0] - 2026-12-01
 
 ### Added

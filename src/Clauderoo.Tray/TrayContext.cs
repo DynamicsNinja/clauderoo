@@ -39,6 +39,7 @@ sealed class TrayContext : ApplicationContext
     private ProfilesForm? _profilesForm;
     private ProblemsForm? _problemsForm;
     private ConversationsForm? _conversationsForm;
+    private LauncherForm? _launcherForm;
     private DoctorForm? _doctorForm;
     private UpdateForm? _updateForm;
     private readonly EventWaitHandle _restartSignal;
@@ -529,6 +530,7 @@ sealed class TrayContext : ApplicationContext
     {
         _problemsForm?.Close();
         _conversationsForm?.Close();
+        _launcherForm?.Close();
         if (_profilesForm is { IsDisposed: false } profiles)
         {
             profiles.Close();
@@ -794,9 +796,23 @@ sealed class TrayContext : ApplicationContext
 
     // ---------- folder launcher hotkey ----------
 
-    /// <summary>Opens the folder launcher (from the tray menu or the hotkey). The window itself comes with the launcher task.</summary>
+    /// <summary>
+    /// Opens the folder launcher (from the tray menu or the hotkey); one at a time, brought to the front when it is
+    /// already open. Called while handling WM_HOTKEY, so Windows lets this process take the foreground.
+    /// </summary>
     private void OpenLauncher()
     {
+        if (_launcherForm is not { IsDisposed: false } form)
+        {
+            if (RequireConfig() is not { } cfg) return;
+            // The readings the tray already holds (seeded from the usage cache): no network, no waiting on its lock.
+            form = new LauncherForm(cfg, _paths, _usage.Readings, ShortcutLaunch.RunCliHidden, () => DateTimeOffset.Now, Directory.Exists);
+            var created = form;
+            form.FormClosed += (_, _) => { if (_launcherForm == created) _launcherForm = null; };
+            _launcherForm = form;
+        }
+        form.ShowAndActivate();
+        SetForegroundWindow(form.Handle);
     }
 
     private Hotkey? ReadLauncherHotkey()
@@ -1111,6 +1127,7 @@ sealed class TrayContext : ApplicationContext
             _profilesForm?.Dispose();
             _problemsForm?.Dispose();
             _conversationsForm?.Dispose();
+            _launcherForm?.Dispose();
             _doctorForm?.Dispose();
             _manageSignal.Dispose();
             _restartSignal.Dispose();
