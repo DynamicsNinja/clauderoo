@@ -29,6 +29,8 @@
 
 ---
 
+https://github.com/user-attachments/assets/fef7c6cf-47c3-4cf6-96e6-d77f7f9b1d0a
+
 ```powershell
 cr start personal      # your own Claude account, in this terminal
 cr start work          # your company's Vertex AI project, in another terminal, at the same time
