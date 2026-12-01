@@ -31,10 +31,23 @@ public static class DesktopShortcut
     /// <summary>Optional fifth argument of a VS Code shortcut: also start Claude in VS Code's terminal.</summary>
     public const string StartClaudeArgument = "--claude";
 
-    public static IReadOnlyList<string> Arguments(ShortcutKind kind, string profile, string dir, bool startClaude = false) =>
-        kind == ShortcutKind.VsCode && startClaude
-            ? [LaunchArgument, KindArgument(kind), profile, dir, StartClaudeArgument]
-            : [LaunchArgument, KindArgument(kind), profile, dir];
+    /// <summary>Trailing argument that says what to do with the folder's latest conversation: last, ask or new.</summary>
+    public const string PreviousArgument = "--previous";
+
+    /// <summary>
+    /// <paramref name="previous"/> (last, ask or new) is written only where Claude starts: always for Terminal, and for
+    /// VS Code only with <paramref name="startClaude"/>. Anything else throws ArgumentException.
+    /// </summary>
+    public static IReadOnlyList<string> Arguments(ShortcutKind kind, string profile, string dir, bool startClaude = false,
+        string? previous = null)
+    {
+        previous = CheckPrevious(previous);
+        var claude = kind == ShortcutKind.VsCode && startClaude;
+        List<string> args = [LaunchArgument, KindArgument(kind), profile, dir];
+        if (claude) args.Add(StartClaudeArgument);
+        if (previous is not null && (claude || kind == ShortcutKind.Terminal)) args.AddRange([PreviousArgument, previous]);
+        return args;
+    }
 
     /// <summary>"Claude · profile · folder"; a drive root (no folder name) uses the drive letter.</summary>
     public static string DefaultName(string profile, string dir)
@@ -77,9 +90,16 @@ public static class DesktopShortcut
             ? processPath
             : AutoStart.ResolveExe(localAppData, Path.Combine(baseDir, "clauderoow.exe"));
 
+    // last, ask or new (any case, written lower-case); a shortcut must never carry a mode `cr` would refuse.
+    private static string? CheckPrevious(string? previous) =>
+        previous is null ? null
+        : PreviousConversation.TryParse(previous, out var mode) ? PreviousConversation.Id(mode)
+        : throw new ArgumentException($"Unknown previous-conversation mode '{previous}' (expected last, ask or new).", nameof(previous));
+
     public static void Write(string lnkPath, ShortcutKind kind, string profile, string dir, string trayExe,
-        bool startClaude = false, string? iconPath = null)
+        bool startClaude = false, string? iconPath = null, string? previous = null)
     {
+        previous = CheckPrevious(previous); // before anything is created
         object? link = null;
         try
         {
@@ -88,7 +108,7 @@ public static class DesktopShortcut
             link = CreateLink();
             var sl = (IShellLinkW)link;
             sl.SetPath(trayExe);
-            sl.SetArguments(Launcher.WindowsCommandLine(Arguments(kind, profile, dir, startClaude)));
+            sl.SetArguments(Launcher.WindowsCommandLine(Arguments(kind, profile, dir, startClaude, previous)));
             // Explorer itself refuses a missing or offline "Start in" folder before clauderoow runs; the temp-dir fallback in
             // ShortcutLaunch.RunProcess covers launches that don't go through Explorer.
             sl.SetWorkingDirectory(dir);

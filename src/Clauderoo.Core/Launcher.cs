@@ -7,6 +7,12 @@ public record LaunchSpec(string FileName, IReadOnlyList<string> Args, string Wor
 {
     // DropEnv: inherited variables it matches are removed before ConfigDirEnv and ExtraEnv are applied (a delegated
     // run's clean environment, see DelegateEnv). Null for every normal launch.
+    /// <summary>
+    /// The folder whose conversations this Claude run writes to: set for Claude started in a terminal (not isolated),
+    /// and recorded with the session so a later `--previous` can tell Claude may still be open there.
+    /// </summary>
+    public string? ConversationDir { get; init; }
+
     /// <summary>ExtraEnv can carry a secret (CLAUDE_CODE_OAUTH_TOKEN), so only its names are ever printed.</summary>
     public override string ToString() =>
         $"LaunchSpec {{ FileName = {FileName}, Args = [{string.Join(", ", Args)}], WorkingDir = {WorkingDir}, " +
@@ -19,7 +25,7 @@ public static class Launcher
     /// <param name="onPath">Whether an exe is on PATH (the PowerShell shells check for theirs); null checks PATH.</param>
     public static LaunchSpec NewWindow(ClauderooConfig cfg, ClauderooPaths paths, string profile,
         string dir, IReadOnlyList<string> claudeArgs, bool wtAvailable, string? clauderooExe = null, bool isolated = false,
-        Func<string, bool>? onPath = null)
+        Func<string, bool>? onPath = null, string? previous = null)
     {
         // The new terminal runs `clauderoo run <profile>` rather than claude itself, so that process records the
         // claude session it starts (the terminal host's own pid says nothing about claude).
@@ -30,7 +36,7 @@ public static class Launcher
         var shell = TerminalChoice.ShellOf(cfg);
         if (TerminalChoice.IsPowerShell(shell))
             return PowerShellWindow(shell, profile, dir, configDir, clauderooExe, claudeArgs, isolated, wtAvailable,
-                onPath ?? TerminalChoice.OnPath);
+                onPath ?? TerminalChoice.OnPath, previous);
         foreach (var a in claudeArgs)
             // Without wt, the command line is re-parsed by `cmd /c start`, which mangles the quotes
             // .NET adds around the inner command, so args needing quotes can't be passed reliably.
@@ -41,7 +47,7 @@ public static class Launcher
                 throw new ClauderooException($"Path '{p}' contains characters that can't be passed through a new terminal window; use 'clauderoo run' instead.");
         // An existing Windows Terminal window may host the tab with its own environment, so the session markers a
         // calling session carried are cleared in the tab's shell too (StartInfo strips them from wt/cmd itself).
-        var cmdLine = CmdCommandLine(configDir, clauderooExe, profile, isolated, claudeArgs);
+        var cmdLine = CmdCommandLine(configDir, clauderooExe, profile, isolated, claudeArgs, previous);
         var title = $"Claude · {profile}";
         // Without wt, `cmd /c start` re-parses the line and does not understand the \" escapes .NET would put around a
         // single combined command, so the exe, `run`, the profile and the args are passed as separate arguments
@@ -53,15 +59,17 @@ public static class Launcher
             ? ["-w", "0", "new-tab", "--title", title, "-d", dir, "cmd", "/k", cmdLine]
             : ["/c", "start", title, "/D", dir, "cmd", "/k", clauderooExe, "run", profile,
                 .. (isolated ? new[] { "--isolated" } : []),
+                .. (previous is null ? [] : new[] { PreviousConversation.Flag, previous }),
                 .. (claudeArgs.Count > 0 ? new[] { "--" }.Concat(claudeArgs) : [])];
         return new LaunchSpec(wtAvailable ? "wt.exe" : "cmd.exe", args, dir, configDir);
     }
 
     // cmd's line for `cmd /k`: sets the profile's config folder, clears the session markers and runs `clauderoo run`.
     private static string CmdCommandLine(string? configDir, string clauderooExe, string profile, bool isolated,
-        IReadOnlyList<string> claudeArgs) =>
+        IReadOnlyList<string> claudeArgs, string? previous = null) =>
         $"set CLAUDE_CONFIG_DIR={configDir}&& set {WhichProfile.SessionVar}=&& set {IsolatedVar}=&& \"{clauderooExe}\" run {profile}"
         + (isolated ? " --isolated" : "")
+        + (previous is null ? "" : $" {PreviousConversation.Flag} {previous}")
         + (claudeArgs.Count > 0 ? " --" : "")
         + string.Concat(claudeArgs.Select(a => " " + QuoteIfNeeded(a)));
 
@@ -72,13 +80,14 @@ public static class Launcher
     // character in an argument or a path can break out of it, so cmd's restrictions (" % ! ; and friends) don't apply.
     // Inside the script every value is a single-quoted PowerShell literal, where nothing is expanded.
     private static LaunchSpec PowerShellWindow(string shell, string profile, string dir, string? configDir,
-        string clauderooExe, IReadOnlyList<string> claudeArgs, bool isolated, bool wtAvailable, Func<string, bool> onPath)
+        string clauderooExe, IReadOnlyList<string> claudeArgs, bool isolated, bool wtAvailable, Func<string, bool> onPath,
+        string? previous = null)
     {
         var exe = TerminalChoice.ShellExe(shell);
         if (!onPath(exe))
             throw new ClauderooException(
                 $"{TerminalChoice.ShellName(shell)} ({exe}) wasn't found on PATH. Install it, or go back to Command Prompt with 'cr config shell cmd'.");
-        var shellArgs = PowerShellArgs(PowerShellScript(configDir, dir, clauderooExe, profile, isolated, claudeArgs));
+        var shellArgs = PowerShellArgs(PowerShellScript(configDir, dir, clauderooExe, profile, isolated, claudeArgs, previous));
         var title = $"Claude · {profile}";
         // wt splits its command line at ';' (even inside an argument), so a folder with one isn't given to -d; the
         // script's Set-Location takes the tab there anyway. Without wt, `cmd /c start` opens the console window (a
@@ -101,10 +110,11 @@ public static class Launcher
     /// between versions (5.1 mangles embedded quotes). It waits for that process only, not for anything it leaves behind.
     /// </summary>
     internal static string PowerShellScript(string? configDir, string? dir, string clauderooExe, string profile, bool isolated,
-        IReadOnlyList<string> claudeArgs)
+        IReadOnlyList<string> claudeArgs, string? previous = null)
     {
         List<string> runArgs = ["run", profile];
         if (isolated) runArgs.Add("--isolated");
+        if (previous is not null) runArgs.AddRange([PreviousConversation.Flag, previous]);
         if (claudeArgs.Count > 0) runArgs.AddRange(["--", .. claudeArgs]);
         var lines = new List<string>
         {
@@ -246,7 +256,7 @@ public static class Launcher
         var p = Start(s);
         if (s.Profile != null)
         {
-            try { sessions.Record(s.Profile, p); }
+            try { sessions.Record(s.Profile, p, s.ConversationDir); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* tracking is best effort */ }
         }
         return p;

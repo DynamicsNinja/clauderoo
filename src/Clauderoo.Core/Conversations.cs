@@ -7,9 +7,14 @@ namespace Clauderoo.Core;
 /// <summary>
 /// One Claude conversation file, <c>&lt;configDir&gt;\projects\&lt;Slug&gt;\&lt;Id&gt;.jsonl</c>. FilePath is for
 /// clauderoo's own use and is never printed or put in JSON; FirstPrompt is the user's own text, shown locally only.
+/// Entrypoint is what started it, as Claude records it ("cli" for a person at a terminal, "sdk-…" for `claude -p`).
 /// </summary>
 public record Conversation(string Id, string Profile, bool Isolated, string Slug, string? Cwd, DateTimeOffset When,
-    string? FirstPrompt, string FilePath);
+    string? FirstPrompt, string FilePath, string? Entrypoint = null)
+{
+    /// <summary>A headless run (`claude -p`, clauderoo's own delegate included): nobody typed in it, so it's never offered.</summary>
+    public bool Headless => Entrypoint?.StartsWith("sdk-", StringComparison.OrdinalIgnoreCase) == true;
+}
 
 public enum CopyOutcome { Copied, AlreadyUpToDate, BackedUpAndCopied }
 
@@ -47,6 +52,39 @@ public static partial class ConversationIndex
             .ToList();
     }
 
+    /// <summary>
+    /// The profile's own (not isolated) conversations, newest file first, read lazily: only the files a caller actually
+    /// reaches are opened, so stopping at the first match reads one or two heads instead of every conversation.
+    /// </summary>
+    public static IEnumerable<Conversation> NewestFirst(ProfileManager pm, string profile)
+    {
+        var entry = pm.Get(profile); // unknown profile -> ClauderooException
+        var projects = Path.Combine(entry.Home ? pm.Config.HomeDir : pm.Paths.ProfileDir(profile), "projects");
+        var files = new List<FileInfo>();
+        try
+        {
+            if (Directory.Exists(projects))
+                foreach (var slugDir in new DirectoryInfo(projects).EnumerateDirectories())
+                {
+                    try { files.AddRange(slugDir.EnumerateFiles("*.jsonl")); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        foreach (var f in files
+                     .OrderByDescending(f => f.LastWriteTimeUtc)
+                     .ThenBy(f => Path.GetFileNameWithoutExtension(f.Name), StringComparer.Ordinal))
+        {
+            Conversation? c = null;
+            try { c = Read(f.FullName, profile, isolated: false, f.Directory!.Name); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* gone or locked: skip */ }
+            if (c != null) yield return c;
+        }
+    }
+
+    // Tests count the files whose head is read here. Per thread, so parallel tests don't see it.
+    [ThreadStatic] internal static Action<string>? ReadForTests;
+
     private static void Scan(string configDir, string profile, bool isolated, List<Conversation> into)
     {
         var projects = Path.Combine(configDir, "projects");
@@ -72,8 +110,9 @@ public static partial class ConversationIndex
         // file can differ (Claude writes earlier sessions' ids into resumed or forked files), so it's never used.
         var id = Path.GetFileNameWithoutExtension(file);
         if (!SafeId(id)) return null;
+        ReadForTests?.Invoke(file);
         var when = new DateTimeOffset(File.GetLastWriteTimeUtc(file), TimeSpan.Zero);
-        string? cwd = null, prompt = null;
+        string? cwd = null, prompt = null, entrypoint = null;
         // Claude may be writing this file right now: read-only, sharing everything, and only the head.
         using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
@@ -84,7 +123,7 @@ public static partial class ConversationIndex
             var text = new UTF8Encoding(false, false).GetString(buf, 0, n);
             foreach (var line in text.Split('\n'))
             {
-                if (cwd != null && prompt != null) break;
+                if (cwd != null && prompt != null && entrypoint != null) break;
                 var l = line.Trim();
                 if (l.Length == 0 || l[0] != '{') continue;
                 try
@@ -93,12 +132,13 @@ public static partial class ConversationIndex
                     var root = doc.RootElement;
                     if (root.ValueKind != JsonValueKind.Object) continue;
                     cwd ??= SafeCwd(Str(root, "cwd"));
+                    entrypoint ??= Str(root, "entrypoint");
                     if (prompt == null && Str(root, "type") == "user") prompt = UserText(root);
                 }
                 catch (JsonException) { /* partial or foreign line */ }
             }
         }
-        return new Conversation(id, profile, isolated, slug, cwd, when, prompt, file);
+        return new Conversation(id, profile, isolated, slug, cwd, when, prompt, file, entrypoint);
     }
 
     // The cwd becomes a working folder and is printed, so only a plain, fully qualified path is kept.

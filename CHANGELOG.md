@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **Resume the previous conversation.** Desktop shortcuts (and `cr start`/`run`/`code --claude` with `--previous`) can resume the last conversation in that folder, or ask first, in a terminal or in VS Code's terminal. Headless runs aren't offered, and a conversation that may still be open in another window is asked about first. Delegated runs (the MCP `delegate` tool) are no longer saved as conversations.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added

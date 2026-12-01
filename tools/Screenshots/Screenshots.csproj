@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Build-time tool: re-renders the README screenshots in docs/images from a sample world in a temp folder.
+       Not referenced by the apps. Run from the repo root: dotnet run (project tools/Screenshots), optionally passing an output dir.
+       No app.manifest and the default ApplicationHighDpiMode, exactly like Clauderoo.Tray, so ApplicationConfiguration.Initialize
+       starts the windows the way the tray does (visual styles, same DPI mode). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>Screenshots</AssemblyName>
+    <!-- The tray's ApplicationConfiguration is visible too (InternalsVisibleTo); both come from the same default settings. -->
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Clauderoo.Core\Clauderoo.Core.csproj" />
+    <ProjectReference Include="..\..\src\Clauderoo.Tray\Clauderoo.Tray.csproj" />
+  </ItemGroup>
+
+</Project>

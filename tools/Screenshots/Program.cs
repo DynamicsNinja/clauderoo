@@ -1,0 +1,464 @@
+// Screenshots: re-renders the README screenshots (docs/images/*.png) from a made-up sample world.
+//
+//   dotnet run --project tools/Screenshots               -> writes docs/images/*.png
+//   dotnet run --project tools/Screenshots -- <out dir>  -> writes to another directory
+//
+// Safety: nothing here touches your own clauderoo or Claude setup. The tool creates a fresh temp "home" folder, then
+// re-runs itself as a child process whose USERPROFILE, HOME, HOMEDRIVE/HOMEPATH, APPDATA and LOCALAPPDATA point into
+// it. The child builds every clauderoo object from that folder explicitly (ClauderooPaths(tempHome)), with fake
+// environment, secret, gcloud, IAM and claude seams (no network, no user environment variables, no registry, no
+// Windows Terminal fragment, no desktop shortcut), and aborts before showing anything unless every path it uses is
+// under the temp home. The temp home is deleted afterwards. The real tray is never started.
+//
+// Rendering: the child starts exactly like the tray (ApplicationConfiguration.Initialize: visual styles, the tray's
+// DPI mode), shows each window at the display's scaling, lets it paint, captures it with PrintWindow
+// (PW_RENDERFULLCONTENT) cropped to the visible frame, saves the PNG and closes it. Windows are placed off-screen;
+// the tray menu cannot be (menus are kept on the screen), so it flashes up briefly at the top left.
+//
+// Times (usage "as of", resets, conversation dates) are relative to when the tool runs.
+
+using System.Diagnostics;
+using System.Drawing.Imaging;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using Clauderoo.Core;
+using Clauderoo.Tray;
+
+static class Program
+{
+    [STAThread]
+    static int Main(string[] args)
+    {
+        if (args.Length == 3 && args[0] == "--render") return Renderer.Run(args[1], args[2]);
+
+        var outDir = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(RepoRoot(), "docs", "images"));
+        var home = Path.Combine(Path.GetTempPath(), "clauderoo-shots-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(home);
+        try
+        {
+            var psi = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+            psi.ArgumentList.Add("--render");
+            psi.ArgumentList.Add(home);
+            psi.ArgumentList.Add(outDir);
+            psi.Environment["USERPROFILE"] = home;
+            psi.Environment["HOME"] = home;
+            psi.Environment["HOMEDRIVE"] = Path.GetPathRoot(home)!.TrimEnd('\\');
+            psi.Environment["HOMEPATH"] = home[Path.GetPathRoot(home)!.TrimEnd('\\').Length..];
+            psi.Environment["APPDATA"] = Path.Combine(home, "AppData", "Roaming");
+            psi.Environment["LOCALAPPDATA"] = Path.Combine(home, "AppData", "Local");
+            psi.Environment.Remove("CLAUDE_CONFIG_DIR");
+            using var child = Process.Start(psi) ?? throw new InvalidOperationException("Couldn't start the renderer.");
+            child.WaitForExit();
+            return child.ExitCode;
+        }
+        finally { DeleteTree(home); }
+    }
+
+    static string RepoRoot()
+    {
+        foreach (var start in new[] { Environment.CurrentDirectory, AppContext.BaseDirectory })
+            for (var d = new DirectoryInfo(start); d != null; d = d.Parent)
+                if (File.Exists(Path.Combine(d.FullName, "clauderoo.slnx"))) return d.FullName;
+        throw new InvalidOperationException("Run from inside the clauderoo repo, or pass an output folder.");
+    }
+
+    // Junctions (shared folders) are removed on their own first, so the delete never follows one.
+    static void DeleteTree(string dir)
+    {
+        try
+        {
+            void Unlink(string d)
+            {
+                foreach (var sub in Directory.GetDirectories(d))
+                    if (new DirectoryInfo(sub).LinkTarget != null) Directory.Delete(sub);
+                    else Unlink(sub);
+            }
+            Unlink(dir);
+            Directory.Delete(dir, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Couldn't delete the temp folder {dir}: {e.Message}");
+        }
+    }
+}
+
+static class Renderer
+{
+    const string Email = "someone@example.com";
+    static string _out = "";
+
+    public static int Run(string home, string outDir)
+    {
+        _out = outDir;
+        home = Path.GetFullPath(home);
+        var paths = new ClauderooPaths(home);
+
+        // ---- safety: everything this process uses must live in the temp home ----
+        bool Under(string p) => Path.GetFullPath(p).StartsWith(home.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+        var tempRoot = Path.GetFullPath(Path.GetTempPath());
+        if (!home.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase) || !Path.GetFileName(home).StartsWith("clauderoo-shots-"))
+            return Abort($"{home} isn't a clauderoo-shots folder in the temp directory.");
+        if (!string.Equals(Environment.GetEnvironmentVariable("USERPROFILE"), home, StringComparison.OrdinalIgnoreCase))
+            return Abort("USERPROFILE doesn't point at the temp home.");
+        foreach (var p in new[] { paths.Root, paths.DefaultHomeDir, paths.DefaultHomeJson, paths.IconsDir })
+            if (!Under(p)) return Abort($"{p} is outside the temp home.");
+        // Environment.GetFolderPath asks Windows for the profile folder and ignores USERPROFILE, so ForCurrentUser()
+        // still names the real home. Nothing below calls it (every object gets `paths`); say so rather than pretend.
+        var current = ClauderooPaths.ForCurrentUser().Root;
+        Console.WriteLine(Under(current)
+            ? $"ForCurrentUser() is in the temp home: {current}"
+            : $"Note: ForCurrentUser() still names {current} (GetFolderPath ignores USERPROFILE); it is never used here.");
+
+        // ---- start like the tray ----
+        ApplicationConfiguration.Initialize();
+        Directory.CreateDirectory(outDir);
+
+        var world = World.Create(paths);
+        if (!Under(world.Pm.Paths.Root)) return Abort("The profile manager isn't in the temp home.");
+
+        ProfilesWindow(world, "profiles-window.png", w => w.Reload("personal"));
+        ProfilesWindow(world, "profiles-vertex.png", w => w.Reload("work"));
+        ProfilesWindow(world, "profiles-folders.png", w =>
+        {
+            w.Reload("work");
+            var tabs = All<TabControl>(w).Single();
+            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().First(t => t.Text.StartsWith("Folders"));
+        });
+        ProfilesWindow(world, "check-setup-progress.png", w =>
+        {
+            w.Reload("work");
+            // Fold the optional models, as in the README, then start the (fake, never-finishing) Vertex check.
+            var models = All<LinkLabel>(w).Single(l => l.Text.EndsWith("Models (optional)"));
+            typeof(LinkLabel).GetMethod("OnLinkClicked", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(models, [new LinkLabelLinkClickedEventArgs(models.Links[0])]);
+            w.RunCheckForTest();
+            Pump(() => All<Control>(w).Any(c => c.Visible && c.Text.StartsWith("Checking… 5 of")), 10_000);
+            Pump(() => false, 300);
+            // The list follows the rows still checking; scroll back to the top, as someone reading it would.
+            All<CheckListView>(w).Single().UserScrollBy(-100_000);
+        });
+        ShortcutWindow(world);
+        AutoSwitchWindow(world);
+        ConversationsWindow(world);
+        TrayMenuImage(world);
+        IconStrip();
+        Console.WriteLine($"Done: {outDir}");
+        return 0;
+    }
+
+    static int Abort(string why)
+    {
+        Console.Error.WriteLine("Aborted: " + why);
+        return 2;
+    }
+
+    // ---------- windows ----------
+
+    static void ProfilesWindow(World world, string file, Action<ProfilesForm> setUp)
+    {
+        using var w = new ProfilesForm(world.Pm, _ => { }, usage: world.Usage);
+        Shoot(w, file, () => setUp(w), focus: null);
+    }
+
+    static void ShortcutWindow(World world)
+    {
+        var desktop = Path.Combine(world.Pm.Paths.UserProfile, "Desktop");
+        using var d = new ShortcutDialog("work", @"C:\src\api", desktop, (_, _) => false, () => "clauderoow.exe", () => { },
+            _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, world.Pm.Paths, (_, _) => throw new IOException("not here"));
+        d.KindForTest = ShortcutKind.VsCode;
+        d.StartClaudeForTest = true;
+        d.PreviousForTest = "last";
+        d.PictureForTest = "code";
+        d.ColourForTest = "ocean";
+        var create = All<Button>(d).Single(b => b.Text == "&Create");
+        Shoot(d, "shortcut-dialog.png", () =>
+        {
+            d.FolderForTest = @"C:\src\api"; // re-set after showing: caret at the end, nothing selected
+            // The sample folder isn't on this PC, so Create would be greyed; in real use it exists.
+            create.Enabled = true;
+        }, focus: create);
+    }
+
+    static void AutoSwitchWindow(World world)
+    {
+        var profiles = world.Pm.List().Select(p => (p.Name, p.IsHome ? Providers.Login : p.Provider)).ToList();
+        var ctor = typeof(AutoSwitchDialog).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
+        using var d = (Form)ctor.Invoke([world.Pm.Config.AutoSwitch!, (IReadOnlyList<(string, string)>)profiles]);
+        Shoot(d, "auto-switch.png", () => { }, focus: All<CheckedListBox>(d).Single());
+    }
+
+    static void ConversationsWindow(World world)
+    {
+        var now = DateTime.Now;
+        DateTimeOffset At(int daysAgo, int h, int m) => new(now.Date.AddDays(-daysAgo).AddHours(h).AddMinutes(m));
+        Conversation C(string profile, string cwd, DateTimeOffset when, string prompt) =>
+            new(Guid.NewGuid().ToString(), profile, false, "sample", cwd, when, prompt, Path.Combine(world.Pm.Paths.Root, Guid.NewGuid() + ".jsonl"));
+        IReadOnlyList<Conversation> list =
+        [
+            C("personal", @"C:\src\upload-client", At(1, 23, 50), "Add retry logic to the upload client"),
+            C("work", @"C:\src\api", At(1, 21, 15), "Why does the health check time out behind the proxy?"),
+            C("personal", @"C:\src\website", At(15, 22, 15), "Write a README section on running the tests"),
+            C("ci", @"C:\src\photo-tools", At(17, 0, 15), "Rename the thumbnail helpers and update the callers"),
+        ];
+        using var f = new ConversationsForm(() => Task.FromResult(list), () => world.Pm.List(), (_, _) => Task.FromResult(CopyOutcome.Copied));
+        var lv = All<ListView>(f).Single();
+        Shoot(f, "conversations.png", () =>
+        {
+            Pump(() => lv.Items.Count == list.Count, 5000);
+            lv.Items[0].Selected = true;
+        }, focus: lv);
+    }
+
+    static void TrayMenuImage(World world)
+    {
+        var state = new TrayMenuState(world.Pm.List(), [], new Dictionary<string, int> { ["personal"] = 1 }, AutoStartOn: true,
+            Usage: world.Usage.Readings, Now: DateTimeOffset.Now, AutoSwitch: world.Pm.Config.AutoSwitch);
+        using var host = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000), Size = new Size(10, 10) };
+        host.Show();
+        using var menu = new ContextMenuStrip();
+        TrayMenu.Build(menu, state, new TrayMenuActions());
+        var personal = menu.Items.OfType<ToolStripMenuItem>().First(i => i.Text!.StartsWith("personal"));
+        menu.Show(new Point(0, 0));
+        Pump(() => false, 300);
+        personal.Select();
+        personal.ShowDropDown();
+        Pump(() => false, 500);
+
+        var main = Capture(menu.Handle, crop: false);
+        var sub = Capture(personal.DropDown.Handle, crop: false);
+        var mainAt = menu.Bounds.Location;
+        var subAt = personal.DropDown.Bounds.Location;
+        menu.Close();
+        Pump(() => false, 100);
+
+        var margin = Scale(20);
+        var left = Math.Min(mainAt.X, subAt.X);
+        var top = Math.Min(mainAt.Y, subAt.Y);
+        var right = Math.Max(mainAt.X + main.Width, subAt.X + sub.Width);
+        var bottom = Math.Max(mainAt.Y + main.Height, subAt.Y + sub.Height);
+        using var canvas = new Bitmap(right - left + 2 * margin, bottom - top + 2 * margin);
+        using (var g = Graphics.FromImage(canvas))
+        {
+            g.Clear(Color.FromArgb(243, 243, 243));
+            g.DrawImage(main, mainAt.X - left + margin, mainAt.Y - top + margin);
+            g.DrawImage(sub, subAt.X - left + margin, subAt.Y - top + margin);
+        }
+        Save(canvas, "tray-menu.png");
+        main.Dispose();
+        sub.Dispose();
+        host.Close();
+    }
+
+    static void IconStrip()
+    {
+        (string Picture, string Colour)[] icons =
+        [
+            ("code", "ocean"), ("rocket", "terracotta"), ("leaf", "forest"), ("cat", "plum"),
+            ("coffee", "cocoa"), ("game", "indigo"), ("book", "teal"), ("heart", "rose"),
+        ];
+        const int size = 128, gap = 24, pad = 24;
+        using var canvas = new Bitmap(pad * 2 + icons.Length * size + (icons.Length - 1) * gap, pad * 2 + size);
+        using (var g = Graphics.FromImage(canvas))
+        {
+            g.Clear(Color.FromArgb(243, 243, 243));
+            for (var i = 0; i < icons.Length; i++)
+            {
+                var color = ShortcutIcons.Colors.Single(c => c.Id == icons[i].Colour).Color;
+                using var icon = ShortcutIcons.Thumbnail(icons[i].Picture, color, size);
+                g.DrawImage(icon, pad + i * (size + gap), pad, size, size);
+            }
+        }
+        Save(canvas, "shortcut-icons.png");
+    }
+
+    // ---------- show, capture, close ----------
+
+    static void Shoot(Form f, string file, Action setUp, Control? focus)
+    {
+        f.ShowInTaskbar = false;
+        f.StartPosition = FormStartPosition.Manual;
+        f.Location = new Point(-20000, -20000);
+        f.Show();
+        Pump(() => false, 300);
+        setUp();
+        Pump(() => false, 600);
+        if (focus != null) { f.ActiveControl = focus; focus.Focus(); }
+        // Not the foreground window (the tool never steals focus): draw the frame as active, as people see it.
+        SendMessage(f.Handle, WM_NCACTIVATE, 1, 0);
+        // No keyboard cues (underlined access keys, focus rectangles): the look of a mouse user.
+        SendMessage(f.Handle, WM_CHANGEUISTATE, (UISF_HIDEFOCUS | UISF_HIDEACCEL) << 16 | UIS_SET, 0);
+        f.Refresh();
+        Pump(() => false, 400);
+        using var bmp = Capture(f.Handle, crop: true);
+        Save(bmp, file);
+        f.Close();
+        Pump(() => false, 100);
+    }
+
+    static Bitmap Capture(IntPtr hwnd, bool crop)
+    {
+        // Square corners, as in the other screenshots (Windows 11 would otherwise leave dark corner pixels).
+        var pref = DWMWCP_DONOTROUND;
+        DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+        GetWindowRect(hwnd, out var wr);
+        using var full = new Bitmap(wr.Right - wr.Left, wr.Bottom - wr.Top, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(full))
+        {
+            var hdc = g.GetHdc();
+            try
+            {
+                if (!PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT)) throw new InvalidOperationException("PrintWindow failed.");
+            }
+            finally { g.ReleaseHdc(hdc); }
+        }
+        var visible = new Rectangle(0, 0, full.Width, full.Height);
+        if (crop && DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out var fr, Marshal.SizeOf<RECT>()) == 0)
+            visible = Rectangle.Intersect(visible, new Rectangle(fr.Left - wr.Left, fr.Top - wr.Top, fr.Right - fr.Left, fr.Bottom - fr.Top));
+        var bmp = full.Clone(visible, PixelFormat.Format24bppRgb);
+        return bmp;
+    }
+
+    static void Save(Bitmap bmp, string file)
+    {
+        var path = Path.Combine(_out, file);
+        bmp.Save(path, ImageFormat.Png);
+        Console.WriteLine($"{file}  {bmp.Width}x{bmp.Height}");
+    }
+
+    static int Scale(int v)
+    {
+        using var g = Graphics.FromHwnd(IntPtr.Zero);
+        return (int)Math.Round(v * g.DpiX / 96);
+    }
+
+    /// <summary>Runs the message loop until <paramref name="done"/> or the time is up.</summary>
+    static void Pump(Func<bool> done, int ms)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < ms)
+        {
+            Application.DoEvents();
+            if (done()) return;
+            Thread.Sleep(15);
+        }
+    }
+
+    static IEnumerable<T> All<T>(Control c) where T : Control =>
+        c.Controls.Cast<Control>().SelectMany(x => (x is T t ? new[] { t } : []).Concat(All<T>(x)));
+
+    const int WM_NCACTIVATE = 0x0086, WM_CHANGEUISTATE = 0x0127, UIS_SET = 1, UISF_HIDEFOCUS = 1, UISF_HIDEACCEL = 2, PW_RENDERFULLCONTENT = 2, DWMWA_EXTENDED_FRAME_BOUNDS = 9,
+        DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_DONOTROUND = 1;
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, int flags);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int msg, int wParam, int lParam);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT value, int size);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+}
+
+/// <summary>The sample profiles, usage cache and sessions, all under the temp home.</summary>
+sealed class World
+{
+    public required ProfileManager Pm { get; init; }
+    public required UsageView Usage { get; init; }
+
+    public static World Create(ClauderooPaths paths)
+    {
+        Directory.CreateDirectory(paths.DefaultHomeDir);
+        // The home profile's account line; no credentials file is needed (usage comes from the cache below).
+        File.WriteAllText(paths.DefaultHomeJson, $$"""{ "oauthAccount": { "emailAddress": "someone@example.com" } }""");
+
+        var pm = new ProfileManager(paths, new MemoryEnv(), () => DateTime.Now, new MemorySecrets(), new SampleGcloud(),
+            new SampleMachineEnv(), new PendingIam(), new PendingClaude())
+        {
+            HelperExe = Path.Combine(paths.UserProfile, "AppData", "Local", "clauderoo", "clauderoo.exe"),
+        };
+        pm.Init("personal");
+        foreach (var n in new[] { "work", "ci", "api" }) pm.Add(n);
+        pm.SetProvider("work", Providers.Vertex, new VertexSettings
+        {
+            Project = "my-gcp-project", Region = "europe-west1",
+            SonnetModel = "claude-sonnet-5-5", OpusModel = "claude-opus-5-5", HaikuModel = "claude-haiku-5-5",
+        });
+        pm.SetProvider("ci", Providers.Token, token: "sk-ant-oat01-sample-not-a-real-token");
+        pm.SetProvider("api", Providers.ApiKey, apiKey: "sk-ant-api03-sample-not-a-real-key");
+        pm.Map("work", @"C:\src\company");
+        ConfigStore.Update(paths, c => c.AutoSwitch = new AutoSwitchSettings { Enabled = true, Threshold = 90, Order = ["personal", "work"] });
+
+        // Usage, from a sample cache (never the API).
+        var now = DateTimeOffset.Now;
+        var at = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, now.Offset);
+        var fiveHour = at.AddMinutes(Math.Min(180, (int)(at.Date.AddDays(1) - at).TotalMinutes - 1));
+        var cache = new UsageCache(paths);
+        cache.Put(new UsageReading("personal", at, "max",
+        [
+            new UsageWindow("5h", 42, fiveHour), new UsageWindow("7d", 63, at.AddDays(2)), new UsageWindow("Opus", 18, at.AddDays(4)),
+        ]));
+        var usage = new UsageView();
+        usage.Seed(cache.Load());
+
+        // One running session of personal: this process (alive, with a known start time).
+        pm.Sessions.Record("personal", Process.GetCurrentProcess());
+        return new World { Pm = pm, Usage = usage };
+    }
+}
+
+// ---------- seams: nothing reaches the user's environment, the network, gcloud or claude ----------
+
+sealed class MemoryEnv : IEnvStore
+{
+    readonly Dictionary<string, string> _user = new(StringComparer.OrdinalIgnoreCase);
+    public string? GetProcess(string name) => null;
+    public string? GetUser(string name) => _user.GetValueOrDefault(name);
+    public void SetUser(string name, string? value) { if (value == null) _user.Remove(name); else _user[name] = value; }
+}
+
+sealed class MemorySecrets : ISecretStore
+{
+    readonly Dictionary<string, string> _s = new(StringComparer.OrdinalIgnoreCase);
+    public void Save(string profileDir, string secret) => _s[profileDir] = secret;
+    public string? Load(string profileDir) => _s.GetValueOrDefault(profileDir);
+    public void Delete(string profileDir) => _s.Remove(profileDir);
+    public bool Exists(string profileDir) => _s.ContainsKey(profileDir);
+    public DateTimeOffset? SavedAt(string profileDir) => null;
+}
+
+/// <summary>gcloud "installed" and signed in (a made-up token); never runs anything.</summary>
+sealed class SampleGcloud : IGcloud
+{
+    public string? Find() => @"C:\Program Files\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd";
+    public (int exit, string stdout, string stderr) Run(params string[] args) => (0, "ya29.sample-not-a-real-token\n", "");
+}
+
+sealed class SampleMachineEnv : IMachineEnv
+{
+    static readonly Dictionary<string, string> None = new();
+    public IReadOnlyDictionary<string, string> User() => None;
+    public IReadOnlyDictionary<string, string> Machine() => None;
+    public string? Process(string name) => null;
+}
+
+/// <summary>The IAM test never answers (until cancelled): the screenshot shows it still checking.</summary>
+sealed class PendingIam : IIamTester
+{
+    public async Task<(bool? allowed, string? error)> HasPermissionAsync(string project, string token, string permission, CancellationToken ct)
+    {
+        await Task.Delay(Timeout.Infinite, ct);
+        return (true, null);
+    }
+}
+
+/// <summary>Claude Code "installed"; each model probe keeps running until cancelled.</summary>
+sealed class PendingClaude : IClaudeRunner
+{
+    public string? Find() => @"C:\Users\you\.local\bin\claude.exe";
+    public Task<(int exit, string stdout, string stderr)> RunAsync(string claudePath, IReadOnlyList<string> args, string configDir,
+        TimeSpan timeout, CancellationToken ct, IReadOnlyDictionary<string, string> extraEnv) => RunAsync(claudePath, args, configDir, timeout, ct);
+    public async Task<(int exit, string stdout, string stderr)> RunAsync(string claudePath, IReadOnlyList<string> args, string configDir,
+        TimeSpan timeout, CancellationToken ct)
+    {
+        await Task.Delay(Timeout.Infinite, ct);
+        return (0, "OK", "");
+    }
+}

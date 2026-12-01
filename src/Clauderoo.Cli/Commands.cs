@@ -19,6 +19,9 @@ public static partial class Commands
                                       folder isn't mapped to (only in a console; run never asks)
   start [name] [dir] --tab [-- args]  open it in a new Windows Terminal tab instead
   start [name] [dir] --isolated       run with a separate config folder: no shared plugins, skills, hooks or MCP servers
+  start [name] [dir] --previous last|ask|new
+                                      resume the profile's latest conversation in that folder (last), ask first (ask),
+                                      or start fresh (new, the default)
   map <profile> [dir]                 use <profile> for dir (default: here) and everything below it
   unmap [dir]                         remove a folder mapping
   maps                                list folder mappings
@@ -61,7 +64,7 @@ public static partial class Commands
   config [terminal wt|conhost] [shell cmd|pwsh|powershell]
                                       show or set where new tabs open and which shell runs them
   wt-profiles [--remove]              add (or remove) a Windows Terminal profile for each clauderoo profile
-  code [name] [dir] [--cursor | --editor <exe>] [--claude]
+  code [name] [dir] [--cursor | --editor <exe>] [--claude [--previous last|ask|new]]
                                       open VS Code (or Cursor) with the profile, for the Claude Code extension
   auto --schedule [on|off] [--every N]
                                       run 'auto --once' every N minutes (default 10) as a Task Scheduler task;
@@ -92,14 +95,15 @@ public static partial class Commands
         Func<LaunchSpec, int> startNewWindow, Func<LaunchSpec, int> runInPlace, bool? wtAvailable = null, string? claudePath = null,
         Func<string?>? readSecret = null, Func<CancellationTokenSource, IDisposable>? hookCancel = null, ReleaseHooks? hooks = null,
         UsageClient? usage = null, Func<DateTimeOffset>? clock = null, Func<string, bool>? clipboard = null,
-        TextReader? mcpInput = null, Func<string, string?>? getEnv = null)
+        TextReader? mcpInput = null, Func<string, string?>? getEnv = null, Func<TextReader?>? askInput = null)
     {
         try
         {
             Func<string, string?> secretReader = readSecret is null ? ReadSecretFromConsole : _ => readSecret();
             var code = Dispatch(args, output, err, pm, startNewWindow, runInPlace, wtAvailable, claudePath, secretReader,
                 hookCancel ?? HookConsoleCancel, hooks, usage, clock ?? (() => DateTimeOffset.UtcNow), clipboard, mcpInput,
-                getEnv ?? Environment.GetEnvironmentVariable);
+                getEnv ?? Environment.GetEnvironmentVariable,
+                askInput ?? DefaultAskInput);
             if (code == 0) TerminalCommands.AfterCommand(args, pm);
             return code;
         }
@@ -143,25 +147,74 @@ public static partial class Commands
     private static bool WantsJson(string[] args) =>
         args.Length > 0 && JsonCommands.Contains(args[0]) && args.TakeWhile(a => a != "--").Skip(1).Contains("--json");
 
+    /// <summary>What a question to the person is read from: the console, or nothing when stdin or stdout is redirected
+    /// (the same condition Program.cs uses for <see cref="ConsoleAsk"/>: nobody may be there to see the question).</summary>
+    private static TextReader? DefaultAskInput() =>
+        AskInputFor(Console.IsInputRedirected, Console.IsOutputRedirected, Console.In);
+
+    public static TextReader? AskInputFor(bool inputRedirected, bool outputRedirected, TextReader stdin) =>
+        inputRedirected || outputRedirected ? null : stdin;
+
+    /// <summary>Takes `--previous &lt;mode&gt;` out of <paramref name="pos"/>; null when it isn't there.</summary>
+    private static PreviousMode? TakePrevious(List<string> pos)
+    {
+        var at = pos.IndexOf(PreviousConversation.Flag);
+        if (at < 0) return null;
+        var value = at + 1 < pos.Count ? pos[at + 1] : null;
+        if (!PreviousConversation.TryParse(value, out var mode))
+            throw new ClauderooException($"Usage: {PreviousConversation.Flag} last|ask|new (resume the last conversation here, ask first, or start a new one).");
+        pos.RemoveRange(at, 2);
+        return mode;
+    }
+
     /// <summary>Runs Claude in this terminal as <paramref name="profile"/>: what `start` and `run` do without --tab.</summary>
     private static int StartInPlace(ClauderooConfig cfg, ProfileManager pm, string profile, string dir, List<string> claudeArgs,
-        string? claudePath, bool isolated, TextWriter output, Func<LaunchSpec, int> runInPlace, Func<string, bool>? dropEnv = null)
+        string? claudePath, bool isolated, TextWriter output, Func<LaunchSpec, int> runInPlace, Func<string, bool>? dropEnv = null,
+        PreviousMode previous = PreviousMode.New, Func<TextReader?>? askInput = null, Func<DateTimeOffset>? clock = null)
     {
+        var resuming = "";
+        // An isolated run has its own conversations, so the profile's previous conversation isn't there to resume.
+        if (previous != PreviousMode.New && isolated) output.WriteLine(PreviousConversation.IsolatedNote);
+        else if (previous != PreviousMode.New)
+        {
+            var now = (clock ?? (() => DateTimeOffset.UtcNow))();
+            var latest = PreviousConversation.Latest(pm, profile, dir);
+            var mayBeOpen = latest != null && !PreviousConversation.PicksConversation(claudeArgs)
+                && PreviousConversation.MayBeOpen(latest, dir, now, RunningOrNone(pm));
+            TextReader? input = null;
+            var extra = PreviousConversation.Args(previous, latest, claudeArgs,
+                (c, open) => (input ??= askInput?.Invoke()) is { } i ? PreviousConversation.AskConsole(c, i, output, now, open) : null,
+                output, mayBeOpen);
+            if (extra.Count > 0)
+            {
+                claudeArgs = [.. extra, .. claudeArgs];
+                resuming = $" Resuming your conversation from {PreviousConversation.Ago(latest!.When, now)}.";
+            }
+        }
         // A token profile's token is decrypted here, just before launch, into the child's environment only.
-        var spec = pm.WithToken(Launcher.InPlace(cfg, pm.Paths, profile, dir, claudeArgs, claudePath, isolated), profile);
+        var spec = pm.WithToken(Launcher.InPlace(cfg, pm.Paths, profile, dir, claudeArgs, claudePath, isolated), profile)
+            with { ConversationDir = isolated ? null : dir };
         if (dropEnv is not null) spec = spec with { DropEnv = dropEnv };
         if (isolated && pm.PrepareIsolated(profile).FirstRun)
             output.WriteLine($"First isolated run for {profile}: log in once; later runs reuse it.");
         // Claude takes a few seconds to load its plugins and MCP servers; say so instead of a silent terminal.
-        output.WriteLine($"Starting Claude as {profile}{(isolated ? " (isolated)" : "")} in {dir}. This can take a few seconds...");
+        output.WriteLine($"Starting Claude as {profile}{(isolated ? " (isolated)" : "")} in {dir}.{resuming} This can take a few seconds...");
         output.Flush();
         return runInPlace(spec);
+    }
+
+    // Which clauderoo-started sessions are running; none when the sessions file can't be read right now.
+    private static IReadOnlyList<RunningSession> RunningOrNone(ProfileManager pm)
+    {
+        try { return pm.Sessions.TryRunning() ?? []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
     private static int Dispatch(string[] args, TextWriter output, TextWriter err, ProfileManager pm,
         Func<LaunchSpec, int> startNewWindow, Func<LaunchSpec, int> runInPlace, bool? wtAvailable, string? claudePath,
         Func<string, string?> readSecret, Func<CancellationTokenSource, IDisposable> hookCancel, ReleaseHooks? hooks, UsageClient? usage,
-        Func<DateTimeOffset> clock, Func<string, bool>? clipboard, TextReader? mcpInput, Func<string, string?> getEnv)
+        Func<DateTimeOffset> clock, Func<string, bool>? clipboard, TextReader? mcpInput, Func<string, string?> getEnv,
+        Func<TextReader?> askInput)
     {
         if (args.Length == 0 || args[0] is "help" or "--help" or "-h" or "/?")
         {
@@ -248,7 +301,8 @@ public static partial class Commands
                 // Runs Claude in this terminal; --tab opens a new Windows Terminal tab instead.
                 var tab = pos.Remove("--tab");
                 var isolated = pos.Remove("--isolated");
-                var startUsage = $"Usage: clauderoo {cmd} [name] [dir] [--tab] [--isolated] [-- args]";
+                var previous = TakePrevious(pos);
+                var startUsage = $"Usage: clauderoo {cmd} [name] [dir] [--tab] [--isolated] [--previous last|ask|new] [-- args]";
                 if (pos.Count > 2) throw new ClauderooException(startUsage);
                 var cfg = pm.Config;
                 string profile;
@@ -283,10 +337,13 @@ public static partial class Commands
                     if (AskAboutMapping(cfg, pm, profile, dir, ask, output) is not { } chosen) return 1;
                     profile = chosen;
                 }
-                if (!tab) return StartInPlace(cfg, pm, profile, dir, claudeArgs, claudePath, isolated, output, runInPlace);
+                if (!tab)
+                    return StartInPlace(cfg, pm, profile, dir, claudeArgs, claudePath, isolated, output, runInPlace,
+                        previous: previous ?? PreviousMode.New, askInput: askInput, clock: clock);
                 // The new tab runs `run <profile> [--isolated]`, which prepares the folder and injects any token itself,
                 // so the token never appears on a command line.
-                startNewWindow(Launcher.NewWindow(cfg, pm.Paths, profile, dir, claudeArgs, wtAvailable ?? Launcher.WtAvailable(), isolated: isolated));
+                startNewWindow(Launcher.NewWindow(cfg, pm.Paths, profile, dir, claudeArgs, wtAvailable ?? Launcher.WtAvailable(), isolated: isolated,
+                    previous: previous is { } pv ? PreviousConversation.Id(pv) : null));
                 output.WriteLine($"Opened a new tab for {profile}. Claude starts there in a few seconds.");
                 return 0;
             }
@@ -344,8 +401,11 @@ public static partial class Commands
                     return 0;
                 }
                 return StartInPlace(pm.Config, pm, session, Environment.CurrentDirectory, claudeArgs, claudePath, false, output, runInPlace,
-                    // Claude and what it spawns shouldn't inherit the marker.
-                    n => n.Equals(EditorLaunch.StartClaudeVar, StringComparison.OrdinalIgnoreCase));
+                    // Claude and what it spawns shouldn't inherit the marker or the previous-conversation choice.
+                    n => n.Equals(EditorLaunch.StartClaudeVar, StringComparison.OrdinalIgnoreCase)
+                         || n.Equals(PreviousConversation.EnvVar, StringComparison.OrdinalIgnoreCase),
+                    PreviousConversation.TryParse(getEnv(PreviousConversation.EnvVar), out var wanted) ? wanted : PreviousMode.New,
+                    askInput, clock);
             }
             case "sessions":
                 return SessionsCmd(pos, output, pm, json);
@@ -803,7 +863,8 @@ public static partial class Commands
         List<string> args = ["--resume", c.Id, .. claudeArgs];
         // Built before the copy, so a missing token or claude fails before anything is written.
         var spec = tab ? null
-            : pm.WithToken(Launcher.InPlace(cfg, pm.Paths, profile, c.Cwd, args, claudePath, isolated), profile);
+            : pm.WithToken(Launcher.InPlace(cfg, pm.Paths, profile, c.Cwd, args, claudePath, isolated), profile)
+                with { ConversationDir = isolated ? null : c.Cwd };
         var where = isolated ? $"{profile} (isolated)" : profile;
         var shortId = ConversationIndex.Short(c.Id);
         switch (ConversationIndex.CopyTo(pm, c, profile, isolated))

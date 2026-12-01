@@ -50,7 +50,7 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 - **Default profile.** Pick which profile a plain `claude` uses in new terminals.
 - **Vertex setup check.** A read-only checklist covers gcloud, sign-in, IAM permission, leftover environment variables and a live test of each model. All checks run in parallel, with live progress.
 - **Tray app.** Start sessions, switch the default profile and see problems at a glance. The tray icon shows a badge when something needs attention.
-- **Profile manager window.** A header with the profile's account, usage, **Start session** and **Set as default**, then tabs: **Account** (provider and the setup check), **Folders** (projects that use the profile, where Start session opens, and **Desktop shortcut…** to start Claude in a folder from an icon, in a terminal or VS Code (for VS Code, optionally with Claude already running in its terminal), with your choice of 20 pictures in 20 colours for its icon), **Environment** and **Sharing**. The **File** menu renames, duplicates, removes, imports, exports and restores profiles (**Restore removed profiles…** can also delete them permanently); **Tools** has **Auto-switch…** and the MCP setup.
+- **Profile manager window.** A header with the profile's account, usage, **Start session** and **Set as default**, then tabs: **Account** (provider and the setup check), **Folders** (projects that use the profile, where Start session opens, and **Desktop shortcut…** to start Claude in a folder from an icon, in a terminal or VS Code (for VS Code, optionally with Claude already running in its terminal), and whether to resume the previous conversation there, with your choice of 20 pictures in 20 colours for its icon), **Environment** and **Sharing**. The **File** menu renames, duplicates, removes, imports, exports and restores profiles (**Restore removed profiles…** can also delete them permanently); **Tools** has **Auto-switch…** and the MCP setup.
 - **Usage limits.** See each Claude-login profile's 5-hour and 7-day usage (and per-model limits) with `cr usage`, in the tray menu and in the profile manager.
 - **Auto-switch.** When the default profile nears a usage limit, new terminals move to another profile that has room.
 - **MCP server.** `cr mcp` lets a Claude session list your profiles, check their usage, change the default and hand a one-shot prompt to another profile.
@@ -60,12 +60,27 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 
 <p align="center">
   <img src="docs/images/profiles-window.png" width="640" alt="Profiles window with the home profile selected: a header with its account, usage bars and Start session, then Account, Folders and Sharing tabs; the list shows each profile's account and usage"><br>
-  <em>Profile manager: every profile at a glance, with the home profile's usage, plan and the folders that start it.</em>
+  <em>Profile manager: every profile at a glance, with the home profile's account, usage, plan and running sessions.</em>
 </p>
 
 <p align="center">
   <img src="docs/images/profiles-vertex.png" width="640" alt="Profiles window with a Google Vertex AI profile selected: provider, project and region on the Account tab, with the optional model names unfolded"><br>
   <em>A Vertex profile: project, region and models, a setup check, its folders and its own environment variables.</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/profiles-folders.png" width="640" alt="Profiles window on the Folders tab of the work profile: a mapped project folder with Add folder, Remove folder and Desktop shortcut buttons, and where Start session opens"><br>
+  <em>Folders: the projects that use a profile, where Start session opens, and a desktop shortcut for a folder.</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/shortcut-dialog.png" width="400" alt="Desktop shortcut dialog for the work profile: folder C:\src\api, opens in VS Code with Claude started in its terminal, resumes the last conversation, and a code picture in blue picked as the icon"><br>
+  <em>Desktop shortcut: open a folder in a terminal or VS Code under a profile, resume its last conversation, and pick an icon.</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/shortcut-icons.png" width="640" alt="Eight desktop-shortcut icons: code, rocket, leaf, cat, coffee, game, book and heart pictures in different colours"><br>
+  <em>Shortcut icons: 20 pictures in 20 colours, so each shortcut is easy to tell apart on the desktop.</em>
 </p>
 
 <p align="center">
@@ -174,6 +189,7 @@ All commands work with either `clauderoo` or `cr`.
 | --- | --- |
 | `start [name] [dir] [-- args]` | Run Claude for a profile in this terminal (`run` does the same). Without a name, the folder's mapping picks the profile, or else the default |
 | `start [name] [dir] --tab [-- args]` | Open it in a new Windows Terminal tab instead (see [Terminals, shells and editors](#terminals-shells-and-editors)). With the default Command Prompt shell, prompts there can't contain `" % ! ;`; with PowerShell any text works |
+| `start [name] [dir] [--previous last\|ask\|new]` | `--previous` resumes the latest conversation of that profile in that folder (`last`), asks first (`ask`), or starts fresh (`new`, the default). It also works with `run` and `--tab`. Headless runs (`claude -p`) aren't offered, and a conversation that may still be open in another window (written in the last two minutes, or a clauderoo-started Claude of that profile is running in that folder) is asked about even with `last`. It doesn't apply to `--isolated` runs |
 | `start [name] [dir] --isolated` | Run with a separate config folder: no shared plugins, skills, hooks or MCP servers. A Claude login profile needs its own `/login` there once; other providers work right away |
 | `which [--json]` | Show which profile this terminal is using, and why |
 | `sessions [profile] [--json]` | List conversations across profiles (home's read-only, isolated folders included), newest first: id, profile, when, folder and your first prompt |
@@ -189,7 +205,7 @@ The tray does the same from **Continue a conversation…**. The window lists con
 | `config terminal wt\|conhost` | `wt` (default): a new Windows Terminal tab, or a console window when Windows Terminal isn't installed. `conhost`: always a classic console window |
 | `config shell cmd\|pwsh\|powershell` | The shell the new tab or window runs: Command Prompt (default), PowerShell 7 (`pwsh.exe`) or Windows PowerShell 5.1. It sets the profile's environment, runs `clauderoo run <profile>` and stays open afterwards |
 | `wt-profiles [--remove]` | Add a Windows Terminal profile for each clauderoo profile, named "Claude · &lt;name&gt;", with its own tab colour and the profile's start folder. They appear in Windows Terminal's new-tab dropdown (open a new Windows Terminal window to see them). Once added, they follow `add`, `rename`, `remove`, `restore`, `import` and the shell setting. `--remove` takes them out again |
-| `code [name] [dir] [--cursor \| --editor <exe>] [--claude]` | Open VS Code on `dir` (default: the current folder) with the profile's environment, so the Claude Code extension in that window uses the profile. The profile is picked as `start` picks it. `--cursor` opens Cursor; `--editor` takes the path of another VS Code-based editor's `.exe` or `.cmd` launcher. `--claude` also adds a task to the folder's `.vscode/tasks.json` that starts Claude in VS Code's terminal under the same profile when the folder opens (only for windows opened this way, and only in that folder; VS Code asks once to allow automatic tasks). If you commit `.vscode/tasks.json`, teammates without clauderoo see a failed task when they open the folder: add the file to `.gitignore` or don't commit it |
+| `code [name] [dir] [--cursor \| --editor <exe>] [--claude [--previous last\|ask\|new]]` | Open VS Code on `dir` (default: the current folder) with the profile's environment, so the Claude Code extension in that window uses the profile. The profile is picked as `start` picks it. `--cursor` opens Cursor; `--editor` takes the path of another VS Code-based editor's `.exe` or `.cmd` launcher. `--claude` also adds a task to the folder's `.vscode/tasks.json` that starts Claude in VS Code's terminal under the same profile when the folder opens (only for windows opened this way, and only in that folder; VS Code asks once to allow automatic tasks). `--previous` (only with `--claude`) resumes the latest conversation of that profile in that folder (`last`), asks first (`ask`), or starts fresh (`new`, the default). If you commit `.vscode/tasks.json`, teammates without clauderoo see a failed task when they open the folder: add the file to `.gitignore` or don't commit it |
 
 The same choices are in the tray under **Settings › New sessions open in**, and each profile's tray menu has **Open in VS Code…** (it opens the profile's start folder, or asks for one).
 

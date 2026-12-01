@@ -3,7 +3,9 @@ using System.Text.Json;
 
 namespace Clauderoo.Core;
 
-public record RunningSession(string Profile, int Pid, DateTime Started);
+/// <summary>Dir: the folder Claude was started in, for a Claude run in a terminal; null for anything else (an editor, a
+/// delegated run, an isolated run, or an entry written before folders were recorded).</summary>
+public record RunningSession(string Profile, int Pid, DateTime Started, string? Dir = null);
 
 /// <summary>Thrown by Rename/Remove while clauderoo-started sessions of the profile are running.</summary>
 public sealed class SessionsRunningException(string profile, int count)
@@ -21,7 +23,7 @@ public sealed class SessionsRunningException(string profile, int count)
 /// </summary>
 public sealed class SessionTracker
 {
-    private sealed record Entry(string Profile, int Pid, long StartTicks);
+    private sealed record Entry(string Profile, int Pid, long StartTicks, string? Dir = null);
     private enum State { Alive, Dead, Unknown }
 
     private const string MutexName = @"Local\clauderoo-sessions";
@@ -39,7 +41,7 @@ public sealed class SessionTracker
 
     private string FilePath => Path.Combine(_paths.Root, "sessions.json");
 
-    public void Record(string profile, Process p)
+    public void Record(string profile, Process p, string? dir = null)
     {
         DateTime start;
         try { start = p.StartTime; }
@@ -47,15 +49,15 @@ public sealed class SessionTracker
         {
             return; // already gone: nothing to track
         }
-        Record(profile, p.Id, start);
+        Record(profile, p.Id, start, dir);
     }
 
-    public void Record(string profile, int pid, DateTime started) =>
+    public void Record(string profile, int pid, DateTime started, string? dir = null) =>
         Locked(() =>
         {
             var list = LoadOrThrow();
             list = list.Where(e => e.Pid != pid && StateOf(e) != State.Dead).ToList();
-            list.Add(new Entry(profile, pid, started.ToUniversalTime().Ticks));
+            list.Add(new Entry(profile, pid, started.ToUniversalTime().Ticks, dir));
             Save(list);
         });
 
@@ -78,7 +80,7 @@ public sealed class SessionTracker
                 var keep = states.Where(x => x.s != State.Dead).Select(x => x.e).ToList();
                 if (keep.Count != before.Count) Save(keep);
                 result = states.Where(x => x.s == State.Alive && (profile == null || x.e.Profile == profile))
-                    .Select(x => new RunningSession(x.e.Profile, x.e.Pid, new DateTime(x.e.StartTicks, DateTimeKind.Utc).ToLocalTime()))
+                    .Select(x => new RunningSession(x.e.Profile, x.e.Pid, new DateTime(x.e.StartTicks, DateTimeKind.Utc).ToLocalTime(), x.e.Dir))
                     .ToList();
             });
         }
