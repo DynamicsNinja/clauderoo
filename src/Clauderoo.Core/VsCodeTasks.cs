@@ -31,7 +31,7 @@ public static class VsCodeTasks
         ["command"] = "cr",
         ["args"] = new JsonArray("code-session"),
         ["runOptions"] = new JsonObject { ["runOn"] = "folderOpen" },
-        ["presentation"] = new JsonObject { ["reveal"] = "always", ["focus"] = true, ["panel"] = "dedicated" },
+        ["presentation"] = new JsonObject { ["reveal"] = "always", ["focus"] = true, ["panel"] = "dedicated", ["close"] = true },
         ["problemMatcher"] = new JsonArray(),
     };
 
@@ -57,6 +57,8 @@ public static class VsCodeTasks
         var bytes = File.ReadAllBytes(file);
         var skip = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0;
         var text = Encoding.UTF8.GetString(bytes, skip, bytes.Length - skip);
+        // Invalid UTF-8 decodes to U+FFFD, and writing the text back would silently replace those bytes.
+        if (!bytes.AsSpan(skip).SequenceEqual(Encoding.UTF8.GetBytes(text))) return TasksResult.LeftAlone;
         if (HasComment(text)) return TasksResult.LeftAlone;
         JsonObject root;
         try { root = JsonNode.Parse(text, null, new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject ?? throw new JsonException("not an object"); }
@@ -91,7 +93,10 @@ public static class VsCodeTasks
             return text.Insert(last + 1, "," + nl + elem + task);
         }
         var gap = text[(open + 1)..close];
-        return text.Insert(open + 1, nl + elem + task + (gap.Contains('\n') ? "" : nl + baseIndent));
+        // An empty array: a blank gap without a line break is replaced; one with a line break stays and holds the bracket.
+        return gap.Contains('\n')
+            ? text.Insert(open + 1, nl + elem + task)
+            : text[..(open + 1)] + nl + elem + task + nl + baseIndent + text[close..];
     }
 
     private static string? AddTasksKey(string text, bool hasMembers)
@@ -111,7 +116,9 @@ public static class VsCodeTasks
             return text.Insert(last + 1, "," + nl + memberIndent + block);
         }
         var gap = text[(open + 1)..close];
-        return text.Insert(open + 1, nl + memberIndent + block + (gap.Contains('\n') ? "" : nl));
+        return gap.Contains('\n')
+            ? text.Insert(open + 1, nl + memberIndent + block)
+            : text[..(open + 1)] + nl + memberIndent + block + nl + text[close..];
     }
 
     /// <summary>The task as JSON in the file's own indent unit and line ending; its first line is not indented.</summary>

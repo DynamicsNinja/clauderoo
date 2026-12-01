@@ -38,6 +38,7 @@ public class VsCodeTasksTests : IDisposable
         Assert.Equal("always", (string)t["presentation"]!["reveal"]!);
         Assert.True((bool)t["presentation"]!["focus"]!);
         Assert.Equal("dedicated", (string)t["presentation"]!["panel"]!);
+        Assert.True((bool)t["presentation"]!["close"]!); // an ordinary open (no marker) shouldn't leave a terminal behind
         Assert.Empty(t["problemMatcher"]!.AsArray());
     }
 
@@ -174,6 +175,50 @@ public class VsCodeTasksTests : IDisposable
         Assert.Equal(bom, after[..3]);
         var text = System.Text.Encoding.UTF8.GetString(after, 3, after.Length - 3);
         Assert.StartsWith("{\"tasks\":[{\"label\":\"\u00e9\"},", text);
+    }
+
+    [Fact]
+    public void Splice_NestedTasksKey_IsNotTheRoots_NoRootTasks() =>
+        AssertSpliced("""{"other":{"tasks":[{"label":"inner"}]},"version":"2.0.0"}""");
+
+    [Fact]
+    public void Splice_NestedTasksKey_BeforeTheRealOne() =>
+        AssertSpliced("""{"inputs":[{"tasks":[1]}],"tasks":[{"label":"a","tasks":[2]}]}""");
+
+    [Fact]
+    public void Splice_BracketsAndBracesInsideStrings() =>
+        AssertSpliced("""{"tasks":[{"label":"a]}","command":"}] [{ \" ]"}],"x":"}"}""");
+
+    [Fact]
+    public void Splice_EmptyArrayWithSpaces_ReplacesTheGap()
+    {
+        var file = Seed("""{"version":"2.0.0","tasks": [ ]}""");
+        Assert.Equal(TasksResult.Added, VsCodeTasks.Ensure(_dir));
+        var after = File.ReadAllText(file);
+        Assert.Equal("Claude (clauderoo)", (string)Read()["tasks"]!.AsArray().Single()!["label"]!);
+        Assert.Matches(@"^\{""version"":""2\.0\.0"",""tasks"": \[\r?\n", after); // no stray space after the bracket
+        Assert.EndsWith("]}", after);
+    }
+
+    [Fact]
+    public void Splice_EmptyObjectWithSpaces_ReplacesTheGap()
+    {
+        var file = Seed("{ }");
+        Assert.Equal(TasksResult.Added, VsCodeTasks.Ensure(_dir));
+        var after = File.ReadAllText(file);
+        Assert.Equal("Claude (clauderoo)", (string)Read()["tasks"]!.AsArray().Single()!["label"]!);
+        Assert.DoesNotContain("{ ", after);
+    }
+
+    [Fact]
+    public void InvalidUtf8_LeftAlone_Unchanged()
+    {
+        var file = VsCodeTasks.FileIn(_dir);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        byte[] before = [.. "{\"tasks\":[{\"label\":\"caf"u8, 0xE9, .. "\"}]}"u8]; // Latin-1 e-acute: not valid UTF-8
+        File.WriteAllBytes(file, before);
+        Assert.Equal(TasksResult.LeftAlone, VsCodeTasks.Ensure(_dir));
+        Assert.Equal(before, File.ReadAllBytes(file));
     }
 
     [Fact]

@@ -2088,8 +2088,13 @@ sealed class ProfilesForm : Form
             (owner, path) => MessageBox.Show(owner, $"{Path.GetFileName(path)} is already on your desktop. Replace it?", "clauderoo",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes,
             DesktopShortcut.TrayExe, () => EditorLaunch.Resolve(EditorLaunch.VsCode),
-            dir => Launcher.TerminalFolderProblem(_pm.Config, dir));
-        if (created != null) SetResult($"Made a desktop shortcut: {Path.GetFileName(created)}.", SystemColors.ControlText);
+            dir => Launcher.TerminalFolderProblem(_pm.Config, dir),
+            VsCodeTasks.Ensure,
+            (owner, message) => MessageBox.Show(owner, message, "clauderoo", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes,
+            out var taskAdded);
+        if (created != null)
+            SetResult($"Made a desktop shortcut: {Path.GetFileName(created)}." +
+                      (taskAdded ? " VS Code will ask once to allow automatic tasks; choose Allow." : ""), SystemColors.ControlText);
     }
 
     // ---------- start folder / duplicate ----------

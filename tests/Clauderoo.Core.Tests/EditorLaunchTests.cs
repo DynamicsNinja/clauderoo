@@ -128,8 +128,40 @@ public class EditorLaunchTests
     {
         using var home = new TempHome();
         var s = EditorLaunch.Spec(Cfg(), home.Paths, "work", @"C:\p", new EditorCommand(@"C:\e\Code.exe", [], false), startClaude: true);
-        Assert.Equal("1", s.ExtraEnv!["CLAUDEROO_START_CLAUDE"]);
-        Assert.Equal("1", Launcher.StartInfo(s).Environment["CLAUDEROO_START_CLAUDE"]);
+        Assert.Equal(@"C:\p", s.ExtraEnv!["CLAUDEROO_START_CLAUDE"]);
+        Assert.Equal(@"C:\p", Launcher.StartInfo(s).Environment["CLAUDEROO_START_CLAUDE"]);
+    }
+
+    [Fact]
+    public void Spec_StartClaude_MarkerIsTheNormalizedFullPath()
+    {
+        using var home = new TempHome();
+        var s = EditorLaunch.Spec(Cfg(), home.Paths, "work", @"C:\q\..\p\", new EditorCommand(@"C:\e\Code.exe", [], false), startClaude: true);
+        Assert.Equal(@"C:\p", s.ExtraEnv!["CLAUDEROO_START_CLAUDE"]);
+    }
+
+    [Fact]
+    public void MarkerMatches_FullPathCaseAndTrailingSeparatorInsensitive()
+    {
+        Assert.True(EditorLaunch.MarkerMatches(@"C:\Proj", @"c:\proj\"));
+        Assert.False(EditorLaunch.MarkerMatches(@"C:\Proj", @"C:\Proj2"));
+        Assert.False(EditorLaunch.MarkerMatches(@"C:\Proj", @"C:\Proj\sub"));
+        Assert.False(EditorLaunch.MarkerMatches("", @"C:\Proj"));
+        Assert.False(EditorLaunch.MarkerMatches(null, @"C:\Proj"));
+        Assert.False(EditorLaunch.MarkerMatches("1", @"C:\Proj"));
+    }
+
+    [Fact]
+    public void StartInfo_ExtraEnvWinsOverDropEnvForTheSameKey()
+    {
+        Environment.SetEnvironmentVariable("CR_TEST_DROP_AND_SET", "inherited");
+        try
+        {
+            var spec = new LaunchSpec("x.exe", [], @"C:\", null, ExtraEnv: new Dictionary<string, string> { ["CR_TEST_DROP_AND_SET"] = "ours" },
+                DropEnv: n => n == "CR_TEST_DROP_AND_SET");
+            Assert.Equal("ours", Launcher.StartInfo(spec).Environment["CR_TEST_DROP_AND_SET"]);
+        }
+        finally { Environment.SetEnvironmentVariable("CR_TEST_DROP_AND_SET", null); }
     }
 
     [Fact]

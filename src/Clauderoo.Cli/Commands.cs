@@ -333,11 +333,12 @@ public static partial class Commands
                 return TerminalCommands.Code(pos, claudeArgs, output, pm, startNewWindow);
             case "code-session":
             {
-                // Run by the folder-open task `code --claude` adds. Only a window opened with --claude carries the marker;
+                // Run by the folder-open task `code --claude` adds. Only a window opened with --claude carries the marker (the
+                // folder it was opened for, so another folder opened from that window doesn't start Claude);
                 // CLAUDEROO_PROFILE alone is inherited by every terminal in a window opened for a profile.
                 if (pos.Count > 0 || claudeArgs.Count > 0) throw new ClauderooException("Usage: clauderoo code-session");
                 var session = getEnv(WhichProfile.SessionVar);
-                if (getEnv(EditorLaunch.StartClaudeVar) != "1" || string.IsNullOrEmpty(session))
+                if (!EditorLaunch.MarkerMatches(getEnv(EditorLaunch.StartClaudeVar), Environment.CurrentDirectory) || string.IsNullOrEmpty(session))
                 {
                     output.WriteLine("Not opened by clauderoo with --claude; nothing to start.");
                     return 0;

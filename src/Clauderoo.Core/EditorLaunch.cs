@@ -15,8 +15,22 @@ public static partial class EditorLaunch
     public const string VsCode = "code";
     public const string Cursor = "cursor";
 
-    /// <summary>Set to "1" in a window opened with --claude; `code-session` starts Claude only when it sees it.</summary>
+    /// <summary>
+    /// Set to the folder in a window opened with --claude; `code-session` starts Claude only when it is run in that folder
+    /// (the marker is in every terminal of the window, including ones for other folders opened from it).
+    /// </summary>
     public const string StartClaudeVar = "CLAUDEROO_START_CLAUDE";
+
+    /// <summary>The folder as the start marker records it: full path, no trailing separator.</summary>
+    public static string MarkerPath(string dir) => Path.GetFullPath(dir).TrimEnd('\\', '/');
+
+    /// <summary>True when <paramref name="marker"/> names <paramref name="cwd"/> (case-insensitive).</summary>
+    public static bool MarkerMatches(string? marker, string cwd)
+    {
+        if (string.IsNullOrEmpty(marker)) return false;
+        try { return MarkerPath(marker).Equals(MarkerPath(cwd), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+    }
 
     // code.cmd ends with: "%~dp0..\Code.exe" "%~dp0..\<commit>\resources\app\out\cli.js" %*
     [GeneratedRegex(@"""%~dp0(?<exe>[^""]+?\.exe)""\s+""%~dp0(?<js>[^""]+?\.js)""", RegexOptions.IgnoreCase)]
@@ -110,7 +124,7 @@ public static partial class EditorLaunch
         if (editor.RunAsNode) env["ELECTRON_RUN_AS_NODE"] = "1";
         // Only this window starts Claude; Drops clears the marker when it was inherited from another window.
         // Without it the marker is set empty, not just dropped: a running editor would otherwise keep the one from its first start.
-        env[StartClaudeVar] = startClaude ? "1" : "";
+        env[StartClaudeVar] = startClaude && dir is not null ? MarkerPath(dir) : "";
         // A new window: an already open window would keep its own environment (see the README).
         List<string> args = [.. editor.PrefixArgs, "--new-window"];
         if (dir is not null) args.Add(dir);

@@ -12,6 +12,8 @@ sealed class ShortcutDialog : Form
     private readonly Func<string> _trayExe;
     private readonly Action _checkVsCode;
     private readonly Func<string, string?> _terminalProblem;
+    private readonly Func<string, TasksResult> _ensureTasks;
+    private readonly Func<IWin32Window, string, bool> _confirmWithoutTask;
 
     private readonly TextBox _folder = new() { ReadOnly = true, Dock = DockStyle.Fill, AccessibleName = "Folder" };
     private readonly RadioButton _terminal = new() { Text = "&Terminal", Checked = true, AutoSize = true };
@@ -31,8 +33,12 @@ sealed class ShortcutDialog : Form
     /// <summary>The .lnk written by Create; null until then.</summary>
     internal string? CreatedPath { get; private set; }
 
+    /// <summary>True when Create put the Claude task into the folder's tasks.json, so VS Code will ask to allow it.</summary>
+    internal bool TaskAdded { get; private set; }
+
     internal ShortcutDialog(string profile, string? initialDir, string desktopDir, Func<IWin32Window, string, bool> confirmReplace,
-        Func<string> trayExe, Action checkVsCode, Func<string, string?> terminalProblem)
+        Func<string> trayExe, Action checkVsCode, Func<string, string?> terminalProblem, Func<string, TasksResult> ensureTasks,
+        Func<IWin32Window, string, bool> confirmWithoutTask)
     {
         _profile = profile;
         _desktopDir = desktopDir;
@@ -40,6 +46,8 @@ sealed class ShortcutDialog : Form
         _trayExe = trayExe;
         _checkVsCode = checkVsCode;
         _terminalProblem = terminalProblem;
+        _ensureTasks = ensureTasks;
+        _confirmWithoutTask = confirmWithoutTask;
 
         Text = "Desktop shortcut";
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -81,7 +89,11 @@ sealed class ShortcutDialog : Form
         _vsCode.Margin = Padding.Empty;
         kinds.Controls.AddRange([_terminal, _vsCode]);
         _startClaude.Margin = Scaled(0, 0, 0, 9);
-        _vsCode.CheckedChanged += (_, _) => _startClaude.Visible = _startClaudeShown = _vsCode.Checked;
+        _vsCode.CheckedChanged += (_, _) =>
+        {
+            _startClaudeShown = _vsCode.Checked;
+            _startClaude.Visible = _startClaudeShown;
+        };
 
         _name.Margin = Scaled(0, 3, 0, 3);
         // One line is always reserved for the error, so the dialog doesn't jump.
@@ -177,6 +189,8 @@ sealed class ShortcutDialog : Form
             else if (_terminalProblem(_folder.Text) is { } problem) throw new ClauderooException(problem);
             var path = DesktopShortcut.PathFor(_desktopDir, _name.Text.Trim());
             if (File.Exists(path) && !_confirmReplace(this, path)) return;
+            // The tray discards the CLI's output, so what the CLI would say about tasks.json is checked here, while the user is looking.
+            if (Kind == ShortcutKind.VsCode && _startClaude.Checked && !AddTask()) return;
             DesktopShortcut.Write(path, Kind, _profile, _folder.Text, _trayExe(), _startClaude.Checked);
             CreatedPath = path;
         }
@@ -190,13 +204,36 @@ sealed class ShortcutDialog : Form
         Close();
     }
 
+    // False when the task couldn't be added and the user chose not to make the shortcut anyway.
+    private bool AddTask()
+    {
+        string problem;
+        try
+        {
+            var result = _ensureTasks(_folder.Text);
+            TaskAdded = result is TasksResult.Created or TasksResult.Added;
+            if (result != TasksResult.LeftAlone) return true;
+            problem = $"{VsCodeTasks.FileIn(_folder.Text)} has comments or isn't plain JSON, so Claude won't start automatically.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            problem = $"Couldn't add the Claude task to {VsCodeTasks.FileIn(_folder.Text)}: {e.Message} Claude won't start automatically.";
+        }
+        ShowError(problem);
+        return _confirmWithoutTask(this, problem + " Create the shortcut anyway?");
+    }
+
     /// <summary>Shows the dialog above <paramref name="owner"/>; the created .lnk path, or null on Cancel.</summary>
     public static string? Ask(IWin32Window owner, string profile, string? initialDir, string desktopDir,
         Func<IWin32Window, string, bool> confirmReplace, Func<string> trayExe, Action checkVsCode,
-        Func<string, string?> terminalProblem)
+        Func<string, string?> terminalProblem, Func<string, TasksResult> ensureTasks,
+        Func<IWin32Window, string, bool> confirmWithoutTask, out bool taskAdded)
     {
-        using var dlg = new ShortcutDialog(profile, initialDir, desktopDir, confirmReplace, trayExe, checkVsCode, terminalProblem);
-        return dlg.ShowDialog(owner) == DialogResult.OK ? dlg.CreatedPath : null;
+        using var dlg = new ShortcutDialog(profile, initialDir, desktopDir, confirmReplace, trayExe, checkVsCode, terminalProblem,
+            ensureTasks, confirmWithoutTask);
+        var created = dlg.ShowDialog(owner) == DialogResult.OK ? dlg.CreatedPath : null;
+        taskAdded = created is not null && dlg.TaskAdded;
+        return created;
     }
 
     // Test accessors.
@@ -209,6 +246,7 @@ sealed class ShortcutDialog : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool StartClaudeForTest { get => _startClaude.Checked; set => _startClaude.Checked = value; }
     internal bool StartClaudeVisibleForTest => _startClaudeShown;
+    internal bool TaskAddedForTest => TaskAdded;
     internal bool CreateEnabledForTest => _create.Enabled;
     internal string ErrorForTest => _error.Text;
     internal void CreateForTest() => Create();

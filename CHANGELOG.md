@@ -5,7 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
-- **Start Claude in VS Code's terminal.** `cr code --claude`, and a new checkbox in the Desktop shortcut dialog, open VS Code with Claude already running in its terminal under the same profile.
+- **Start Claude in VS Code's terminal.** `cr code --claude`, and a new checkbox in the Desktop shortcut dialog, open VS Code with Claude already running in its terminal under the same profile. Claude starts only in the folder the window was opened for, and the shortcut dialog adds the task itself and tells you when it can't.
 
 ## [0.5.0] - 2026-12-01
 

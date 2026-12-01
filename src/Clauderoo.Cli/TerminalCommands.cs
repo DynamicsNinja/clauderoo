@@ -84,7 +84,7 @@ internal static class TerminalCommands
         var app = editor == EditorLaunch.Cursor ? "Cursor" : editor == EditorLaunch.VsCode ? "VS Code" : Path.GetFileNameWithoutExtension(cmd.FileName);
         var running = IsRunning(cmd.FileName);
         // The task goes in before the window opens, so the folder-open task is there when VS Code looks for it.
-        if (startClaude) AddTask(dir, output);
+        if (startClaude) AddTask(dir, app, output);
         launch(spec);
         output.WriteLine($"Opened {dir} in {app} with {profile}.");
         // A running editor builds a new window's environment on top of the one it was first started with: what this
@@ -96,14 +96,14 @@ internal static class TerminalCommands
         return 0;
     }
 
-    private static void AddTask(string dir, TextWriter output)
+    private static void AddTask(string dir, string app, TextWriter output)
     {
         try
         {
             switch (VsCodeTasks.Ensure(dir))
             {
-                case TasksResult.Created:
-                    output.WriteLine(@"Added a task to .vscode\tasks.json that starts Claude when the folder opens. VS Code asks once whether to allow automatic tasks; choose Allow.");
+                case TasksResult.Created or TasksResult.Added:
+                    output.WriteLine($@"Added a task to .vscode\tasks.json that starts Claude when the folder opens. {app} asks once whether to allow automatic tasks; choose Allow.");
                     break;
                 case TasksResult.LeftAlone:
                     output.WriteLine($"Left {VsCodeTasks.FileIn(dir)} alone (it has comments or isn't plain JSON). Add this task to it to start Claude when the folder opens:");
@@ -113,7 +113,7 @@ internal static class TerminalCommands
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            output.WriteLine($"warning: couldn't add the Claude task to {VsCodeTasks.FileIn(dir)}: {e.Message} VS Code opens without it.");
+            output.WriteLine($"warning: couldn't add the Claude task to {VsCodeTasks.FileIn(dir)}: {e.Message} {app} opens without it.");
         }
     }
 
