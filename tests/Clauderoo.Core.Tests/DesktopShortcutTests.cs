@@ -102,4 +102,28 @@ public class DesktopShortcutTests
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
     }
+
+    [Fact]
+    public void Write_WithIconPath_UsesIt()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "clauderoo-lnk-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tmp);
+            var exe = Path.Combine(tmp, "clauderoow.exe");
+            File.WriteAllText(exe, "");
+            var ico = Path.Combine(tmp, "code-ocean.ico");
+            File.WriteAllText(ico, "");
+            var lnk = Path.Combine(tmp, "i.lnk");
+            DesktopShortcut.Write(lnk, ShortcutKind.Terminal, "p", tmp, exe, iconPath: ico);
+            var info = DesktopShortcut.Read(lnk);
+            Assert.Equal(ico, info.IconPath);
+            Assert.Equal(0, info.IconIndex);
+
+            var lnk2 = Path.Combine(tmp, "j.lnk");
+            DesktopShortcut.Write(lnk2, ShortcutKind.Terminal, "p", tmp, exe);
+            Assert.Equal(exe, DesktopShortcut.Read(lnk2).IconPath);
+        }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
+    }
 }

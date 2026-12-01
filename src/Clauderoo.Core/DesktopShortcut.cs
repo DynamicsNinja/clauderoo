@@ -78,7 +78,7 @@ public static class DesktopShortcut
             : AutoStart.ResolveExe(localAppData, Path.Combine(baseDir, "clauderoow.exe"));
 
     public static void Write(string lnkPath, ShortcutKind kind, string profile, string dir, string trayExe,
-        bool startClaude = false)
+        bool startClaude = false, string? iconPath = null)
     {
         object? link = null;
         try
@@ -92,7 +92,7 @@ public static class DesktopShortcut
             // Explorer itself refuses a missing or offline "Start in" folder before clauderoow runs; the temp-dir fallback in
             // ShortcutLaunch.RunProcess covers launches that don't go through Explorer.
             sl.SetWorkingDirectory(dir);
-            sl.SetIconLocation(trayExe, 0);
+            sl.SetIconLocation(iconPath ?? trayExe, 0);
             sl.SetDescription($"Start Claude as {profile} in {dir}");
             ((IPersistFile)link).Save(lnkPath, true);
         }
