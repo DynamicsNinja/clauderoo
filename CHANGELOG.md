@@ -5,7 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
-- An 80-second promo video at the top of the README (plays inline, or on YouTube). `tools/promo-video` re-renders it: an HTML timeline captured frame by frame with headless Edge, original synthesised music, and ffmpeg.
+- An 80-second promo video at the top of the README. `tools/promo-video` re-renders it: an HTML timeline captured frame by frame with headless Edge, original synthesised music, and ffmpeg.
 
 ## [0.8.0] - 2026-12-01
 
