@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Clauderoo.Core;
 
 /// <summary>
@@ -45,8 +47,8 @@ public static class ImportSource
             var path = string.Join('/', segs[..2].Concat(segs[3..]));
             return new Uri($"https://raw.githubusercontent.com/{path}{u.Query}");
         }
-        if (u.Host.Equals("gist.github.com", StringComparison.OrdinalIgnoreCase) && segs.Length == 2)
-            return new Uri($"https://gist.githubusercontent.com/{segs[0]}/{segs[1]}/raw{u.Query}");
+        if (u.Host.Equals("gist.github.com", StringComparison.OrdinalIgnoreCase) && segs.Length is 1 or 2)
+            return new Uri($"https://gist.githubusercontent.com/{string.Join('/', segs)}/raw{u.Query}"); // {user}/{id} or {id}
         return u;
     }
 
@@ -61,7 +63,13 @@ public static class ImportSource
     public static void ValidateHeaderName(string name)
     {
         if (name.Length == 0 || !name.All(IsTokenChar))
-            throw new ClauderooException($"\"{Printable(name)}\" isn't a valid header name.");
+        {
+            // Only the part before the first non-token character: "Authorization: Bearer sk-…" must not echo the key.
+            var shown = new string(name.TakeWhile(IsTokenChar).ToArray());
+            throw new ClauderooException(shown.Length > 0
+                ? $"\"{shown}…\" isn't a valid header name."
+                : "That isn't a valid header name.");
+        }
         if (ForbiddenHeaders.Contains(name, StringComparer.OrdinalIgnoreCase))
             throw new ClauderooException($"The {name} header can't be set.");
     }
@@ -71,15 +79,17 @@ public static class ImportSource
         c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9'
             or '!' or '#' or '$' or '%' or '&' or '\'' or '*' or '+' or '-' or '.' or '^' or '_' or '`' or '|' or '~';
 
-    private static string Printable(string s) => new(s.Select(c => char.IsControl(c) ? '?' : c).ToArray());
-
     /// <summary>
     /// Downloads the link and returns its text. Throws <see cref="ClauderooException"/> with a masked link on any failure;
-    /// a cancellation by <paramref name="ct"/> is rethrown as is. <paramref name="handler"/> is for tests; the caller keeps it.
+    /// a cancellation by <paramref name="ct"/> is rethrown as is.
     /// </summary>
+    /// <param name="handler">For tests only; the caller keeps it. Leave it null in real use. A handler that follows
+    /// redirects itself is refused (<see cref="ArgumentException"/>), since that would bypass the per-hop checks.</param>
     public static async Task<string> FetchAsync(Uri url, ImportHeader? header, HttpMessageHandler? handler = null,
         TimeSpan? timeout = null, CancellationToken ct = default)
     {
+        if (handler is HttpClientHandler { AllowAutoRedirect: true } or SocketsHttpHandler { AllowAutoRedirect: true })
+            throw new ArgumentException("The handler must not follow redirects itself.", nameof(handler));
         var masked = Mask(url);
         if (url.Scheme != Uri.UriSchemeHttps) throw new ClauderooException("Only https:// links are supported.");
         if (header is not null)
@@ -109,6 +119,11 @@ public static class ImportSource
             {
                 throw new ClauderooException($"Couldn't download {masked}: {Scrub(e.Message, visited, header)}");
             }
+            catch (Exception e) when (e is not ClauderooException && !(e is OperationCanceledException && ct.IsCancellationRequested))
+            {
+                // Anything else: say what kind of failure, never its message (it isn't ours to vouch for), no inner exception.
+                throw new ClauderooException($"Couldn't download {masked}: something unexpected went wrong ({e.GetType().Name}).");
+            }
         }
         catch (ClauderooException e)
         {
@@ -137,7 +152,11 @@ public static class ImportSource
                     throw new ClauderooException($"Couldn't download {masked}: it redirected more than {MaxRedirects} times.");
                 if (resp.Headers.Location is not { } location)
                     throw new ClauderooException($"Couldn't download {masked}: it redirected without saying where.");
-                var next = location.IsAbsoluteUri ? location : new Uri(current, location);
+                Uri? next;
+                try { next = location.IsAbsoluteUri ? location : new Uri(current, location); }
+                catch (UriFormatException) { next = null; }
+                if (next is null || !next.IsAbsoluteUri)
+                    throw new ClauderooException($"Couldn't download {masked}: it redirected to a link that isn't valid.");
                 visited.Add(next);
                 if (next.Scheme != Uri.UriSchemeHttps)
                     throw new ClauderooException($"Couldn't download {masked}: it redirected to a link that isn't https://.");
@@ -152,6 +171,12 @@ public static class ImportSource
             }
             return await ReadCapped(resp, masked, ct).ConfigureAwait(false);
         }
+    }
+
+    private static string SafeUnescape(string s)
+    {
+        try { return Uri.UnescapeDataString(s); }
+        catch (UriFormatException) { return s; }
     }
 
     private static bool SameHost(Uri a, Uri b) =>
@@ -187,14 +212,21 @@ public static class ImportSource
         {
             foreach (var whole in new[] { u.OriginalString, u.AbsoluteUri, u.ToString() }.Distinct().OrderByDescending(s => s.Length))
                 message = message.Replace(whole, Mask(u), StringComparison.OrdinalIgnoreCase);
+            var parts = new List<string>();
+            if (u.UserInfo.Length > 0) parts.AddRange([u.UserInfo, .. u.UserInfo.Split(':')]); // whole, and user and password apart
             if (u.Query.Length > 1)
             {
                 var q = u.Query[1..];
-                // The whole query, then each parameter's value on its own (short ones would mangle ordinary words).
-                var values = q.Split('&').Select(p => p[(p.IndexOf('=') + 1)..]).Where(v => v.Length >= 4);
-                var parts = new[] { q }.Concat(values).SelectMany(p => new[] { p, Uri.UnescapeDataString(p) });
-                foreach (var part in parts.Distinct().OrderByDescending(s => s.Length))
-                    message = message.Replace(part, "…", StringComparison.OrdinalIgnoreCase);
+                parts.Add(q);
+                parts.AddRange(q.Split('&').Select(p => p[(p.IndexOf('=') + 1)..])); // each value, whatever its length
+            }
+            foreach (var part in parts.SelectMany(p => new[] { p, SafeUnescape(p) }).Where(p => p.Length > 0)
+                         .Distinct().OrderByDescending(p => p.Length))
+            {
+                message = part.Length >= 4
+                    ? message.Replace(part, "…", StringComparison.OrdinalIgnoreCase)
+                    // A short value only where it stands alone, so "o" doesn't turn "No such host" into "N… such h…st".
+                    : Regex.Replace(message, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(part)}(?![\p{{L}}\p{{N}}])", "…", RegexOptions.IgnoreCase);
             }
         }
         if (header is { Value.Length: > 0 }) message = message.Replace(header.Value, "…", StringComparison.Ordinal);

@@ -365,6 +365,84 @@ public class ImportSourceTests
         }
     }
 
+    // --- Fix round 1 ---
+
+    [Theory]
+    [InlineData("Authorization: Bearer SECRET-sk-123")]
+    [InlineData("x-api-key SECRET123")]
+    [InlineData(": SECRET123")]
+    [InlineData("x-key	SECRET123")]
+    public void ValidateHeaderName_DoesNotEchoWhatFollowsTheName(string name)
+    {
+        var e = Assert.Throws<ClauderooException>(() => ImportSource.ValidateHeaderName(name));
+        Assert.DoesNotContain("SECRET", e.Message);
+    }
+
+    [Fact]
+    public async Task Fetch_MalformedLocation_IsAClauderooException()
+    {
+        var fake = new Fake((_, _) =>
+        {
+            var r = new HttpResponseMessage(HttpStatusCode.Found);
+            r.Headers.TryAddWithoutValidation("Location", "https://[::1/x?sig=SECRET123");
+            return r;
+        });
+        var e = await Assert.ThrowsAsync<ClauderooException>(() =>
+            ImportSource.FetchAsync(new Uri("https://x.test/a.json?sig=SECRET123"), Key, fake));
+        Assert.DoesNotContain("SECRET123", e.Message);
+        Assert.Contains("https://x.test/a.json?…", e.Message);
+        Assert.Null(e.InnerException);
+        Assert.Single(fake.Seen);
+    }
+
+    [Fact]
+    public async Task Fetch_UnexpectedException_IsAClauderooException_WithoutItsMessage()
+    {
+        var fake = new Fake((_, _) => throw new InvalidOperationException("boom SECRET123 hunter2-VALUE"));
+        var e = await Assert.ThrowsAsync<ClauderooException>(() =>
+            ImportSource.FetchAsync(new Uri("https://x.test/a.json?sig=SECRET123"), Key, fake));
+        Assert.StartsWith("Couldn't download https://x.test/a.json?…: ", e.Message);
+        Assert.DoesNotContain("SECRET123", e.Message);
+        Assert.DoesNotContain("hunter2", e.Message);
+        Assert.Null(e.InnerException);
+    }
+
+    [Fact]
+    public async Task Fetch_HandlerThatFollowsRedirects_Refused()
+    {
+        using var auto1 = new HttpClientHandler();
+        using var auto2 = new SocketsHttpHandler();
+        var url = new Uri("https://x.test/a.json");
+        await Assert.ThrowsAsync<ArgumentException>(() => ImportSource.FetchAsync(url, null, auto1));
+        await Assert.ThrowsAsync<ArgumentException>(() => ImportSource.FetchAsync(url, null, auto2));
+    }
+
+    [Fact]
+    public async Task Fetch_UserInfo_ScrubbedFromMessages()
+    {
+        var url = new Uri("https://me:PASSWORD9@x.test/a.json");
+        var fake = new Fake((_, _) => throw new HttpRequestException("auth failed for me:PASSWORD9 (PASSWORD9)"));
+        var e = await Assert.ThrowsAsync<ClauderooException>(() => ImportSource.FetchAsync(url, null, fake));
+        Assert.DoesNotContain("PASSWORD9", e.Message);
+        Assert.StartsWith("Couldn't download https://x.test/a.json: ", e.Message);
+    }
+
+    [Fact]
+    public async Task Fetch_ShortQueryValues_ScrubbedFromMessages()
+    {
+        var url = new Uri("https://x.test/a.json?k=Q7&z=X");
+        var fake = new Fake((_, _) => throw new HttpRequestException("rejected key Q7 and X, no such host"));
+        var e = await Assert.ThrowsAsync<ClauderooException>(() => ImportSource.FetchAsync(url, null, fake));
+        Assert.Equal("Couldn't download https://x.test/a.json?…: rejected key … and …, no such host", e.Message);
+    }
+
+    [Fact]
+    public void Normalize_GistWithoutUser_ToRaw()
+    {
+        var u = ImportSource.Normalize("https://gist.github.com/0123abcd?x=1");
+        Assert.Equal("https://gist.githubusercontent.com/0123abcd/raw?x=1", u.AbsoluteUri);
+    }
+
     internal static HttpMessageHandler Answer(HttpStatusCode code) =>
         new Fake((_, _) => code == HttpStatusCode.OK ? Ok() : new HttpResponseMessage(code));
 }
