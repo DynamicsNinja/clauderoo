@@ -12,7 +12,6 @@ internal static class UiWindows
 {
     private static ProfilesForm? _profiles;
     private static ProblemsForm? _problems;
-    private static ConversationsForm? _conversations;
     private static LauncherWindow? _launcher;
     private static DoctorForm? _doctor;
     private static UpdateForm? _update;
@@ -84,21 +83,31 @@ internal static class UiWindows
 
     // ---------- Conversations ----------
 
-    /// <summary>The conversation picker.</summary>
+    /// <summary>
+    /// The conversation picker: the main window's Conversations page. <paramref name="load"/> and
+    /// <paramref name="continueAsync"/> go to the page through the shell's services; the profiles come from the
+    /// services' profile manager. <paramref name="ready"/> is asked only when the window isn't open yet.
+    /// </summary>
     public static void ShowConversations(Func<Task<IReadOnlyList<Conversation>>> load, Func<IReadOnlyList<ProfileInfo>> profiles,
         Func<Conversation, ContinueTarget, Task<CopyOutcome>> continueAsync, Func<bool> ready)
     {
-        if (_conversations is { IsDisposed: false } open)
+        if (Main is not { IsVisible: true } && !ready()) return;
+        var window = Main ?? throw new InvalidOperationException("The main window isn't set up: UiWindows.Main must be assigned first.");
+        if (ShellPages.Services is { } services)
         {
-            _ = open.ShowAndActivate();
-            return;
+            services.LoadConversations = load;
+            services.ContinueConversation = continueAsync;
         }
-        if (!ready()) return;
-        var form = new ConversationsForm(load, profiles, continueAsync);
-        form.FormClosed += (_, _) => { if (_conversations == form) _conversations = null; };
-        _conversations = form;
-        _ = form.ShowAndActivate();
+        // Already showing: read the list again, as the old window did when brought to the front.
+        if (window.Model.PageKey == "conversations" && window.Model.Page is ConversationsPage p) _ = p.ReloadAsync();
+        window.Open(page: "conversations");
     }
+
+    /// <summary>
+    /// The one main window (T17 creates it, with the tray's services, and assigns it here). Until then there is none,
+    /// and <see cref="ShowConversations"/> throws.
+    /// </summary>
+    internal static MainWindow? Main { get; set; }
 
     // ---------- folder launcher ----------
 
@@ -165,7 +174,6 @@ internal static class UiWindows
     public static bool CloseForExit()
     {
         _problems?.Close();
-        _conversations?.Close();
         _launcher?.Close();
         if (_profiles is { IsDisposed: false } profiles)
         {
@@ -180,7 +188,6 @@ internal static class UiWindows
     {
         _profiles?.Dispose();
         _problems?.Dispose();
-        _conversations?.Dispose();
         _launcher?.Close(); // a WPF window has no Dispose
         _doctor?.Dispose();
         _update?.Close(); // a WPF window: closing is its disposal
