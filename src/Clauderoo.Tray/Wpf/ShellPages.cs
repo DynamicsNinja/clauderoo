@@ -141,14 +141,14 @@ internal static class ShellPages
     private static readonly Dictionary<string, Func<IShellPage>> Tabs = new(StringComparer.Ordinal)
     {
         ["account"] = () => new AccountPage(S),
-        ["folders"] = () => new PlaceholderPage("Folders"),
+        ["folders"] = () => new FoldersPage(S),
         ["env"] = () => new PlaceholderPage("Environment"),
         ["sharing"] = () => new PlaceholderPage("Sharing"),
     };
 
     private static readonly Dictionary<string, Func<IShellPage>> Pages = new(StringComparer.Ordinal)
     {
-        ["folders-launcher"] = () => new PlaceholderPage("Folders & launcher"),
+        ["folders-launcher"] = () => new FoldersPage(S, appPage: true),
         ["conversations"] = () => new PlaceholderPage("Conversations"),
         ["auto-switch"] = () => new PlaceholderPage("Auto-switch"),
         ["settings"] = () => new PlaceholderPage("Settings"),
