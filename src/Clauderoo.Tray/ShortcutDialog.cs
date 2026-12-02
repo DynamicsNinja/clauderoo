@@ -13,7 +13,7 @@ static class ShortcutDialog
     {
         var w = new ShortcutWindow(profile, initialDir, desktopDir, confirmReplace, trayExe, checkVsCode, terminalProblem,
             ensureTasks, confirmWithoutTask, paths);
-        var created = WpfHost.ShowDialog(w, owner.Handle) == true ? w.CreatedPath : null;
+        var created = w.ShowAsDialog(owner.Handle) ? w.CreatedPath : null;
         taskAdded = created is not null && w.TaskAdded;
         iconFellBack = created is not null && w.IconFellBack;
         return created;

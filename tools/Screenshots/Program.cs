@@ -1,4 +1,4 @@
-﻿// Screenshots: re-renders the README screenshots (docs/images/*.png) from a made-up sample world.
+// Screenshots: re-renders the README screenshots (docs/images/*.png) from a made-up sample world.
 //
 //   dotnet run --project tools/Screenshots               -> writes docs/images/*.png
 //   dotnet run --project tools/Screenshots -- <out dir>  -> writes to another directory
@@ -127,6 +127,7 @@ static class Renderer
         if (wpf)
         {
             WpfWindows();
+            ShortcutShots(paths);
             Console.WriteLine($"Done: {outDir}");
             return 0;
         }
@@ -155,7 +156,7 @@ static class Renderer
             // The list follows the rows still checking; scroll back to the top, as someone reading it would.
             All<CheckListView>(w).Single().UserScrollBy(-100_000);
         });
-        ShortcutShots(world);
+        ShortcutShots(world.Pm.Paths);
         AutoSwitchWindow(world);
         ConversationsWindow(world);
         LauncherWindow(world);
@@ -180,9 +181,9 @@ static class Renderer
     }
 
     // The Desktop shortcut dialog is WPF: both themes at 100%, 150% and 200%.
-    static void ShortcutShots(World world)
+    static void ShortcutShots(ClauderooPaths paths)
     {
-        var desktop = Path.Combine(world.Pm.Paths.UserProfile, "Desktop");
+        var desktop = Path.Combine(paths.UserProfile, "Desktop");
         foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
         {
             ThemeService.Apply(theme);
@@ -191,7 +192,7 @@ static class Renderer
             foreach (var scale in WpfScales)
             {
                 var d = new ShortcutWindow("work", @"C:\src\api", desktop, (_, _) => false, () => "clauderoow.exe", () => { },
-                    _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, world.Pm.Paths, (_, _) => throw new IOException("not here"));
+                    _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, paths, (_, _) => throw new IOException("not here"));
                 d.KindForTest = ShortcutKind.VsCode;
                 d.StartClaudeForTest = true;
                 d.PreviousForTest = "last";

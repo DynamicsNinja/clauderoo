@@ -1,5 +1,6 @@
 using System.Windows.Controls;
 using System.Windows.Input;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -40,6 +41,7 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
     private bool _nameEdited;
     private bool _settingName;
     private bool _creating;
+    private bool _shownAsDialog;
 
     /// <summary>The .lnk written by Create; null until then.</summary>
     internal string? CreatedPath { get; private set; }
@@ -76,6 +78,8 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         KindList.SelectionChanged += (_, _) => UpdateKind();
         StartClaude.Checked += (_, _) => UpdatePrevious();
         StartClaude.Unchecked += (_, _) => UpdatePrevious();
+        Tiles.PreviewKeyDown += (_, e) => ArrowThrough(_tiles, e);
+        Swatches.PreviewKeyDown += (_, e) => ArrowThrough(_swatches, e);
         SelectOnAccessKey(TerminalItem);
         SelectOnAccessKey(VsCodeItem);
         BrowseButton.Click += (_, _) => Browse();
@@ -187,6 +191,25 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         }
     }
 
+    // Right and Down choose the next tile (or dot), Left and Up the previous one, wrapping round; the focus follows the choice.
+    // Done here rather than left to WPF's directional navigation, so the choice (and the preview) always moves with the arrow.
+    private static void ArrowThrough(List<WpfRadioButton> items, KeyEventArgs e)
+    {
+        var step = e.Key switch { Key.Right or Key.Down => 1, Key.Left or Key.Up => -1, _ => 0 };
+        if (step == 0 || e.OriginalSource is not WpfRadioButton from) return;
+        var index = items.IndexOf(from);
+        if (index < 0) return;
+        for (var n = 1; n <= items.Count; n++)
+        {
+            var next = items[((index + step * n) % items.Count + items.Count) % items.Count];
+            if (!next.IsEnabled) continue;
+            next.IsChecked = true;
+            next.Focus();
+            break;
+        }
+        e.Handled = true;
+    }
+
     // A segment is a ListBoxItem, which has no access key of its own: pressing it selects the segment and focuses it.
     private static void SelectOnAccessKey(ListBoxItem item) =>
         AccessKeyManager.AddAccessKeyPressedHandler(item, (_, e) =>
@@ -281,8 +304,8 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
             return;
         }
         finally { _creating = false; }
-        try { DialogResult = true; }
-        catch (InvalidOperationException) { Close(); } // not shown as a dialog (a test)
+        if (_shownAsDialog) DialogResult = true; // closes it
+        else Close(); // shown modeless, or not at all (tests: Create_Closes_ShownWindow)
     }
 
     // The composed .ico for the picked picture and colour; null for the app icon, and also when it can't be saved:
@@ -320,6 +343,13 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         return _confirmWithoutTask(this, problem + " Create the shortcut anyway?");
     }
 
+    /// <summary>Shows the window as a modal dialog owned by <paramref name="owner"/>; true when Create made the shortcut.</summary>
+    internal bool ShowAsDialog(IntPtr owner)
+    {
+        _shownAsDialog = true;
+        return WpfHost.ShowDialog(this, owner) == true;
+    }
+
     // Test accessors.
     internal string FolderForTest { get => Folder.Text; set => SetFolder(value); }
     internal string NameForTest { get => ShortcutName.Text; set => ShortcutName.Text = value; }
@@ -338,6 +368,9 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
     internal bool PreviousVisibleForTest => PreviousRow.Visibility == Visibility.Visible;
     internal bool StartClaudeVisibleForTest => StartClaude.Visibility == Visibility.Visible;
     internal bool TaskAddedForTest => TaskAdded;
+    internal System.Windows.UIElement? SelectedTileForTest => _tiles.FirstOrDefault(t => t.IsChecked == true);
+    internal System.Windows.UIElement? SelectedDotForTest => _swatches.FirstOrDefault(t => t.IsChecked == true);
+    internal ImageSource? PreviewSourceForTest => Preview.Source;
     internal string? PictureForTest
     {
         get => _picture;

@@ -521,10 +521,21 @@ public class ShortcutDialogTests : IDisposable
             dlg.Activate();
             Assert.True(System.Windows.Input.AccessKeyManager.IsKeyRegistered(null, "V"));
             Assert.True(System.Windows.Input.AccessKeyManager.IsKeyRegistered(null, "T"));
+            var vsCodeItem = (System.Windows.Controls.ListBoxItem)dlg.FindName("VsCodeItem");
+            var terminalItem = (System.Windows.Controls.ListBoxItem)dlg.FindName("TerminalItem");
+            var targets = new List<object?>();
+            System.Windows.Input.AccessKeyManager.AddAccessKeyPressedHandler(dlg, (_, e) => targets.Add(e.Target));
             System.Windows.Input.AccessKeyManager.ProcessKey(null, "V", false);
             Assert.Equal(ShortcutKind.VsCode, dlg.KindForTest);
+            Assert.True(vsCodeItem.IsSelected);
+            Assert.Same(vsCodeItem, System.Windows.Input.Keyboard.FocusedElement);
+            Assert.Contains(vsCodeItem, targets);
+            targets.Clear();
             System.Windows.Input.AccessKeyManager.ProcessKey(null, "T", false);
             Assert.Equal(ShortcutKind.Terminal, dlg.KindForTest);
+            Assert.True(terminalItem.IsSelected);
+            Assert.Same(terminalItem, System.Windows.Input.Keyboard.FocusedElement);
+            Assert.Contains(terminalItem, targets);
             Assert.Equal("_Create", ((System.Windows.Controls.Button)dlg.FindName("CreateButton")).Content);
             Assert.Equal("_Browse…", ((System.Windows.Controls.Button)dlg.FindName("BrowseButton")).Content);
             Assert.True(((System.Windows.Controls.Button)dlg.FindName("CreateButton")).IsDefault);
@@ -545,5 +556,119 @@ public class ShortcutDialogTests : IDisposable
         Sta.DoEvents();
         Assert.True(closed);
         Assert.NotNull(dlg.CreatedPath);
+    });
+
+    // ---- keyboard: tab order, landing on the chosen tile and dot, arrow keys
+
+    private static System.Windows.IInputElement? FocusNext(System.Windows.UIElement from) =>
+        from.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next))
+            ? System.Windows.Input.Keyboard.FocusedElement : null;
+
+    private static bool IsInside(object? element, object owner)
+    {
+        for (var d = element as System.Windows.DependencyObject; d is not null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
+            if (ReferenceEquals(d, owner)) return true;
+        return false;
+    }
+
+    private static string Describe(object? o) =>
+        o is System.Windows.FrameworkElement { Name.Length: > 0 } fe ? fe.Name : o?.GetType().Name ?? "nothing";
+
+    [Fact]
+    public void TabOrder_IsFolder_Browse_OpensIn_StartClaude_Previous_Name_Tile_Dot_Create_Cancel() => Sta.RunWpf(() =>
+    {
+        var dlg = Make(_app);
+        dlg.KindForTest = ShortcutKind.VsCode;
+        dlg.PictureForTest = "code";
+        dlg.ColourForTest = "ocean";
+        WpfHost.ShowModeless(dlg, Backdrop.None);
+        try
+        {
+            Sta.DoEvents();
+            dlg.Activate();
+            var folder = (System.Windows.Controls.TextBox)dlg.FindName("Folder");
+            var previous = (System.Windows.Controls.ListBox)dlg.FindName("PreviousList");
+            System.Windows.Input.Keyboard.Focus(folder);
+            Assert.Same(folder, System.Windows.Input.Keyboard.FocusedElement);
+
+            object[] expected =
+            [
+                dlg.FindName("BrowseButton"), dlg.FindName("VsCodeItem"), dlg.FindName("StartClaude"),
+                previous.ItemContainerGenerator.ContainerFromIndex(0), dlg.FindName("ShortcutName"),
+                dlg.SelectedTileForTest!, dlg.SelectedDotForTest!, dlg.FindName("CreateButton"), dlg.FindName("CancelButton"),
+            ];
+            foreach (var want in expected)
+            {
+                var got = FocusNext((System.Windows.UIElement)System.Windows.Input.Keyboard.FocusedElement);
+                // a text box or switch may hand the focus to a part of itself: compare by the owning control
+                Assert.True(ReferenceEquals(want, got) || IsInside(got, want),
+                    $"expected {Describe(want)}, focus is on {Describe(got)}");
+            }
+        }
+        finally { dlg.Close(); }
+    });
+
+    [Fact]
+    public void Tab_IntoIconGrids_LandsOnTheChosenTileAndDot() => Sta.RunWpf(() =>
+    {
+        var dlg = Make(_app);
+        dlg.PictureForTest = "bolt";
+        dlg.ColourForTest = "ocean";
+        WpfHost.ShowModeless(dlg, Backdrop.None);
+        try
+        {
+            Sta.DoEvents();
+            dlg.Activate();
+            var name = (System.Windows.Controls.TextBox)dlg.FindName("ShortcutName");
+            System.Windows.Input.Keyboard.Focus(name);
+            Assert.Same(dlg.SelectedTileForTest, FocusNext(name));
+            Assert.Same(dlg.SelectedDotForTest, FocusNext(dlg.SelectedTileForTest!));
+            Assert.Equal("bolt", dlg.PictureForTest);
+            Assert.Equal("ocean", dlg.ColourForTest);
+        }
+        finally { dlg.Close(); }
+    });
+
+    private static void PressKey(System.Windows.UIElement target, System.Windows.Input.Key key)
+    {
+        var source = System.Windows.PresentationSource.FromVisual(target);
+        target.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, source, Environment.TickCount, key)
+            { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+    }
+
+    [Theory]
+    [InlineData(System.Windows.Input.Key.Right)]
+    [InlineData(System.Windows.Input.Key.Down)]
+    public void ArrowKeys_MoveTheChosenTileAndDot_AndUpdateThePreview(System.Windows.Input.Key key) => Sta.RunWpf(() =>
+    {
+        var dlg = Make(_app);
+        dlg.PictureForTest = "code";
+        WpfHost.ShowModeless(dlg, Backdrop.None);
+        try
+        {
+            Sta.DoEvents();
+            dlg.Activate();
+            var before = dlg.PreviewSourceForTest;
+
+            var tile = dlg.SelectedTileForTest!;
+            System.Windows.Input.Keyboard.Focus(tile);
+            PressKey(tile, key);
+            Sta.DoEvents();
+            Assert.NotEqual("code", dlg.PictureForTest);
+            Assert.NotNull(dlg.PictureForTest);
+            Assert.Same(dlg.SelectedTileForTest, System.Windows.Input.Keyboard.FocusedElement);
+            Assert.NotSame(before, dlg.PreviewSourceForTest);
+
+            var colour = dlg.ColourForTest;
+            before = dlg.PreviewSourceForTest;
+            var dot = dlg.SelectedDotForTest!;
+            System.Windows.Input.Keyboard.Focus(dot);
+            PressKey(dot, key);
+            Sta.DoEvents();
+            Assert.NotEqual(colour, dlg.ColourForTest);
+            Assert.Same(dlg.SelectedDotForTest, System.Windows.Input.Keyboard.FocusedElement);
+            Assert.NotSame(before, dlg.PreviewSourceForTest);
+        }
+        finally { dlg.Close(); }
     });
 }

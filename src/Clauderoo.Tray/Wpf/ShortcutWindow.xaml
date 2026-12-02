@@ -85,23 +85,26 @@
         </Style>
     </local:ClauderooWindow.Resources>
 
-    <DockPanel>
-        <ui:TitleBar DockPanel.Dock="Top" Title="Desktop shortcut" ShowMinimize="False" ShowMaximize="False" />
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ui:TitleBar Grid.Row="0" Title="Desktop shortcut" ShowMinimize="False" ShowMaximize="False" />
 
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,4,24,20">
-            <Button x:Name="CancelButton" Style="{StaticResource SubtleButton}" Content="Cancel" IsCancel="True"
-                    MinWidth="88" Margin="0,0,8,0" />
-            <Button x:Name="CreateButton" Style="{StaticResource PrimaryButton}" Content="_Create" IsDefault="True" MinWidth="88" />
-        </StackPanel>
-
-        <StackPanel Margin="24,0,24,0">
+        <StackPanel Grid.Row="1" Margin="24,0,24,0">
             <TextBlock Style="{StaticResource Caption}" Text="Folder" Margin="0,4,0,6" />
-            <DockPanel>
-                <Button x:Name="BrowseButton" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Content="_Browse…"
-                        MinWidth="88" Margin="8,0,0,0" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <TextBox x:Name="Folder" IsReadOnly="True" AutomationProperties.Name="Folder"
                          FontFamily="{DynamicResource MonoFont}" VerticalContentAlignment="Center" />
-            </DockPanel>
+                <Button x:Name="BrowseButton" Grid.Column="1" Style="{StaticResource SubtleButton}" Content="_Browse…"
+                        MinWidth="88" Margin="8,0,0,0" />
+            </Grid>
 
             <TextBlock Style="{StaticResource Caption}" Text="Opens in" />
             <ListBox x:Name="KindList" Style="{StaticResource Segmented}" AutomationProperties.Name="Opens in" SelectedIndex="0">
@@ -131,8 +134,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <WrapPanel x:Name="Tiles" KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once" />
-                    <WrapPanel x:Name="Swatches" Margin="0,10,0,0" KeyboardNavigation.DirectionalNavigation="Cycle"
+                    <UniformGrid x:Name="Tiles" Columns="7" KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once" />
+                    <UniformGrid x:Name="Swatches" Columns="10" Margin="0,10,0,0" KeyboardNavigation.DirectionalNavigation="Cycle"
                                KeyboardNavigation.TabNavigation="Once" />
                 </StackPanel>
                 <Border Grid.Column="1" Width="96" Height="96" Margin="18,0,0,0" VerticalAlignment="Top"
@@ -151,5 +154,13 @@
                            AutomationProperties.LiveSetting="Assertive" />
             </StackPanel>
         </StackPanel>
-    </DockPanel>
+
+        <!-- Visually Cancel, Create; Tab reaches Create first, as in the old dialog. -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,4,24,20">
+            <Button x:Name="CancelButton" Style="{StaticResource SubtleButton}" Content="Cancel" IsCancel="True"
+                    MinWidth="88" Margin="0,0,8,0" TabIndex="1" />
+            <Button x:Name="CreateButton" Style="{StaticResource PrimaryButton}" Content="_Create" IsDefault="True" MinWidth="88"
+                    TabIndex="0" />
+        </StackPanel>
+    </Grid>
 </local:ClauderooWindow>
