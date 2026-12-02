@@ -49,6 +49,10 @@
     </UserControl.Resources>
 
     <StackPanel>
+        <!-- The version, under the window's Settings heading, as in the mockup. -->
+        <TextBlock x:Name="HeaderVersionText" Margin="2,0,0,12" Foreground="{DynamicResource Sub}" FontSize="12.5"
+                   Style="{x:Null}" />
+
         <!-- Theme: System, Light, Dark; applied to every open window at once. -->
         <Border x:Name="ThemeRow" Style="{StaticResource SettingRow}">
             <DockPanel>

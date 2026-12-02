@@ -23,8 +23,8 @@ internal sealed class SettingsHooks
     /// <summary>The launcher hotkey pressing works now (the registered one, not just the setting); null when off.</summary>
     public Func<string?> LauncherHotkey { get; init; } = () => null;
 
-    /// <summary>The tray's Folder launcher hotkey…: the dialog, then the new hotkey registered and saved.</summary>
-    public Func<Task> ChooseLauncherHotkey { get; init; } = () => Task.CompletedTask;
+    /// <summary>Adds a line to the tray's Recent messages (an unexpected failure's own words), as the tray's errors do.</summary>
+    public Action<string> AddRecent { get; init; } = _ => { };
 
     /// <summary>This build can update itself (made from a GitHub release); else the update rows are hidden, as the items were.</summary>
     public Func<bool> UpdateChecksAvailable { get; init; } = () => false;
@@ -82,6 +82,10 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
         foreach (var (_, name) in ShellChoices) ShellBox.Items.Add(name);
         ExportEnvNote.Text = ExportEnvWarning;
         UseRealDialogs();
+        // The tray changed the config on its own (a hand edit, the auto-switch toggle): show it. Only while shown, so
+        // a page the shell has let go of isn't kept alive by the services.
+        Loaded += (_, _) => { _s.ConfigChanged -= OnConfigChanged; _s.ConfigChanged += OnConfigChanged; };
+        Unloaded += (_, _) => _s.ConfigChanged -= OnConfigChanged;
     }
 
     // ---------- seams: the dialogs, which tests replace ----------
@@ -106,6 +110,12 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
 
     /// <summary>Restore removed profiles: the dialog (it purges through the given write); the copy to restore, or null.</summary>
     internal Func<Func<IReadOnlyList<RemovedCopy>, Task<PurgeResult>>, RemovedCopy?> PickRemovedCopy { get; set; } = null!;
+
+    /// <summary>
+    /// A restored profile (name, report, message): selected in the main window, which says what happened, as the old
+    /// window did (Reload on the name). Outside the window the page's own result line says it.
+    /// </summary>
+    internal Action<string, SyncReport, string> ShowRestored { get; set; } = null!;
 
     /// <summary>Connect Claude to clauderoo: the MCP command's dialog.</summary>
     internal Action ShowConnectClaude { get; set; } = null!;
@@ -144,6 +154,11 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
         };
         PickRemovedCopy = purge => RemovedProfilesDialog.Pick(new Owner(OwnerHandle()), () => _s.Pm.ListRemoved(), purge);
         ShowConnectClaude = () => UseFromClaudeDialog.ShowFor(new Owner(OwnerHandle()));
+        ShowRestored = (name, report, message) =>
+        {
+            if (Window.GetWindow(this) is MainWindow w && w.Model.SelectProfile(name)) w.Model.ShowResult(report, message);
+            else ShowResult(report, message);
+        };
     }
 
     private object? OwnerWindow() => Window.GetWindow(this) is { IsVisible: true } w ? w : null;
@@ -168,7 +183,18 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
     public void Load(string? profile)
     {
         ClearResult();
-        VersionText.Text = TrayText.VersionLine(AppVersion.Current);
+        VersionText.Text = HeaderVersionText.Text = TrayText.VersionLine(AppVersion.Current);
+        Fill();
+    }
+
+    /// <summary>The tray's config changed: on the UI thread, the controls show it (the page is never dirty).</summary>
+    private void OnConfigChanged()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(OnConfigChanged);
+            return;
+        }
         Fill();
     }
 
@@ -245,9 +271,9 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
         try
         {
             ClearResult();
-            await _h.ChooseLauncherHotkey(); // the tray reports its own failures, as from the menu
+            await _s.ChangeLauncherHotkey(OwnerHandle()); // the shared seam (the Folders page uses it too)
         }
-        catch (Exception ex) { ShowError(ex.Message); }
+        catch (Exception ex) { ShowFailure(ex); }
         Fill(); // what's registered now
     }
 
@@ -376,7 +402,7 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
         if (copy == null) return;
         var report = _s.Write(() => _s.Pm.Restore(copy.Name, copy.Id));
         Changed();
-        ShowResult(report, $"Restored {copy.Name} (removed {RemovedText.When(copy)}).");
+        ShowRestored(copy.Name, report, $"Restored {copy.Name} (removed {RemovedText.When(copy)}).");
     });
 
     /// <summary>Only shows and copies the command; never runs it or writes ~/.claude.json, so it needs no write gate.</summary>
@@ -403,6 +429,7 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
     private void ShowResult(string text, bool problems = false, Action? link = null)
     {
         ResultText.Text = text;
+        if (text.Length > 0) ResultText.BringIntoView(); // the page scrolls: the result of a click far down stays in view
         ResultText.SetResourceReference(TextBlock.ForegroundProperty, problems ? "Bad" : "Tx");
         _resultLink = link;
         ResultLink.Visibility = link != null ? Visibility.Visible : Visibility.Collapsed;
@@ -418,8 +445,21 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
         try { action(); }
         catch (Exception e)
         {
-            ShowError(e.Message);
+            ShowFailure(e);
             after?.Invoke();
         }
     }
+
+    /// <summary>A failure in plain words, as the tray says it; an unexpected one also goes to Recent messages.</summary>
+    private void ShowFailure(Exception e)
+    {
+        var (text, unknown) = TrayText.PlainError(e);
+        if (unknown)
+        {
+            AppLog.Warn($"Settings: {e.GetType().Name}: {e.Message}");
+            _h.AddRecent(TrayText.RecentError(e.Message));
+        }
+        ShowError(text);
+    }
+
 }

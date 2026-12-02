@@ -760,7 +760,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
     }
 
     // The result line: the message and notices, then each problem's plain title; Open Problems… when there are any.
-    private void ShowResult(SyncReport report, string message)
+    internal void ShowResult(SyncReport report, string message)
     {
         var titles = report.Problems.Select(p => ProblemTranslator.Translate(p).Title).Distinct().ToList();
         var text = string.Join(Environment.NewLine, [message, .. report.Notices, .. titles]);

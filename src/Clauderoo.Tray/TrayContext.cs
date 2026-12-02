@@ -443,13 +443,15 @@ sealed class TrayContext : ApplicationContext
             StartSession = StartFromProfiles,
             ShowProblems = () => Guard(ShowProblems),
             AutoSwitchChanged = () => _ = AutoSwitchAsync(),
+            // The tray's: suspends the hotkey while the dialog is open, registers the new one, says when it's in use.
+            ChangeLauncherHotkey = async _ => { await ChooseLauncherHotkeyAsync(); return true; },
             Settings = new SettingsHooks
             {
                 AutoStartOn = AutoStart.IsOn,
                 SetAutoStart = on => AutoStart.Set(on, AutoStart.ResolveExe(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.ProcessPath!)),
                 LauncherHotkey = () => _launcherHotkey.Registered?.ToString(), // what pressing it does now
-                ChooseLauncherHotkey = ChooseLauncherHotkeyAsync,
+                AddRecent = line => AddRecent([line]),
                 UpdateChecksAvailable = () => !string.IsNullOrEmpty(AppVersion.Repo),
                 UpdateChecksOn = () => _updateState.CheckEnabled,
                 SetUpdateChecks = SetUpdateChecks,

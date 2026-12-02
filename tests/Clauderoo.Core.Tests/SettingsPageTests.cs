@@ -40,6 +40,7 @@ public class SettingsPageTests
     {
         public readonly List<string> Ran = [];
         public readonly List<string> Errors = [];
+        public readonly List<string> Recent = [];
         public readonly List<(string Text, string Caption)> Infos = [];
         public bool AutoStartOn;
         public bool UpdatesOn = true;
@@ -60,7 +61,7 @@ public class SettingsPageTests
                 Ran.Add("autostart " + on);
             },
             LauncherHotkey = () => Hotkey,
-            ChooseLauncherHotkey = () => { Ran.Add("hotkey"); Hotkey = "Ctrl+Alt+K"; return Task.CompletedTask; },
+            AddRecent = Recent.Add,
             UpdateChecksAvailable = () => UpdatesAvailable,
             UpdateChecksOn = () => UpdatesOn,
             SetUpdateChecks = on => { UpdatesOn = on; Ran.Add("updates " + on); },
@@ -71,7 +72,12 @@ public class SettingsPageTests
 
         public SettingsPage Make(ProfileManager pm, WriteGate? gate = null)
         {
-            Services = new ShellServices(pm) { TryRunning = _ => [], Gate = gate, Settings = Hooks(), ShowProblems = () => Ran.Add("problems") };
+            Services = new ShellServices(pm)
+            {
+                TryRunning = _ => [], Gate = gate, Settings = Hooks(), ShowProblems = () => Ran.Add("problems"),
+                // The shared hotkey seam (the Folders page's too): the dialog, then what's registered.
+                ChangeLauncherHotkey = _ => { Ran.Add("hotkey"); Hotkey = "Ctrl+Alt+K"; return Task.FromResult(true); },
+            };
             Services.ProfilesChanged = () => ProfilesChanged++;
             Page = new SettingsPage(Services)
             {
@@ -216,6 +222,15 @@ public class SettingsPageTests
         var rig = new Rig();
         var page = rig.Make(pm);
         var w = Host(page);
+        // A second, unrelated WPF window open at the same time.
+        var otherBorder = new Border();
+        otherBorder.SetResourceReference(Border.BackgroundProperty, "Bg");
+        var other = new Window
+        {
+            Content = otherBorder, Width = 200, Height = 100, Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual, WindowStyle = WindowStyle.None,
+        };
+        other.Show();
         var changed = 0;
         void OnChanged() => changed++;
         ThemeService.Changed += OnChanged;
@@ -231,6 +246,7 @@ public class SettingsPageTests
             Assert.True(ThemeService.IsDark);
             Assert.Equal(1, changed);
             Assert.NotEqual(bg.Color, ((SolidColorBrush)page.ThemeRow.Background).Color); // the open window recoloured
+            Assert.Equal(System.Windows.Media.Color.FromRgb(0x0f, 0x11, 0x15), ((SolidColorBrush)otherBorder.Background).Color); // and the other one: dark Bg
             Assert.Equal("dark", ConfigStore.Load(home.Paths)!.Theme); // and it's saved
 
             page.ThemeList.SelectedIndex = 0; // System: saved as no setting
@@ -255,6 +271,7 @@ public class SettingsPageTests
         {
             ThemeService.Changed -= OnChanged;
             w.Close();
+            other.Close();
             ThemeService.Apply(AppTheme.Light);
         }
     });
@@ -312,9 +329,12 @@ public class SettingsPageTests
         Assert.Equal(["autostart True", "autostart False"], rig.Ran);
 
         // A failure is said, and the switch shows what is set.
+        // An unexpected one in the tray's plain words, its own words in Recent messages, as the tray's errors were.
         rig.AutoStartFails = new UnauthorizedAccessException("Access is denied.");
         Toggle(page.AutoStartToggle);
-        Assert.Equal("Access is denied.", Assert.Single(rig.Errors));
+        Assert.Equal(TrayText.PlainError(rig.AutoStartFails).Text, Assert.Single(rig.Errors));
+        Assert.True(TrayText.PlainError(rig.AutoStartFails).Unknown);
+        Assert.Equal(TrayText.RecentError("Access is denied."), Assert.Single(rig.Recent));
         Assert.False(page.AutoStartToggle.IsChecked);
 
         rig.AutoStartFails = null;
@@ -571,5 +591,164 @@ public class SettingsPageTests
             }
         }
         finally { ThemeService.Apply(AppTheme.Light); }
+    });
+
+    // ---------- fix round 1 ----------
+
+    [Fact]
+    public void ShowMain_AndTheOtherPages_ShareOneMainWindow() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        var made = 0;
+        ShellServices Services() { made++; return new ShellServices(pm) { TryRunning = _ => [] }; }
+        try
+        {
+            var ready = 0;
+            UiWindows.ShowMain(Services, null, "settings", () => { ready++; return true; });
+            Sta.DoEvents();
+            var w = Assert.IsType<MainWindow>(UiWindows.Main);
+            Assert.IsType<SettingsPage>(w.Model.Page);
+            UiWindows.ShowAutoSwitch(() => throw new InvalidOperationException("a second window"));
+            Sta.DoEvents();
+            Assert.Same(w, UiWindows.Main);
+            Assert.Equal("auto-switch", w.Model.PageKey);
+            UiWindows.ShowConversations(() => Task.FromResult<IReadOnlyList<Conversation>>([]), () => pm.List(),
+                (_, _) => Task.FromResult(CopyOutcome.Copied), () => true);
+            Sta.DoEvents();
+            Assert.Same(w, UiWindows.Main);
+            Assert.Equal("conversations", w.Model.PageKey);
+            UiWindows.ShowMain(Services, null, "settings", () => { ready++; return true; });
+            Sta.DoEvents();
+            Assert.Same(w, UiWindows.Main);
+            Assert.Equal("settings", w.Model.PageKey);
+            Assert.Equal((1, 1), (made, ready)); // made once; while open, no config check
+            // Closed: forgotten, so the next one is new.
+            w.Close();
+            Assert.Null(UiWindows.Main);
+        }
+        finally
+        {
+            UiWindows.Main?.Close();
+            UiWindows.Main = null;
+        }
+    });
+
+    [Fact]
+    public void ShowMain_ConfigNotReady_OpensNothing() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        UiWindows.ShowMain(() => new ShellServices(pm) { TryRunning = _ => [] }, null, "settings", () => false);
+        Assert.Null(UiWindows.Main);
+    });
+
+    [Fact]
+    public void Settings_Result_IsInView_AfterAnActionAtTheBottom() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        ThemeService.Apply(AppTheme.Light);
+        var w = MainShellTests.NewWindow(pm); // the default window size
+        try
+        {
+            MainShellTests.Show(w);
+            w.Open(page: "settings");
+            Sta.DoEvents();
+            var page = Assert.IsType<SettingsPage>(w.Model.Page);
+            var file = Path.Combine(home.Dir, "all.json");
+            page.PickExportFile = (_, _) => file;
+            page.ShowError = e => throw new Xunit.Sdk.XunitException(e);
+            var scroller = FindAncestor<ScrollViewer>(page);
+            Assert.False(InView(page.ResultText, scroller)); // far below, before
+            Invoke(page.ExportButton);
+            Sta.DoEvents();
+            Assert.StartsWith("Exported to ", page.ResultText.Text);
+            Assert.True(InView(page.ResultText, scroller), "The result line isn't in view after the action.");
+        }
+        finally { w.Close(); }
+    });
+
+    static T FindAncestor<T>(DependencyObject d) where T : DependencyObject
+    {
+        for (var e = VisualTreeHelper.GetParent(d); e != null; e = VisualTreeHelper.GetParent(e))
+            if (e is T t) return t;
+        throw new InvalidOperationException($"No {typeof(T).Name} above.");
+    }
+
+    static bool InView(FrameworkElement e, ScrollViewer s)
+    {
+        s.UpdateLayout();
+        var top = e.TranslatePoint(new System.Windows.Point(0, 0), s).Y;
+        return top >= 0 && top + e.ActualHeight <= s.ViewportHeight + 0.5;
+    }
+
+    [Fact]
+    public void Settings_FollowsTheTraysConfigChanges_WhileShown() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        var rig = new Rig();
+        var page = rig.Make(pm);
+        var w = Host(page);
+        try
+        {
+            Assert.Equal("Windows Terminal", page.TerminalBox.SelectedItem);
+            pm.SetLaunchSettings(TerminalChoice.Conhost, null); // the tray (or a hand edit) changed it
+            rig.Services.RaiseConfigChanged();
+            Sta.DoEvents();
+            Assert.Equal("Console window", page.TerminalBox.SelectedItem);
+            Assert.Equal("", page.ResultText.Text); // shown, not acted on: nothing saved, nothing said
+            // From another thread too.
+            pm.SetLaunchSettings(TerminalChoice.Wt, null);
+            Task.Run(rig.Services.RaiseConfigChanged).Wait();
+            Sta.DoEvents();
+            Assert.Equal("Windows Terminal", page.TerminalBox.SelectedItem);
+        }
+        finally { w.Close(); }
+        // Unloaded: no longer listening.
+        Sta.DoEvents();
+        pm.SetLaunchSettings(TerminalChoice.Conhost, null);
+        rig.Services.RaiseConfigChanged();
+        Sta.DoEvents();
+        Assert.Equal("Windows Terminal", page.TerminalBox.SelectedItem);
+    });
+
+    [Fact]
+    public void Settings_RestoreRemoved_InTheWindow_SelectsTheRestoredProfile() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        pm.Remove("work");
+        ThemeService.Apply(AppTheme.Light);
+        var w = MainShellTests.NewWindow(pm);
+        try
+        {
+            MainShellTests.Show(w);
+            w.Open(page: "settings");
+            Sta.DoEvents();
+            var page = Assert.IsType<SettingsPage>(w.Model.Page);
+            var copy = pm.ListRemoved().Single(c => c.Name == "work");
+            page.PickRemovedCopy = _ => copy;
+            page.ShowError = e => throw new Xunit.Sdk.XunitException(e);
+            Invoke(page.RemovedButton);
+            Sta.DoEvents();
+            Assert.Equal("work", w.Model.SelectedProfile);
+            Assert.StartsWith($"Restored work (removed {RemovedText.When(copy)}).", w.Model.Status);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void Settings_ShowsTheVersion_UnderTheHeading_AndKeepsAbout() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        var page = new Rig().Make(pm);
+        var panel = (StackPanel)page.Content;
+        Assert.Same(page.HeaderVersionText, panel.Children[0]); // first, right under the window's "Settings"
+        Assert.Equal("clauderoo " + AppVersion.Current, page.HeaderVersionText.Text);
+        Assert.Equal("clauderoo " + AppVersion.Current, page.VersionText.Text);
+        Assert.True(page.AboutButton.Visibility == Visibility.Visible);
     });
 }

@@ -15,7 +15,6 @@ internal static class UiWindows
     private static LauncherWindow? _launcher;
     private static DoctorForm? _doctor;
     private static UpdateForm? _update;
-    private static MainWindow? _main;
 
     // ---------- Profiles ----------
 
@@ -49,17 +48,18 @@ internal static class UiWindows
 
     /// <summary>
     /// The main window on <paramref name="profile"/> and <paramref name="page"/> (see <see cref="MainWindow.Open"/>):
-    /// made on first use with <paramref name="services"/> once <paramref name="ready"/>, brought to the front afterwards.
+    /// made on first use with <paramref name="services"/> once <paramref name="ready"/> (it becomes <see cref="Main"/>,
+    /// which the Conversations and Auto-switch pages use too), brought to the front afterwards.
     /// </summary>
     public static void ShowMain(Func<ShellServices> services, string? profile, string? page, Func<bool> ready)
     {
-        if (_main is not { } w)
+        if (Main is not { } w)
         {
             if (!ready()) return;
             w = new MainWindow(services());
             var created = w;
-            w.Closed += (_, _) => { if (_main == created) _main = null; };
-            _main = w;
+            w.Closed += (_, _) => { if (Main == created) Main = null; };
+            Main = w;
         }
         w.Open(profile, page);
     }
@@ -212,7 +212,7 @@ internal static class UiWindows
     {
         _problems?.Close();
         _launcher?.Close();
-        if (_main is { } main)
+        if (Main is { } main)
         {
             main.Close(); // asks about unsaved edits first
             if (main.IsVisible) return false;
@@ -233,7 +233,7 @@ internal static class UiWindows
         _launcher?.Close(); // a WPF window has no Dispose
         _doctor?.Dispose();
         _update?.Close(); // a WPF window: closing is its disposal
-        _main?.Close();
+        Main?.Close();
     }
 
     [DllImport("user32.dll")]
