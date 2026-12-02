@@ -1,0 +1,93 @@
+<!-- The Account tab for a Claude-login profile and the home profile (mockup S.prof): setting rows for the home
+     explanation with What's shared?, the signed-in account, and the folder Start session opens in. T10 adds the other
+     providers (Vertex, API key, token). -->
+<UserControl x:Class="Clauderoo.Tray.AccountPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Focusable="False">
+    <UserControl.Resources>
+        <Style x:Key="RowGlyph" TargetType="ui:SymbolIcon">
+            <Setter Property="DockPanel.Dock" Value="Left" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+        </Style>
+        <Style x:Key="RowTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Strong}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="RowNote" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+        <!-- A text button, as the mockup's .btn.sub (What's shared?). -->
+        <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource SubtleButton}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource Acc}" />
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <!-- Home: what it is, and what it shares. -->
+        <Border x:Name="HomeRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Home24" Style="{StaticResource RowGlyph}" />
+                <Button x:Name="WhatsSharedButton" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                        VerticalAlignment="Center" Content="What's s_hared?" Click="OnWhatsShared"
+                        AutomationProperties.Name="What's shared?" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="HomeHeading" Style="{StaticResource RowTitle}" />
+                    <TextBlock x:Name="HomeText" Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- The provider, for the profiles T10 hasn't brought over yet (Vertex, API key, token). -->
+        <Border x:Name="ProviderRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Cloud24" Style="{StaticResource RowGlyph}" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Provider" Style="{StaticResource RowTitle}" />
+                    <TextBlock x:Name="ProviderText" Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- The account it's signed in with. -->
+        <Border x:Name="AccountRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Person24" Style="{StaticResource RowGlyph}" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="AccountTitle" Style="{StaticResource RowTitle}" />
+                    <TextBlock x:Name="AccountText" Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Where Start session opens: saved right away, like a folder mapping. -->
+        <Border x:Name="StartDirRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Folder24" Style="{StaticResource RowGlyph}" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button x:Name="ChangeStartDirButton" Style="{StaticResource SubtleButton}" Content="_Change…"
+                            Click="OnChangeStartDir" AutomationProperties.Name="Change the start folder" />
+                    <Button x:Name="ResetStartDirButton" Style="{StaticResource SubtleButton}" Content="R_eset" Margin="6,0,0,0"
+                            Click="OnResetStartDir" AutomationProperties.Name="Reset the start folder" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Start session opens in" Style="{StaticResource RowTitle}" />
+                    <TextBlock x:Name="StartDirText" Style="{StaticResource RowNote}" FontFamily="{DynamicResource MonoFont}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <TextBlock x:Name="ResultText" Margin="2,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
+                   AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+</UserControl>
