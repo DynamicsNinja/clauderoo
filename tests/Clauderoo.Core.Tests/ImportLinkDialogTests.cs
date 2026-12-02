@@ -1,3 +1,5 @@
+using System.Drawing;
+using System.Windows.Forms;
 using Clauderoo.Tray;
 
 namespace Clauderoo.Core.Tests;
@@ -236,5 +238,64 @@ public class ImportLinkDialogTests
         await dlg.PreviewForTest();
         dlg.CloseForTest();
         Assert.Equal("", dlg.HeaderValueForTest);
+    }
+
+    [Fact]
+    public async Task Import_UnexpectedException_ShownInDialog()
+    {
+        var calls = new Calls { ImportError = new IOException("disk full") };
+        using var dlg = Make(calls);
+        dlg.LinkForTest = Link;
+        await dlg.PreviewForTest();
+        dlg.ImportForTest();
+        Assert.Equal("disk full", dlg.ErrorForTest);
+        Assert.Null(dlg.ResultForTest);
+    }
+
+    [Fact]
+    public void EachCaptionedBox_FollowsItsLabel_InTabOrder()
+    {
+        using var dlg = Make(new Calls());
+        Assert.Equal(3, dlg.LabelledForTest.Count);
+        foreach (var (caption, box) in dlg.LabelledForTest)
+        {
+            Assert.Same(caption.Parent, box.Parent);
+            Assert.True(caption.UseMnemonic && caption.Text.Contains('&'));
+            Assert.Equal(caption.Parent!.Controls.GetChildIndex(caption) + 1, box.Parent!.Controls.GetChildIndex(box));
+            Assert.Equal(caption.TabIndex + 1, box.TabIndex);
+        }
+    }
+
+    [Fact]
+    public void ImportButton_IsBeforeCancel_InTabOrder()
+    {
+        using var dlg = Make(new Calls());
+        Assert.True(dlg.ImportTabIndexForTest < dlg.CancelTabIndexForTest);
+    }
+
+    [Fact]
+    public async Task EditingAfterPreview_GreysOutOldPreview_AndSaysSo()
+    {
+        using var dlg = Make(new Calls());
+        dlg.LinkForTest = Link;
+        await dlg.PreviewForTest();
+        var fresh = dlg.PreviewColorForTest;
+        var text = dlg.PreviewTextForTest;
+        dlg.LinkForTest = Link + "x";
+        Assert.Equal(text, dlg.PreviewTextForTest);
+        Assert.Equal(SystemColors.GrayText, dlg.PreviewColorForTest);
+        Assert.NotEqual(fresh, dlg.PreviewColorForTest);
+        Assert.Equal("Inputs changed. Preview again to import.", dlg.StatusForTest);
+        await dlg.PreviewForTest();
+        Assert.Equal(fresh, dlg.PreviewColorForTest);
+        Assert.Equal("", dlg.StatusForTest);
+    }
+
+    [Fact]
+    public void EditingWithoutPreview_SaysNothing()
+    {
+        using var dlg = Make(new Calls());
+        dlg.LinkForTest = Link;
+        Assert.Equal("", dlg.StatusForTest);
     }
 }

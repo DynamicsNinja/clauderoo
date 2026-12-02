@@ -26,6 +26,8 @@ internal sealed class ImportLinkDialog : Form
     private readonly GlyphLabel _status = new() { GlyphSize = 14 };
     private readonly Button _previewButton;
     private readonly Button _importButton;
+    private readonly Label _linkCaption;
+    private readonly (Label Caption, Control Box)[] _labelled;
     private Font? _mono;
     private CancellationTokenSource? _cts;
     private string? _json; // the downloaded text of the last successful Preview, while the inputs still match it
@@ -51,6 +53,7 @@ internal sealed class ImportLinkDialog : Form
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Padding = Scaled(12, 12, 12, 12);
 
+        _linkCaption = Caption("&Link", Padding.Empty);
         var width = LogicalToDeviceUnits(460);
         var buttonMin = new Size(LogicalToDeviceUnits(80), 0);
         _previewButton = new Button { Text = "&Preview", AutoSize = true, MinimumSize = buttonMin, Margin = Scaled(0, 0, 0, 0) };
@@ -71,9 +74,11 @@ internal sealed class ImportLinkDialog : Form
         _headerName.Margin = Scaled(0, 3, 6, 0);
         _headerValue.Margin = Scaled(6, 3, 0, 0);
         headerRow.Controls.Add(nameCaption, 0, 0);
-        headerRow.Controls.Add(valueCaption, 1, 0);
+        // Added caption, box, caption, box: the tab order and each caption's Alt key follow the order added.
         headerRow.Controls.Add(_headerName, 0, 1);
+        headerRow.Controls.Add(valueCaption, 1, 0);
         headerRow.Controls.Add(_headerValue, 1, 1);
+        _labelled = [(_linkCaption, _link), (nameCaption, _headerName), (valueCaption, _headerValue)];
 
         _update.Margin = Scaled(0, 0, 0, 9);
 
@@ -98,13 +103,16 @@ internal sealed class ImportLinkDialog : Form
             FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false,
         };
         buttons.Controls.AddRange([cancel, _importButton]);
+        // Right to left puts Import left of Cancel (as in ShortcutDialog); Tab should reach Import first.
+        _importButton.TabIndex = 0;
+        cancel.TabIndex = 1;
 
         var layout = new TableLayoutPanel
         {
             ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill,
             MinimumSize = new Size(width, 0),
         };
-        layout.Controls.Add(Caption("&Link", Padding.Empty));
+        layout.Controls.Add(_linkCaption);
         layout.Controls.Add(_link);
         layout.Controls.Add(headerRow);
         layout.Controls.Add(_update);
@@ -162,8 +170,13 @@ internal sealed class ImportLinkDialog : Form
     private void InputsChanged()
     {
         if (_busy) return;
+        var stale = _json != null;
         _json = null;
         UpdateButtons();
+        if (!stale) return;
+        // The old preview stays readable but greyed out, so it isn't mistaken for the current inputs.
+        _previewBox.ForeColor = StatusColors.Muted;
+        _status.Show(null, StatusColors.Muted, "Inputs changed. Preview again to import.");
     }
 
     private void UpdateButtons()
@@ -180,15 +193,17 @@ internal sealed class ImportLinkDialog : Form
         if (_busy) return;
         _json = null;
         _previewBox.Text = "";
+        _previewBox.ForeColor = SystemColors.WindowText;
         _status.Show(null, StatusColors.Muted, "");
         UpdateButtons();
 
-        Uri url;
-        ImportHeader? header = null;
+        var force = _update.Checked;
+        CancellationTokenSource? cts = null;
         try
         {
             if (_link.Text.Trim().Length == 0) throw new ClauderooException("Enter the link to import from.");
-            url = ImportSource.Normalize(_link.Text.Trim());
+            var url = ImportSource.Normalize(_link.Text.Trim());
+            ImportHeader? header = null;
             var name = _headerName.Text.Trim();
             if (name.Length > 0)
             {
@@ -197,21 +212,12 @@ internal sealed class ImportLinkDialog : Form
                 header = new ImportHeader(name, _headerValue.Text);
             }
             else if (_headerValue.Text.Length > 0) throw new ClauderooException("Enter a header name, or clear the header value.");
-        }
-        catch (ClauderooException e)
-        {
-            ShowError(e.Message);
-            return;
-        }
 
-        var force = _update.Checked;
-        _cts?.Dispose();
-        var cts = _cts = new CancellationTokenSource();
-        _busy = true;
-        _status.Show(null, StatusColors.Muted, "Downloading…");
-        UpdateButtons();
-        try
-        {
+            _cts?.Dispose();
+            cts = _cts = new CancellationTokenSource();
+            _busy = true;
+            _status.Show(null, StatusColors.Muted, "Downloading…");
+            UpdateButtons();
             var json = await _fetch(url, header, cts.Token);
             if (cts.IsCancellationRequested) return;
             var preview = _preview(json, force);
@@ -220,7 +226,7 @@ internal sealed class ImportLinkDialog : Form
             _previewBox.Text = text;
             _status.Show(null, StatusColors.Muted, "");
         }
-        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        catch (OperationCanceledException) when (cts is { IsCancellationRequested: true })
         {
             _status.Show(null, StatusColors.Muted, "");
         }
@@ -245,8 +251,9 @@ internal sealed class ImportLinkDialog : Form
         if (_busy || _json is not { } json) return;
         _status.Show(null, StatusColors.Muted, "");
         try { Result = _import(json, _update.Checked); }
-        catch (ClauderooException e)
+        catch (Exception e)
         {
+            // A ClauderooException (busy, bad file) or an IO failure from the config write: shown here, the dialog stays open.
             ShowError(e.Message);
             return;
         }
@@ -264,6 +271,10 @@ internal sealed class ImportLinkDialog : Form
     internal string HeaderValueForTest { get => _headerValue.Text; set => _headerValue.Text = value; }
     [System.ComponentModel.DesignerSerializationVisibility(Hidden)]
     internal bool UpdateExistingForTest { get => _update.Checked; set => _update.Checked = value; }
+    internal int ImportTabIndexForTest => _importButton.TabIndex;
+    internal int CancelTabIndexForTest => CancelButton is Control c ? c.TabIndex : -1;
+    internal IReadOnlyList<(Label Caption, Control Box)> LabelledForTest => _labelled;
+    internal Color PreviewColorForTest => _previewBox.ForeColor;
     internal bool HeaderValueMaskedForTest => _headerValue.UseSystemPasswordChar;
     internal bool ImportEnabledForTest => _importButton.Enabled;
     internal bool BusyForTest => _busy;
