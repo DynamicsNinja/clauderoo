@@ -220,8 +220,7 @@ internal sealed class ShellServices(ProfileManager pm)
 }
 
 /// <summary>
-/// The main window's pages, by key. <b>Each later task replaces one line</b> in <see cref="Tabs"/> or
-/// <see cref="Pages"/>, from <c>new PlaceholderPage(…)</c> to its own page:
+/// The main window's pages, by key: one line in <see cref="Tabs"/> or <see cref="Pages"/> makes each page, e.g.
 /// <code>["env"] = () => new EnvironmentPage(Services),</code>
 /// A page gets the tray's services through its constructor (<see cref="Services"/>, set by the main window).
 /// </summary>

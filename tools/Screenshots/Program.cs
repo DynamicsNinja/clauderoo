@@ -482,29 +482,7 @@ static class Renderer
         return stem + ".png";
     }
 
-    // ---------- show, capture, close ----------
-
-    static void Shoot(Form f, string file, Action setUp, Control? focus)
-    {
-        f.ShowInTaskbar = false;
-        f.StartPosition = FormStartPosition.Manual;
-        f.Location = new Point(-20000, -20000);
-        f.Show();
-        Pump(() => false, 300);
-        setUp();
-        Pump(() => false, 600);
-        if (focus != null) { f.ActiveControl = focus; focus.Focus(); }
-        // Not the foreground window (the tool never steals focus): draw the frame as active, as people see it.
-        SendMessage(f.Handle, WM_NCACTIVATE, 1, 0);
-        // No keyboard cues (underlined access keys, focus rectangles): the look of a mouse user.
-        SendMessage(f.Handle, WM_CHANGEUISTATE, (UISF_HIDEFOCUS | UISF_HIDEACCEL) << 16 | UIS_SET, 0);
-        f.Refresh();
-        Pump(() => false, 400);
-        using var bmp = Capture(f.Handle, crop: true);
-        Save(bmp, file);
-        f.Close();
-        Pump(() => false, 100);
-    }
+    // ---------- capture ----------
 
     static Bitmap Capture(IntPtr hwnd, bool crop)
     {
@@ -554,12 +532,11 @@ static class Renderer
         }
     }
 
-    const int WM_NCACTIVATE = 0x0086, WM_CHANGEUISTATE = 0x0127, UIS_SET = 1, UISF_HIDEFOCUS = 1, UISF_HIDEACCEL = 2, PW_RENDERFULLCONTENT = 2, DWMWA_EXTENDED_FRAME_BOUNDS = 9,
+    const int PW_RENDERFULLCONTENT = 2, DWMWA_EXTENDED_FRAME_BOUNDS = 9,
         DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_DONOTROUND = 1;
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, int flags);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
-    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int msg, int wParam, int lParam);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT value, int size);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 }

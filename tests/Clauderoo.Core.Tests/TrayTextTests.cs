@@ -353,21 +353,6 @@ public class TrayTextTests
             TrayText.NoTargetBalloon("personal is at 92% of its 5-hour limit.", "personal"));
 
     [Fact]
-    public void AutoSwitchMenu_LabelShowsThreshold()
-    {
-        Assert.Equal("&Auto-switch at 90% usage", TrayText.AutoSwitchMenu(null));
-        Assert.Equal("&Auto-switch at 85% usage", TrayText.AutoSwitchMenu(new AutoSwitchSettings { Threshold = 85 }));
-    }
-
-    [Fact]
-    public void AutoSwitchToggled_Text()
-    {
-        Assert.Equal("Auto-switch is on. When the default profile reaches 85% of a limit, new terminals use another profile with room.",
-            TrayText.AutoSwitchToggled(new AutoSwitchSettings { Enabled = true, Threshold = 85 }));
-        Assert.Equal("Auto-switch is off.", TrayText.AutoSwitchToggled(new AutoSwitchSettings { Threshold = 85 }));
-    }
-
-    [Fact]
     public void WarnThreshold_IsTheAutoSwitchThreshold_OnlyWhenOn()
     {
         Assert.Equal(70, TrayText.WarnThreshold(null));

@@ -649,17 +649,6 @@ public class MainShellTests
     }
 
     [Fact]
-    public void PlaceholderPage_SaysComingLater() => Sta.RunWpf(() =>
-    {
-        var p = new PlaceholderPage("Sharing");
-        p.Load("work");
-        Assert.Equal("Sharing", p.Title);
-        Assert.False(p.IsDirty);
-        Assert.True(p.Save());
-        Assert.Contains(Visible<TextBlock>(p, needLoaded: false), t => t.Text == "Coming in a later step");
-    });
-
-    [Fact]
     public void Shell_BothThemes_Render() => Sta.RunWpf(() =>
     {
         var (pm, home) = Make(signedIn: true);

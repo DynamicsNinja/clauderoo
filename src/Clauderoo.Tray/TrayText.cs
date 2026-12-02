@@ -298,11 +298,6 @@ internal static class TrayText
 
     // ---------- auto-switch ----------
 
-    static int ThresholdOf(AutoSwitchSettings? s) => s?.Threshold ?? new AutoSwitchSettings().Threshold;
-
-    /// <summary>The Settings submenu's checkbox: "&amp;Auto-switch at 90% usage".</summary>
-    public static string AutoSwitchMenu(AutoSwitchSettings? s) => $"&Auto-switch at {ThresholdOf(s)}% usage";
-
     /// <summary>The balloon after the tray switched the default.</summary>
     public static string AutoSwitchBalloon(string reason, string target) => $"{reason} New terminals now use {target}.";
 
@@ -312,11 +307,6 @@ internal static class TrayText
 
     /// <summary>The balloon when the profile switched away from has room again; clicking it makes it the default.</summary>
     public static string RecoveredBalloon(string profile) => $"{profile} has room again. Click here to make it the default.";
-
-    /// <summary>The answer to the Advanced menu's checkbox.</summary>
-    public static string AutoSwitchToggled(AutoSwitchSettings s) => s.Enabled
-        ? $"Auto-switch is on. When the default profile reaches {s.Threshold}% of a limit, new terminals use another profile with room."
-        : "Auto-switch is off.";
 
     /// <summary>The Auto-switch page's result line after its settings were saved.</summary>
     public static string AutoSwitchSummary(AutoSwitchSettings s) => s.Enabled

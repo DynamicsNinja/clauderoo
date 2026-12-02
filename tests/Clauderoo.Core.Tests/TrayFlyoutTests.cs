@@ -579,7 +579,7 @@ public class TrayFlyoutTests
     });
 
     [Fact]
-    public void FolderStart_RunsTheLaunchersCli_WithSavedPrevious_AndMarksUsed()
+    public async Task FolderStart_RunsTheLaunchersCli_WithSavedPrevious_AndMarksUsed()
     {
         using var home = new TempHome();
         Directory.CreateDirectory(home.Paths.Root);
@@ -587,8 +587,8 @@ public class TrayFlyoutTests
         var dir = @"C:\src\api";
         IReadOnlyList<string>? ran = null;
         var now = FlyoutSamples.Now;
-        var error = FolderStart.RunAsync("work", dir, new FolderChecks(_ => true), home.Paths,
-            args => { ran = args; return (0, ""); }, () => now).GetAwaiter().GetResult();
+        var error = await FolderStart.RunAsync("work", dir, new FolderChecks(_ => true), home.Paths,
+            args => { ran = args; return (0, ""); }, () => now);
         Assert.Null(error);
         Assert.Equal(["run", "work", dir, "--tab", "--previous", "ask"], ran);
         var state = LauncherState.Load(home.Paths);
@@ -597,34 +597,34 @@ public class TrayFlyoutTests
     }
 
     [Fact]
-    public void FolderStart_MissingFolder_NoCli_SaysSo()
+    public async Task FolderStart_MissingFolder_NoCli_SaysSo()
     {
         using var home = new TempHome();
         var ran = false;
-        var error = FolderStart.RunAsync("work", @"C:\gone", new FolderChecks(_ => false), home.Paths,
-            _ => { ran = true; return (0, ""); }, () => FlyoutSamples.Now).GetAwaiter().GetResult();
+        var error = await FolderStart.RunAsync("work", @"C:\gone", new FolderChecks(_ => false), home.Paths,
+            _ => { ran = true; return (0, ""); }, () => FlyoutSamples.Now);
         Assert.Equal(LauncherWindow.MissingText, error);
         Assert.False(ran);
         Assert.Empty(LauncherState.Load(home.Paths).LastUsed);
     }
 
     [Fact]
-    public void FolderStart_CliFails_ReturnsItsError_NotMarked()
+    public async Task FolderStart_CliFails_ReturnsItsError_NotMarked()
     {
         using var home = new TempHome();
-        var error = FolderStart.RunAsync("work", @"C:\src\api", new FolderChecks(_ => true), home.Paths,
-            _ => (1, "  Unknown profile 'work'.  "), () => FlyoutSamples.Now).GetAwaiter().GetResult();
+        var error = await FolderStart.RunAsync("work", @"C:\src\api", new FolderChecks(_ => true), home.Paths,
+            _ => (1, "  Unknown profile 'work'.  "), () => FlyoutSamples.Now);
         Assert.Equal("Unknown profile 'work'.", error);
         Assert.Empty(LauncherState.Load(home.Paths).LastUsed);
-        Assert.Equal("Claude couldn't be started.", FolderStart.RunAsync("work", @"C:\src\api", new FolderChecks(_ => true),
-            home.Paths, _ => (1, ""), () => FlyoutSamples.Now).GetAwaiter().GetResult());
+        Assert.Equal("Claude couldn't be started.", await FolderStart.RunAsync("work", @"C:\src\api", new FolderChecks(_ => true),
+            home.Paths, _ => (1, ""), () => FlyoutSamples.Now));
     }
 
     [Fact]
-    public void Flyout_Search_ListsOnlyFoldersThatExist()
+    public async Task Flyout_Search_ListsOnlyFoldersThatExist()
     {
         var checks = new FolderChecks(d => !d.EndsWith("api", StringComparison.Ordinal));
-        checks.Prime([@"C:\src\api", @"C:\src\web"]).GetAwaiter().GetResult();
+        await checks.Prime([@"C:\src\api", @"C:\src\web"]);
         Assert.False(checks.Exists(@"C:\src\api"));
         Assert.True(checks.Exists(@"C:\src\web"));
         Assert.True(checks.Exists(@"C:\not\checked")); // unknown counts as present, as in the launcher
@@ -634,7 +634,7 @@ public class TrayFlyoutTests
 
         // A check that doesn't answer in time counts as present.
         var slow = new FolderChecks(_ => { Thread.Sleep(2000); return false; }, TimeSpan.FromMilliseconds(50));
-        Assert.True(slow.CheckAsync(@"\\dead\share").GetAwaiter().GetResult());
+        Assert.True(await slow.CheckAsync(@"\\dead\share"));
     }
 
     [Fact]
