@@ -55,7 +55,7 @@ public static class Completion
         ["forget"] = ["apikey", "token"],
         ["env"] = ["set", "unset", "--json"],
         ["export"] = ["--no-env", "--force"],
-        ["import"] = ["--force"],
+        ["import"] = ["--force", "--yes", "--header", "--header-env"],
         ["check"] = ["--live", "--json"],
         ["apikey"] = [],
         ["usage"] = ["--json"],

@@ -102,7 +102,7 @@ See [Providers](providers.md) for how each provider signs in and how to set up V
 | Command | What it does |
 | --- | --- |
 | `export <file> [names…] [--no-env] [--force]` | Save profile settings (provider, Vertex project and models, environment, owned items, start folder) and folder mappings to a file. Without names, every profile except home is exported. An existing file is only replaced with `--force` |
-| `import <file> [--force]` | Create the profiles in an export and add their folder mappings. Existing profiles are skipped and listed; `--force` updates them instead |
+| `import <file\|https-url> [--force] [--yes] [--header <name> \| --header-env <name>=<ENVVAR>]` | Create the profiles in an export and add their folder mappings. Existing profiles are skipped and listed; `--force` updates them instead. A link is downloaded, previewed, and imported only after you answer `y` (or with `--yes`). `--header` asks for one header's value (hidden); `--header-env` reads it from an environment variable |
 
 Import only files from people you trust: environment variables and folder mappings take effect in new sessions.
 
@@ -117,6 +117,20 @@ Folder mappings in the file are added for new and existing profiles alike, even 
 An import only ever adds owned items. It never gives a profile's own copies back to home, with or without `--force`. A start folder that doesn't exist on this machine is left out and reported. The summary lists what was created, updated and mapped, the names (never the values) of the environment variables that arrived, and anything skipped.
 
 The manager window has the same two actions under the profile list. **Export…** asks whether to export every profile except home or only the selected one, and whether to include environment variables (with a plain-text warning), then where to save the file (`clauderoo-profiles.json`, or `clauderoo-<name>.json` for one profile). **Import…** opens a file, asks "Update profiles that already exist? Choose No to skip them.", and then shows the same summary.
+
+**Importing from a link.** `cr import https://…` downloads a shared export instead of reading a file. Only `https://` links work. A GitHub file page or a gist link is turned into its raw download. The download is capped at 1 MB and 30 seconds. clauderoo shows what the import would do, then asks `Import this? [y/N]`. Only `y` imports; anything else imports nothing. Without a console, add `--yes`.
+
+```
+cr import https://github.com/acme/team-config/blob/main/clauderoo.json
+cr import "https://acct.blob.core.windows.net/cfg/team.json?sv=2024-11-04&sig=…"
+cr import https://config.acme.dev/clauderoo.json --header-env x-api-key=TEAM_CONFIG_KEY
+```
+
+A key can go in the link (an Azure SAS link, for example) or in one header. Output and the log only show the link up to its path, then `?…`, so the key in a link is never printed. The header's value is never printed, logged or saved, and it is sent only to the link's own host, never after a redirect to another host. `--header <name>` asks for the value without echoing it, so it needs a console. `--header-env <name>=<ENVVAR>` reads it from an environment variable, which works in scripts too.
+
+> **Warning:** a key you type in a link is saved in your shell history. Prefer `--header-env` when the server accepts a header.
+
+In the profile manager, **File › Import › From a link…** does the same: paste the link, optionally fill in a header name and its (masked) value, press **Preview**, tick **Update existing profiles** if you want `--force`, then **Import** or **Cancel**.
 
 **Onboarding a colleague on Vertex.**
 

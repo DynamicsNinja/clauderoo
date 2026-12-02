@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **Import from a link.** `cr import https://…` (and **File › Import › From a link…**) downloads a team's shared profile export, shows what it will create and asks first. Keys can go in the link (always masked in output) or in one header (`--header` prompts for it, `--header-env` reads it from an environment variable).
+
 ## [0.8.1] - 2026-12-01
 
 ### Fixed

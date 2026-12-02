@@ -46,6 +46,7 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 - **Shared setup.** Shared folders are linked with junctions, and shared files are copied one way from home, with a backup made before anything is overwritten. Leave single entries out per profile, or run `--isolated` with nothing shared. [How it works](docs/how-it-works.md#sharing-model)
 - **Folder mapping and launcher.** Map a folder to a profile and `cr start` there picks it without a name. Press Ctrl+Alt+C anywhere to open a mapped folder in a terminal or VS Code. [Folder launcher](docs/features.md#folder-launcher)
 - **Default profile.** Pick which profile a plain `claude` uses in new terminals.
+- **Import from a link.** `cr import https://…` downloads a team's shared profiles, shows what it will create and asks first. [Export and import](docs/commands.md#export-and-import)
 - **Tray app and profile manager.** Start sessions, switch the default and see problems at a glance (the tray icon shows a badge when something needs attention). Make desktop shortcuts for a folder, and rename, duplicate, export, import or restore profiles. [Profile manager](docs/features.md#profile-manager-window)
 - **Usage limits.** See each Claude-login profile's 5-hour and 7-day usage (and per-model limits) with `cr usage`, in the tray menu and in the profile manager. [Usage limits](docs/features.md#usage-limits)
 - **Auto-switch.** When the default profile nears a usage limit, new terminals move to another profile that has room. [Auto-switch](docs/features.md#auto-switch)
