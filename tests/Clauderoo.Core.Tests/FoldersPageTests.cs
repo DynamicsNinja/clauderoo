@@ -358,6 +358,7 @@ public class FoldersPageTests
         var i = p.RowsForTest.ToList().FindIndex(x => x.Dir == Lib);
         p.SelectForTest(i);
         Assert.Equal("ci", p.AddProfile.SelectedItem);
+        Assert.True(p.AddProfile.Margin.Right >= 8, "the heading's profile box sits clear of the scrollbar");
 
         Click(p.TerminalButton);
         WpfWindowTestUtil.PumpUntil(() => r.Cli.Count == 1);

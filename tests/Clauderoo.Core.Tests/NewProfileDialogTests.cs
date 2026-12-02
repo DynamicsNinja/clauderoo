@@ -215,7 +215,7 @@ public class NewProfileDialogTests
             dlg.ChoicePanel.Children.OfType<RadioButton>().ElementAt(1).IsChecked = true;
             dlg.CreateAction.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         }, DispatcherPriority.Background);
-        Assert.True(WpfHost.ShowDialog(dlg));
+        Assert.True(dlg.ShowAsDialog());
         Assert.Equal(new NewProfileResult("client-x", Providers.Vertex), dlg.Model.Result);
     });
 
@@ -239,7 +239,7 @@ public class NewProfileDialogTests
             // If Esc did nothing the dialog is still open: close it so the test ends (and fails below).
             Dispatcher.CurrentDispatcher.BeginInvoke(() => { if (dlg.IsVisible) { esc_did_nothing = true; dlg.Close(); } }, DispatcherPriority.Background);
         }, DispatcherPriority.Background);
-        Assert.NotEqual(true, WpfHost.ShowDialog(dlg));
+        Assert.NotEqual(true, dlg.ShowAsDialog());
         Assert.False(esc_did_nothing, "Esc closed the dialog");
         Assert.True(closedByEsc);
     });

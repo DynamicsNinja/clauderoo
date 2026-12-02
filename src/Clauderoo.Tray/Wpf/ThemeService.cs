@@ -32,11 +32,11 @@ internal static class ThemeService
     private static bool _watching;
     private static bool _isDark;
 
-    /// <summary>The setting, as last applied.</summary>
     /// <summary>WPF-UI's accent brushes that ApplicationAccentColorManager leaves alone; set to Acc in Refresh.</summary>
     internal static readonly string[] AccentBrushKeys =
         ["SystemAccentColorPrimaryBrush", "SystemAccentColorSecondaryBrush", "SystemAccentColorTertiaryBrush"];
 
+    /// <summary>The setting, as last applied.</summary>
     public static AppTheme Setting { get; private set; } = AppTheme.System;
 
     /// <summary>Whether the effective theme is dark (the setting, or Windows' app mode for System).</summary>

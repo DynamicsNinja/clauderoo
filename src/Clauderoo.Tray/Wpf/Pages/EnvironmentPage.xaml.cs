@@ -82,6 +82,7 @@ internal partial class EnvironmentPage : System.Windows.Controls.UserControl, IS
         TableBorder.Visibility = _editable ? Visibility.Visible : Visibility.Collapsed;
         HintText.Visibility = WarningText.Visibility = _editable ? Visibility.Visible : Visibility.Collapsed;
         HomeText.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
+        UpdateRemoveButton();
         if (home)
             HomeText.Text = $"{info!.Name} is your home profile: it has no environment variables of its own here. " +
                             "Set them in your own Claude setup.";
@@ -130,9 +131,14 @@ internal partial class EnvironmentPage : System.Windows.Controls.UserControl, IS
 
     // ---------- the rows ----------
 
+    // "Remove variable" only with the table shown and a variable in it (the empty last row can't be removed).
+    private void UpdateRemoveButton() =>
+        RemoveButton.Visibility = _editable && _model.Rows.Any(r => r.IsRemovable) ? Visibility.Visible : Visibility.Collapsed;
+
     private void OnModelChanged()
     {
         Check();
+        UpdateRemoveButton();
         // Only when it changed: the shell re-reads its footer on it (and Load fires this while it's still hooking up).
         var dirty = IsDirty;
         if (dirty == _lastDirty) return;

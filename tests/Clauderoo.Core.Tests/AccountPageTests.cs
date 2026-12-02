@@ -493,7 +493,11 @@ public class AccountPageTests
         // Running: the rows in check order, the count, and Check and Copy off.
         // The count is in the card's title, as the mockup's "Check setup · 5 of 9 done".
         Assert.Equal("Check setup · 0 of 2 done", page.CheckTitle.Text);
-        Assert.False(Shown(page.CheckStatusRow));
+        // The status line stays while it runs (a polite live region), so a screen reader hears it.
+        Assert.True(Shown(page.CheckStatusRow));
+        Assert.Equal("Checking…", page.CheckStatusText.Text);
+        Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
+            System.Windows.Automation.AutomationProperties.GetLiveSetting(page.CheckStatusText));
         Assert.True(Shown(page.CheckList));
         Assert.Equal(["gcloud installed", "Vertex AI permission on my-gcp-project"], page.CheckList.RowsForTest.Select(r => r.Label));
         Assert.False(page.CheckButton.IsEnabled);

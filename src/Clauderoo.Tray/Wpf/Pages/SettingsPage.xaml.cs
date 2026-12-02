@@ -150,7 +150,7 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
                 (uri, header, ct) => ImportSource.FetchAsync(uri, header, ct: ct),
                 (json, force) => _s.Pm.PreviewImport(json, force),
                 import);
-            return WpfHost.ShowDialog(dialog, OwnerHandle()) == true ? dialog.Result : null;
+            return dialog.ShowAsDialog(OwnerHandle()) == true ? dialog.Result : null;
         };
         PickRemovedCopy = purge => RemovedProfilesDialog.Pick(new Owner(OwnerHandle()), () => _s.Pm.ListRemoved(), purge);
         ShowConnectClaude = () => UseFromClaudeDialog.ShowFor(new Owner(OwnerHandle()));

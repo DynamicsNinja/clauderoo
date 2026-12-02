@@ -239,6 +239,37 @@ public class WpfFoundationTests
         }
     });
 
+    [Theory]
+    [InlineData(AppTheme.Light)]
+    [InlineData(AppTheme.Dark)]
+    public void PrimaryButton_Disabled_IsNeutral_NotAFadedAccent(AppTheme theme) => Sta.RunWpf(() =>
+    {
+        ThemeService.Apply(theme);
+        var b = new System.Windows.Controls.Button
+        {
+            Style = (System.Windows.Style)WpfApplication.Current.FindResource("PrimaryButton"), Content = "Create", IsEnabled = false,
+        };
+        var w = new WpfWindow { Content = b, Width = 240, Height = 120 };
+        WpfWindowTestUtil.ShowOffScreen(w);
+        try
+        {
+            var face = (WpfBorder)b.Template.FindName("Face", b);
+            Assert.Equal(BrushColor("Track"), Assert.IsType<SolidColorBrush>(face.Background).Color);
+            Assert.Equal(BrushColor("Mute"), Assert.IsType<SolidColorBrush>(b.Foreground).Color);
+            Assert.Equal(1.0, face.Opacity);
+
+            b.IsEnabled = true;
+            Sta.DoEvents();
+            Assert.Equal(BrushColor("Acc"), Assert.IsType<SolidColorBrush>(face.Background).Color);
+            Assert.Equal(BrushColor("AccTx"), Assert.IsType<SolidColorBrush>(b.Foreground).Color);
+        }
+        finally
+        {
+            w.Close();
+            ThemeService.Apply(AppTheme.Light);
+        }
+    });
+
     // ---------- host ----------
 
     [Fact]

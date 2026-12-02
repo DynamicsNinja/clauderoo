@@ -487,9 +487,10 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         {
             if (SelectedProvider == c.RunningProvider && c.Progress is { Total: > 0 } live)
             {
-                // The count is in the card's title, as the mockup: "Check setup · 5 of 9 done".
+                // The count is in the card's title, as the mockup: "Check setup · 5 of 9 done". The status line
+                // stays, so a screen reader hears that a check is running.
                 CheckTitle.Text = $"Check setup · {live.Done} of {live.Total} done";
-                ShowStatus(null, "", none: true);
+                ShowStatus(null, "Checking…");
                 ShowCheckList(live.Rows, live: true);
             }
             else
@@ -515,6 +516,7 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
     // The status line: a glyph by status (ⓘ for none), coloured as the check rows.
     private void ShowStatus(CheckStatus? status, string text, bool none = false)
     {
+        var changed = CheckStatusText.Text != text;
         CheckStatusText.Text = text;
         CheckStatusRow.Visibility = Vis(!none && text.Length > 0);
         var (glyph, brush) = status switch
@@ -526,6 +528,10 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         };
         CheckStatusGlyph.Text = glyph;
         CheckStatusGlyph.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        // The line is a polite live region: say the new text (WPF doesn't raise the event by itself).
+        if (changed && text.Length > 0 && !none)
+            System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(CheckStatusText)?
+                .RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
     }
 
     private void ShowCheckList(IReadOnlyList<CheckItem>? items, bool live = false)

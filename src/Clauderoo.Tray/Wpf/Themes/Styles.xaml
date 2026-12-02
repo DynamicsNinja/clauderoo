@@ -203,8 +203,11 @@
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Strong}" />
                         </Trigger>
+                        <!-- Disabled: a neutral face (a faded accent read as a dim orange or blue). -->
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Face" Property="Opacity" Value="0.5" />
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Track}" />
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Track}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Mute}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

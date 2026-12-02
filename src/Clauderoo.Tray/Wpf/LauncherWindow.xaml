@@ -203,14 +203,19 @@
                         AutomationProperties.Name="VS Code, Ctrl+Enter">
                     <StackPanel Orientation="Horizontal">
                         <AccessText Text="_VS Code" VerticalAlignment="Center" />
-                        <Border Style="{StaticResource KeyChip}"><TextBlock Text="Ctrl+↵" /></Border>
+                        <Border Style="{StaticResource KeyChip}">
+                            <!-- The Enter glyph from the icon font sits on the text's baseline; the ↵ character doesn't. -->
+                            <TextBlock><Run Text="Ctrl+" /><Run Text="&#xE751;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" /></TextBlock>
+                        </Border>
                     </StackPanel>
                 </Button>
                 <Button x:Name="Terminal" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" IsDefault="True"
                         Margin="0,0,8,0" TabIndex="4" AutomationProperties.Name="Terminal, Enter">
                     <StackPanel Orientation="Horizontal">
                         <AccessText Text="_Terminal" VerticalAlignment="Center" />
-                        <Border Style="{StaticResource KeyChip}"><TextBlock Text="↵" /></Border>
+                        <Border Style="{StaticResource KeyChip}">
+                            <TextBlock Text="&#xE751;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" />
+                        </Border>
                     </StackPanel>
                 </Button>
                 <Label Content="_Previous" Target="{Binding ElementName=Previous}" VerticalAlignment="Center" Padding="0"

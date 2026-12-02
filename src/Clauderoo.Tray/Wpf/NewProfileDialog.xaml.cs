@@ -45,12 +45,13 @@ internal partial class NewProfileDialog : ClauderooWindow
         Update();
     }
 
-    private bool _shownAsDialog; // set when the window opens modally: only then can DialogResult be set
+    private bool _shownAsDialog; // set by ShowAsDialog: only a modal window can set DialogResult
 
-    protected override void OnContentRendered(EventArgs e)
+    /// <summary>Shows the window as a modal dialog owned by <paramref name="owner"/>; true when Create was clicked.</summary>
+    internal bool? ShowAsDialog(IntPtr owner = default, Backdrop backdrop = Backdrop.Mica)
     {
-        base.OnContentRendered(e);
-        _shownAsDialog = System.Windows.Interop.ComponentDispatcher.IsThreadModal; // ShowDialog has pushed its modal state
+        _shownAsDialog = true;
+        return WpfHost.ShowDialog(this, owner, backdrop);
     }
 
     // Esc cancels from anywhere in the window (the Cancel button's IsCancel does the same); handled here so it runs once.
@@ -105,6 +106,6 @@ internal partial class NewProfileDialog : ClauderooWindow
         var dlg = new NewProfileDialog(existingNames);
         if (owner == IntPtr.Zero) dlg.Topmost = true;
         else dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        return WpfHost.ShowDialog(dlg, owner) == true ? dlg.Model.Result : null;
+        return dlg.ShowAsDialog(owner) == true ? dlg.Model.Result : null;
     }
 }

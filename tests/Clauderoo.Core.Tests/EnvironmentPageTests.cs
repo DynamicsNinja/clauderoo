@@ -271,13 +271,25 @@ public class EnvironmentPageTests
             Sta.DoEvents();
             var page = (EnvironmentPage)w.Model.Page!;
             var buttons = MainShellTests.Visible<Button>(page.TableForTest)
-                .Where(b => MainShellTests.AutomationProperties(b) == "Remove variable").ToList();
-            Assert.Equal(2, buttons.Count); // A and B; the empty last row has no ✕
+                .Where(b => MainShellTests.AutomationProperties(b).StartsWith("Remove variable", StringComparison.Ordinal)).ToList();
+            // A and B, each named for its variable; the empty last row has no ✕.
+            Assert.Equal(["Remove variable A", "Remove variable B"], buttons.Select(MainShellTests.AutomationProperties));
+            Assert.Equal(Visibility.Visible, page.RemoveButtonForTest.Visibility);
             MainShellTests.Invoke(buttons[0]);
 
             Assert.Equal(["B", ""], page.Model.Rows.Select(r => r.Name));
             Assert.True(page.IsDirty);
             Assert.True(w.Model.SaveRevertVisible);
+
+            // No variable left: nothing for "Remove variable" to do, so it goes.
+            page.Model.Remove(page.Model.Rows[0]);
+            Sta.DoEvents();
+            Assert.Equal(Visibility.Collapsed, page.RemoveButtonForTest.Visibility);
+
+            // The home profile has no table, and no "Remove variable".
+            var homePage = new EnvironmentPage(new ShellServices(pm) { TryRunning = _ => [] });
+            homePage.Load("personal");
+            Assert.Equal(Visibility.Collapsed, homePage.RemoveButtonForTest.Visibility);
         }
         finally { w.Close(); }
     });

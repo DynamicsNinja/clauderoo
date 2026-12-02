@@ -62,8 +62,9 @@
             </DockPanel>
         </Border>
         <DockPanel Margin="0,4,0,2">
+            <!-- Clear of the page's scrollbar, which sits over the right edge. -->
             <ComboBox x:Name="AddProfile" DockPanel.Dock="Right" Visibility="Collapsed" MinWidth="120" VerticalAlignment="Center"
-                      AutomationProperties.Name="Profile to add the folder to" />
+                      Margin="0,0,8,0" AutomationProperties.Name="Profile to add the folder to" />
             <TextBlock x:Name="Heading" Text="Projects that use this profile" Foreground="{DynamicResource Strong}" Margin="2,0,8,0"
                        VerticalAlignment="Center" />
         </DockPanel>

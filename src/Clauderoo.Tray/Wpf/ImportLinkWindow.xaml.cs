@@ -23,7 +23,7 @@ internal partial class ImportLinkWindow : ClauderooWindow
     private string? _json; // the downloaded text of the last successful Preview, while the inputs still match it
     private bool _busy;
     private bool _closing;
-    private bool _shownAsDialog; // set when the window opens modally: only then can DialogResult be set
+    private bool _shownAsDialog; // set by ShowAsDialog: only a modal window can set DialogResult
 
     /// <summary>What Import did; null until it succeeds (and when the window is cancelled).</summary>
     internal ImportResult? Result { get; private set; }
@@ -49,10 +49,11 @@ internal partial class ImportLinkWindow : ClauderooWindow
         ImportButton.Click += (_, _) => Import();
     }
 
-    protected override void OnContentRendered(EventArgs e)
+    /// <summary>Shows the window as a modal dialog owned by <paramref name="owner"/>; true when Import was done.</summary>
+    internal bool? ShowAsDialog(IntPtr owner = default, Backdrop backdrop = Backdrop.Mica)
     {
-        base.OnContentRendered(e);
-        _shownAsDialog = System.Windows.Interop.ComponentDispatcher.IsThreadModal; // ShowDialog has pushed its modal state
+        _shownAsDialog = true;
+        return WpfHost.ShowDialog(this, owner, backdrop);
     }
 
     protected override void OnClosed(EventArgs e)

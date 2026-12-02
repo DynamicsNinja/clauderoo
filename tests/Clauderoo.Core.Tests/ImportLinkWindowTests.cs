@@ -426,7 +426,7 @@ public class ImportLinkWindowTests
         dlg.LinkForTest = Link;
         await dlg.PreviewForTest();
         _ = dlg.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => dlg.ImportForTest()); // fire and forget: runs inside ShowDialog's loop
-        var ok = WpfHost.ShowDialog(dlg, default, Backdrop.None);
+        var ok = dlg.ShowAsDialog(default, Backdrop.None);
         Assert.True(ok);
         Assert.NotNull(dlg.ResultForTest);
     });

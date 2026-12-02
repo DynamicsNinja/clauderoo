@@ -315,6 +315,22 @@ public class LauncherWindowTests : IDisposable
     });
 
     [Fact]
+    public void KeyChips_UseTheIconFontsEnterGlyph() => Sta.RunWpf(() =>
+    {
+        // The ↵ character sat above the baseline; the icon font's Enter glyph doesn't.
+        var f = Make();
+        foreach (var (name, before) in new[] { ("Terminal", ""), ("Code", "Ctrl+") })
+        {
+            var chip = ((System.Windows.Controls.Button)f.FindName(name)).Content as System.Windows.Controls.StackPanel;
+            var text = Assert.IsType<System.Windows.Controls.TextBlock>(Assert.IsType<System.Windows.Controls.Border>(chip!.Children[1]).Child);
+            var runs = text.Inlines.OfType<System.Windows.Documents.Run>().ToList();
+            Assert.Equal(before + "", string.Concat(runs.Select(r => r.Text)));
+            var glyph = runs.Single(r => r.Text == "");
+            Assert.Equal("Segoe Fluent Icons, Segoe MDL2 Assets", glyph.FontFamily.Source);
+        }
+    });
+
+    [Fact]
     public void Escape_Closes_Unless_ALaunchIsRunning() => Sta.RunWpf(() =>
     {
         var gate = Gate();

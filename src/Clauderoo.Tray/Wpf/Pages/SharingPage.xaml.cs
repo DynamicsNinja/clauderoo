@@ -8,13 +8,6 @@ namespace Clauderoo.Tray;
 /// <summary>The words the Sharing page uses for a shared item's state.</summary>
 internal static class SharingText
 {
-    public static string Kind(SharedKind k) => k switch
-    {
-        SharedKind.Folder => "Folder",
-        SharedKind.File => "File",
-        _ => "MCP servers",
-    };
-
     public static string State(SharedItemStatus s) => s.State switch
     {
         ShareState.Owned => "Own copy",
@@ -46,7 +39,6 @@ internal static class SharingText
 internal sealed record SharingToggleRow(SharedItemStatus Status, string Profile)
 {
     public string Item => Status.Item;
-    public string Kind => SharingText.Kind(Status.Kind);
     public bool Shared => Status.State != ShareState.Owned;
     public string Label => Shared ? "Shared" : "Own";
     public string How => SharingText.State(Status);
@@ -139,11 +131,37 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
         Items.ItemsSource = _status.Select(s => new SharingToggleRow(s, _name!)).ToList();
     }
 
-    // Shows what Core says now (the switches go back to it after a cancel, a failure or a no-op).
-    private void Reload()
+    // Shows what Core says now (the switches go back to it after a cancel, a failure or a no-op). The rows are made
+    // again, so the keyboard focus goes back to the same row's switch (refocus: the row focused before a write).
+    private void Reload(string? refocus = null)
     {
+        refocus ??= FocusedItem();
         try { Fill(); }
         catch (Exception e) when (e is ClauderooException or IOException or UnauthorizedAccessException) { ShowFailure(e.Message); }
+        if (refocus != null) FocusToggle(refocus);
+    }
+
+    // The item whose switch has the keyboard focus, if one has.
+    private string? FocusedItem() =>
+        System.Windows.Input.Keyboard.FocusedElement is Wpf.Ui.Controls.ToggleSwitch { DataContext: SharingToggleRow row } t
+        && Items.IsAncestorOf(t) ? row.Item : null;
+
+    // Once the new rows are laid out: the switch of item takes the focus.
+    private void FocusToggle(string item) =>
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            if (_unloaded) return;
+            Toggles(Items).FirstOrDefault(t => t.DataContext is SharingToggleRow r && r.Item == item)?.Focus();
+        });
+
+    private static IEnumerable<Wpf.Ui.Controls.ToggleSwitch> Toggles(DependencyObject parent)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is Wpf.Ui.Controls.ToggleSwitch t) yield return t;
+            foreach (var d in Toggles(child)) yield return d;
+        }
     }
 
     // ---------- actions (the same as the Sharing window's) ----------
@@ -196,6 +214,7 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
     internal async Task RunAsync(Func<SyncReport> write, string done)
     {
         _busy = true;
+        var refocus = FocusedItem(); // disabling the rows takes the focus away
         Items.IsEnabled = false; // the rows keep what the user just did until the write is done
         Cursor = System.Windows.Input.Cursors.Wait;
         var wrote = false;
@@ -219,7 +238,7 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
             if (!_unloaded)
             {
                 Cursor = null;
-                Reload(); // whatever Core says now, so a failed write puts the switch back
+                Reload(refocus); // whatever Core says now, so a failed write puts the switch back
             }
             // Whatever was saved shows in the sidebar, the header and the tab captions.
             if (wrote) _s.ProfilesChanged();
