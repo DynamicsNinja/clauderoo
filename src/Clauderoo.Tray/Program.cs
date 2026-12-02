@@ -16,6 +16,10 @@ static class Program
             return ShortcutLaunch.RunHidden(args);
         }
 
+        // Measurement switches (--measure-start, --sample-window; see GateSwitches): before the mutex, so they run next to
+        // the user's own tray, and never on the user's clauderoo home.
+        if (GateSwitches.TryRun(args) is { } gateExit) return gateExit;
+
         var manage = args.Any(a => string.Equals(a, "--manage", StringComparison.OrdinalIgnoreCase));
 
         var restarted = args.Any(a => string.Equals(a, Clauderoo.Core.TrayInstance.RestartedArgument, StringComparison.OrdinalIgnoreCase));
@@ -32,27 +36,24 @@ static class Program
 
         Clauderoo.Core.AppLog.Start(Clauderoo.Core.ClauderooPaths.ForCurrentUser(), "tray");
         ApplicationConfiguration.Initialize();
-        StartWpf();
+        StartWpf(Clauderoo.Core.ClauderooPaths.ForCurrentUser());
         using var context = new TrayContext(openProfiles: manage);
         Application.Run(context);
         return 0;
     }
 
     /// <summary>
-    /// The WPF side (see WpfHost), on this thread, in the saved theme. A failure is logged and the tray carries on:
-    /// the WinForms windows don't need it.
+    /// The saved theme, for the WPF side (see WpfHost). WPF itself isn't started here: it starts on the first
+    /// WpfHost.ShowModeless or ShowDialog, so it adds nothing to the tray's start (see the gate,
+    /// docs/superpowers/plans/2026-12-02-modern-ui-gate.md). A failure is logged and the tray carries on.
     /// </summary>
-    private static void StartWpf()
+    internal static void StartWpf(Clauderoo.Core.ClauderooPaths paths)
     {
         string? theme = null;
-        try { theme = Clauderoo.Core.ConfigStore.Load(Clauderoo.Core.ClauderooPaths.ForCurrentUser())?.Theme; }
+        try { theme = Clauderoo.Core.ConfigStore.Load(paths)?.Theme; }
         catch (Exception e) when (e is Clauderoo.Core.ClauderooException or IOException or UnauthorizedAccessException) { /* System */ }
-        try
-        {
-            ThemeService.Apply(ThemeService.Parse(theme));
-            WpfHost.EnsureStarted();
-        }
-        catch (Exception e) { Clauderoo.Core.AppLog.Warn($"Tray: starting WPF failed: {e.GetType().Name}: {e.Message}"); }
+        try { ThemeService.Apply(ThemeService.Parse(theme)); }
+        catch (Exception e) { Clauderoo.Core.AppLog.Warn($"Tray: setting the WPF theme failed: {e.GetType().Name}: {e.Message}"); }
     }
 
     private static bool WaitFor(Mutex mutex, TimeSpan timeout)

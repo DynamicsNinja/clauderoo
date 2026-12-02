@@ -11,7 +11,7 @@ sealed class TrayContext : ApplicationContext
     private static readonly string[] SharedFileNames = ["settings.json", "CLAUDE.md", "keybindings.json"];
     private static readonly TimeSpan NoticeGap = TimeSpan.FromSeconds(10);
 
-    private readonly ClauderooPaths _paths = ClauderooPaths.ForCurrentUser();
+    private readonly ClauderooPaths _paths;
     private readonly ProfileManager _pm;
     private readonly NotifyIcon _icon;
     private readonly ContextMenuStrip _menu = new();
@@ -62,14 +62,22 @@ sealed class TrayContext : ApplicationContext
 
     private sealed record ConfigError(ConfigIssue Issue, string Headline, string Detail, string Message);
 
-    public TrayContext(bool openProfiles = false)
+    /// <param name="isolatedHome">
+    /// Only for the start-time measurement (GateSwitches' --measure-start): the tray runs on this throwaway home instead
+    /// of the user's, keeps its Windows Terminal fragment there, and doesn't listen for --manage or `cr upgrade`'s
+    /// restart, which belong to the user's own tray.
+    /// </param>
+    public TrayContext(bool openProfiles = false, ClauderooPaths? isolatedHome = null)
     {
+        _paths = isolatedHome ?? ClauderooPaths.ForCurrentUser();
         _launcherHotkey = new LauncherHotkeyController(_hotkey, ReportHotkeyNotice,
             now => QueueNotices([TrayText.HotkeyChanged(now)], now: true));
         if (SynchronizationContext.Current == null)
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         _ui = SynchronizationContext.Current!;
-        _pm = new ProfileManager(_paths, new WindowsEnvStore(), () => DateTime.Now) { WtFragmentFile = WtFragment.DefaultFile() };
+        _pm = new ProfileManager(_paths, new WindowsEnvStore(), () => DateTime.Now) {
+            WtFragmentFile = isolatedHome == null ? WtFragment.DefaultFile() : Path.Combine(isolatedHome.Root, "wt-fragment.json"),
+        };
         _owner = new OwnerWindow(() => Guard(() => UpdateStatus(forceIcon: true)));
 
         var version = typeof(TrayContext).Assembly.GetName().Version?.ToString(3) ?? "0";
@@ -147,9 +155,11 @@ sealed class TrayContext : ApplicationContext
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
         // `clauderoow.exe --manage` from another process arrives here (on a background thread).
-        _manageSignal = ManageSignal.Listen(() => Post(() => Guard(ShowProfiles)));
+        _manageSignal = isolatedHome != null ? new EventWaitHandle(false, EventResetMode.AutoReset)
+            : ManageSignal.Listen(() => Post(() => Guard(ShowProfiles)));
         // `cr upgrade` installed a new version: hand over to it.
-        _restartSignal = ManageSignal.ListenRestart(() => Post(() => Guard(RestartSelf)));
+        _restartSignal = isolatedHome != null ? new EventWaitHandle(false, EventResetMode.AutoReset)
+            : ManageSignal.ListenRestart(() => Post(() => Guard(RestartSelf)));
         if (openProfiles) Post(() => Guard(ShowProfiles));
 
         // Learn the current problems right away (quietly: icon and tooltip only) instead of waiting for a change.

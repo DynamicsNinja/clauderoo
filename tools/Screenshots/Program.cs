@@ -2,6 +2,9 @@
 //
 //   dotnet run --project tools/Screenshots               -> writes docs/images/*.png
 //   dotnet run --project tools/Screenshots -- <out dir>  -> writes to another directory
+//   dotnet run --project tools/Screenshots -- --wpf <out dir>
+//                                                        -> only the new WPF windows, in both themes at 100%, 150% and
+//                                                           200% (never into docs/images until the new look ships)
 //
 // Safety: nothing here touches your own clauderoo or Claude setup. The tool creates a fresh temp "home" folder, then
 // re-runs itself as a child process whose USERPROFILE, HOME, HOMEDRIVE/HOMEPATH, APPDATA and LOCALAPPDATA point into
@@ -29,9 +32,15 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Length == 3 && args[0] == "--render") return Renderer.Run(args[1], args[2]);
+        if (args.Length is 3 or 4 && args[0] == "--render") return Renderer.Run(args[1], args[2], wpf: args.Length == 4 && args[3] == "--wpf");
 
+        var wpf = args.Length > 0 && args[0] == "--wpf";
+        if (wpf) args = args[1..];
+        if (wpf && args.Length == 0) { Console.Error.WriteLine("--wpf needs an output folder."); return 2; }
         var outDir = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(RepoRoot(), "docs", "images"));
+        // The WPF windows are the new look in progress: their pictures go to a scratch folder, not the README's.
+        if (wpf && string.Equals(outDir.TrimEnd('\\'), Path.Combine(RepoRoot(), "docs", "images"), StringComparison.OrdinalIgnoreCase))
+        { Console.Error.WriteLine("The WPF windows aren't written into docs/images yet: pass another folder."); return 2; }
         var home = Path.Combine(Path.GetTempPath(), "clauderoo-shots-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(home);
         try
@@ -40,6 +49,7 @@ static class Program
             psi.ArgumentList.Add("--render");
             psi.ArgumentList.Add(home);
             psi.ArgumentList.Add(outDir);
+            if (wpf) psi.ArgumentList.Add("--wpf");
             psi.Environment["USERPROFILE"] = home;
             psi.Environment["HOME"] = home;
             psi.Environment["HOMEDRIVE"] = Path.GetPathRoot(home)!.TrimEnd('\\');
@@ -88,7 +98,7 @@ static class Renderer
     const string Email = "someone@example.com";
     static string _out = "";
 
-    public static int Run(string home, string outDir)
+    public static int Run(string home, string outDir, bool wpf = false)
     {
         _out = outDir;
         home = Path.GetFullPath(home);
@@ -113,6 +123,13 @@ static class Renderer
         // ---- start like the tray ----
         ApplicationConfiguration.Initialize();
         Directory.CreateDirectory(outDir);
+
+        if (wpf)
+        {
+            WpfWindows();
+            Console.WriteLine($"Done: {outDir}");
+            return 0;
+        }
 
         var world = World.Create(paths);
         if (!Under(world.Pm.Paths.Root)) return Abort("The profile manager isn't in the temp home.");
@@ -293,6 +310,62 @@ static class Renderer
             }
         }
         Save(canvas, "shortcut-icons.png");
+    }
+
+    // ---------- WPF windows ----------
+
+    static readonly double[] WpfScales = [1.0, 1.5, 2.0];
+
+    /// <summary>Every WPF window, in both themes, at 100%, 150% and 200%: name-light.png, name-light@150.png, …</summary>
+    static void WpfWindows()
+    {
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            // WPF starts lazily (on the first ShowModeless or ShowDialog), but a window's StaticResources need the
+            // application's resources when it's constructed: start it first.
+            WpfHost.EnsureStarted();
+            var suffix = theme == AppTheme.Dark ? "dark" : "light";
+            foreach (var scale in WpfScales)
+            {
+                // The gate's fixture (deleted in T18): every Styles.xaml key.
+                var w = new SampleWindow();
+                ShootWpf(w, $"sample-{suffix}.png", () => { w.First.Text = "abc"; w.Second.Text = "x"; }, scale);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Shows <paramref name="w"/> off screen as the tray does (WpfHost.ShowModeless), runs <paramref name="setUp"/>,
+    /// renders it at <paramref name="dpiScale"/> (1.0, 1.5 or 2.0: file, file@150, file@200) and closes it. Rendered with
+    /// RenderTargetBitmap, which can't see the Mica or Acrylic material, so the window is shown on the plain bg token.
+    /// It's the window's client area, title bar included for a FluentWindow; not the DWM frame or shadow.
+    /// </summary>
+    static void ShootWpf(System.Windows.Window w, string file, Action setUp, double dpiScale)
+    {
+        w.ShowInTaskbar = false;
+        w.ShowActivated = false;
+        w.WindowStartupLocation = System.Windows.WindowStartupLocation.Manual;
+        w.Left = -20000;
+        w.Top = -20000;
+        WpfHost.ShowModeless(w, Backdrop.None);
+        Pump(() => false, 300);
+        setUp();
+        Pump(() => false, 400);
+        w.UpdateLayout();
+        var width = (int)Math.Ceiling(w.ActualWidth * dpiScale);
+        var height = (int)Math.Ceiling(w.ActualHeight * dpiScale);
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96 * dpiScale, 96 * dpiScale,
+            System.Windows.Media.PixelFormats.Pbgra32);
+        rtb.Render(w);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+        var name = dpiScale == 1.0 ? file
+            : Path.GetFileNameWithoutExtension(file) + "@" + (int)Math.Round(dpiScale * 100) + Path.GetExtension(file);
+        using (var stream = File.Create(Path.Combine(_out, name))) encoder.Save(stream);
+        Console.WriteLine($"{name}  {width}x{height}");
+        w.Close();
+        Pump(() => false, 100);
     }
 
     // ---------- show, capture, close ----------
