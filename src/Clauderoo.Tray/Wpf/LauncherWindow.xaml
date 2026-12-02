@@ -1,0 +1,227 @@
+<!-- The folder launcher (Ctrl+Alt+C): a borderless palette on Acrylic, as mockup S.launch: search on top, the profile
+     filter on the left, the folders on the right, Previous and Terminal / VS Code at the bottom. -->
+<local:ClauderooWindow x:Class="Clauderoo.Tray.LauncherWindow" x:ClassModifier="internal"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:local="clr-namespace:Clauderoo.Tray"
+                 Title="clauderoo - Open a folder" Width="720" Height="440" MinWidth="480" MinHeight="300"
+                 WindowStyle="None" ResizeMode="CanResize" ExtendsContentIntoTitleBar="True"
+                 WindowStartupLocation="Manual" ShowInTaskbar="True" UseLayoutRounding="True">
+    <local:ClauderooWindow.Resources>
+        <!-- A list row: selected on Sel; in the light theme the profile pane (ListBox Tag="bar") also gets the accent bar. -->
+        <Style x:Key="LauncherItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource Tx}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Margin" Value="0,0,0,1" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid>
+                            <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Acc}"
+                                    CornerRadius="5" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="Bar" Visibility="Collapsed" Width="3" HorizontalAlignment="Left" Margin="0,9"
+                                    CornerRadius="3" Background="{DynamicResource Acc}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Strong}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Face" Property="BorderThickness" Value="1" />
+                            </Trigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="False" />
+                                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="bar" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+                            </MultiDataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A small key cap inside a button's label (the colour follows the button's text). -->
+        <Style x:Key="KeyChip" TargetType="Border">
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="Padding" Value="5,0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="BorderBrush" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}" />
+            <Setter Property="TextElement.FontSize" Value="11" />
+            <Setter Property="TextElement.FontFamily" Value="{DynamicResource MonoFont}" />
+        </Style>
+
+        <Style x:Key="SubText" TargetType="TextBlock" BasedOn="{StaticResource MonoText}">
+            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
+        <!-- The All profiles entry has a star instead of an avatar. -->
+        <Style x:Key="ProfileAvatar" TargetType="ContentControl" BasedOn="{StaticResource Avatar}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsAll}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="AllStar" TargetType="TextBlock">
+            <Setter Property="Text" Value="★" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsAll}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="MissingName" TargetType="TextBlock">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Missing}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="ProfileTemplate">
+            <DockPanel LastChildFill="True">
+                <Grid DockPanel.Dock="Left" Width="28" Margin="0,0,10,0">
+                    <ContentControl Style="{StaticResource ProfileAvatar}" Content="{Binding Name}" HorizontalAlignment="Center"
+                                    Background="{Binding Name, Converter={x:Static local:ProfileColors.Converter}}" />
+                    <TextBlock Style="{StaticResource AllStar}" />
+                </Grid>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource SubText}" />
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
+
+        <DataTemplate x:Key="FolderTemplate">
+            <DockPanel LastChildFill="True">
+                <Grid DockPanel.Dock="Left" Width="28" Margin="0,0,10,0">
+                    <ContentControl Style="{StaticResource Avatar}" Content="{Binding Profile}" HorizontalAlignment="Center"
+                                    Background="{Binding Profile, Converter={x:Static local:ProfileColors.Converter}}" />
+                </Grid>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding LastUsed}" Style="{StaticResource SubText}" Margin="12,0,0,0"
+                           VerticalAlignment="Center" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Style="{StaticResource MissingName}" />
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource SubText}" />
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
+    </local:ClauderooWindow.Resources>
+
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Search; the strip around the box drags the window. -->
+        <Border x:Name="Header" Grid.Row="0" BorderBrush="{DynamicResource Bd}" BorderThickness="0,0,0,1" Padding="16,10,12,10"
+                Background="Transparent">
+            <DockPanel>
+                <Border DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" Padding="6,1" CornerRadius="4" BorderThickness="1"
+                        Background="{DynamicResource Surf2}" BorderBrush="{DynamicResource Bd2}">
+                    <TextBlock Text="Esc" Style="{StaticResource MonoText}" FontSize="11" Foreground="{DynamicResource Sub}" />
+                </Border>
+                <TextBlock DockPanel.Dock="Left" Text="⌕" FontSize="16" Foreground="{DynamicResource Mute}" VerticalAlignment="Center"
+                           Margin="0,0,8,0" />
+                <!-- A plain TextBox with a bare template: WPF-UI's draws an underline that would stop short of the Esc chip. -->
+                <Grid>
+                    <TextBox x:Name="Search" AutomationProperties.Name="Search folders" Background="Transparent" BorderThickness="0"
+                             FontSize="14" Padding="0,6" TabIndex="0" Foreground="{DynamicResource Strong}"
+                             CaretBrush="{DynamicResource Strong}" VerticalContentAlignment="Center">
+                        <TextBox.Template>
+                            <ControlTemplate TargetType="TextBox">
+                                <ScrollViewer x:Name="PART_ContentHost" Padding="{TemplateBinding Padding}" Focusable="False" />
+                            </ControlTemplate>
+                        </TextBox.Template>
+                    </TextBox>
+                    <TextBlock Text="Search folders" FontSize="14" IsHitTestVisible="False" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Mute}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text.Length, ElementName=Search}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ProfilesColumn" Width="190" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" BorderBrush="{DynamicResource Bd}" BorderThickness="0,0,1,0" Padding="6">
+                <ListBox x:Name="Profiles" Tag="bar" AutomationProperties.Name="Profiles" TabIndex="1" Background="Transparent"
+                         BorderThickness="0" ItemContainerStyle="{StaticResource LauncherItem}"
+                         ItemTemplate="{StaticResource ProfileTemplate}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+            </Border>
+            <Grid Grid.Column="1" Margin="6">
+                <ListBox x:Name="Folders" AutomationProperties.Name="Folders" TabIndex="2" Background="Transparent" BorderThickness="0"
+                         ItemContainerStyle="{StaticResource LauncherItem}" ItemTemplate="{StaticResource FolderTemplate}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+                <TextBlock x:Name="Hint" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"
+                           HorizontalAlignment="Center" Foreground="{DynamicResource Sub}" Margin="24,0" />
+            </Grid>
+        </Grid>
+
+        <TextBlock x:Name="Status" Grid.Row="2" Visibility="Collapsed" Margin="16,6,16,6" TextWrapping="Wrap"
+                   Foreground="{DynamicResource Tx}" AutomationProperties.LiveSetting="Assertive" />
+
+        <Border Grid.Row="3" BorderBrush="{DynamicResource Bd}" BorderThickness="0,1,0,0" Padding="14,10">
+            <DockPanel>
+                <Button x:Name="Code" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" TabIndex="5"
+                        AutomationProperties.Name="VS Code, Ctrl+Enter">
+                    <StackPanel Orientation="Horizontal">
+                        <AccessText Text="_VS Code" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource KeyChip}"><TextBlock Text="Ctrl+↵" /></Border>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="Terminal" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" IsDefault="True"
+                        Margin="0,0,8,0" TabIndex="4" AutomationProperties.Name="Terminal, Enter">
+                    <StackPanel Orientation="Horizontal">
+                        <AccessText Text="_Terminal" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource KeyChip}"><TextBlock Text="↵" /></Border>
+                    </StackPanel>
+                </Button>
+                <Label Content="_Previous" Target="{Binding ElementName=Previous}" VerticalAlignment="Center" Padding="0"
+                       Margin="0,0,8,0" DockPanel.Dock="Left" Foreground="{DynamicResource Sub}" />
+                <ComboBox x:Name="Previous" Width="176" Padding="8,5,0,5" HorizontalAlignment="Left" AutomationProperties.Name="Previous conversation"
+                          TabIndex="3">
+                    <ComboBoxItem Content="Resume the last one" />
+                    <ComboBoxItem Content="Ask" />
+                    <ComboBoxItem Content="Start new" />
+                </ComboBox>
+            </DockPanel>
+        </Border>
+    </Grid>
+</local:ClauderooWindow>
