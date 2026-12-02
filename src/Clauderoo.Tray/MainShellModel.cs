@@ -481,10 +481,27 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         if (_prompts.AskNewProfile(_infos.Select(i => i.Name).ToList()) is not { } made) return;
         var name = made.Name;
         var report = _s.Write(() => _pm.Add(name));
-        Reload(name);
-        // Another sign-in: its Account tab, with that provider picked, to be filled in and saved (as the old window).
+        ShowNewProfile(made, report);
+    }
+
+    /// <summary>
+    /// Shows a profile just created (here, or by the tray's New profile…): it's selected; another sign-in opens its
+    /// Account tab with that provider picked, to be filled in and saved (as the old window); the result line says what
+    /// to do next. Asks first when the page shown has unsaved edits: Cancel keeps it (the list still gains the new
+    /// profile) and returns false.
+    /// </summary>
+    public bool ShowNewProfile(NewProfileResult made, SyncReport report)
+    {
+        if (!ConfirmLeave())
+        {
+            ProfilesChanged(); // the sidebar gains it; the page and its edits stay
+            return false;
+        }
+        ClearStatus();
+        Reload(made.Name);
         if (made.Provider != Providers.Login && SelectTab("account")) (Page as IProviderChooser)?.ChooseProvider(made.Provider);
-        ShowResult(report, NewProfileModel.FollowUp(name, made.Provider, canOpenSettings: true));
+        ShowResult(report, NewProfileModel.FollowUp(made.Name, made.Provider, canOpenSettings: true));
+        return true;
     }
 
     /// <summary>Rename… (F2), as the old window's: refused while sessions run; a --force refusal asks "Rename anyway?".</summary>

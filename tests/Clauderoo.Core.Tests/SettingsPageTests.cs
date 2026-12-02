@@ -600,32 +600,39 @@ public class SettingsPageTests
     {
         var (pm, home) = Make();
         using var _h = home;
-        var made = 0;
-        ShellServices Services() { made++; return new ShellServices(pm) { TryRunning = _ => [] }; }
+        var closed = 0;
+        var services = new ShellServices(pm) { TryRunning = _ => [] };
+        UiWindows.Init(services, closed: () => closed++);
+        Assert.Same(services, ShellPages.Services); // one place sets both
         try
         {
             var ready = 0;
-            UiWindows.ShowMain(Services, null, "settings", () => { ready++; return true; });
+            bool Ready() { ready++; return true; }
+            UiWindows.ShowMain(null, "settings", Ready);
             Sta.DoEvents();
             var w = Assert.IsType<MainWindow>(UiWindows.Main);
             Assert.IsType<SettingsPage>(w.Model.Page);
-            UiWindows.ShowAutoSwitch(() => throw new InvalidOperationException("a second window"));
+            UiWindows.ShowMain(null, "auto-switch", Ready);
             Sta.DoEvents();
             Assert.Same(w, UiWindows.Main);
             Assert.Equal("auto-switch", w.Model.PageKey);
-            UiWindows.ShowConversations(() => Task.FromResult<IReadOnlyList<Conversation>>([]), () => pm.List(),
-                (_, _) => Task.FromResult(CopyOutcome.Copied), () => true);
+            UiWindows.ShowConversations(Ready);
             Sta.DoEvents();
             Assert.Same(w, UiWindows.Main);
             Assert.Equal("conversations", w.Model.PageKey);
-            UiWindows.ShowMain(Services, null, "settings", () => { ready++; return true; });
+            UiWindows.ShowProfiles(null, Ready);
+            Sta.DoEvents();
+            Assert.Same(w, UiWindows.Main);
+            Assert.Equal("personal", w.Model.SelectedProfile); // the default, as no profile was shown
+            UiWindows.ShowMain(null, "settings", Ready);
             Sta.DoEvents();
             Assert.Same(w, UiWindows.Main);
             Assert.Equal("settings", w.Model.PageKey);
-            Assert.Equal((1, 1), (made, ready)); // made once; while open, no config check
-            // Closed: forgotten, so the next one is new.
+            Assert.Equal(1, ready); // while open, no config check
+            // Closed: forgotten, so the next one is new; the tray hears of it.
             w.Close();
             Assert.Null(UiWindows.Main);
+            Assert.Equal(1, closed);
         }
         finally
         {
@@ -639,7 +646,8 @@ public class SettingsPageTests
     {
         var (pm, home) = Make();
         using var _h = home;
-        UiWindows.ShowMain(() => new ShellServices(pm) { TryRunning = _ => [] }, null, "settings", () => false);
+        UiWindows.Init(new ShellServices(pm) { TryRunning = _ => [] });
+        UiWindows.ShowMain(null, "settings", () => false);
         Assert.Null(UiWindows.Main);
     });
 

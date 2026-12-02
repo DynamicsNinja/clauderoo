@@ -114,10 +114,34 @@ internal partial class MainWindow : ClauderooWindow
     /// </summary>
     public void Open(string? profile = null, string? page = null)
     {
+        BringToFront();
+        Guard(() => Model.Open(profile, page));
+    }
+
+    /// <summary>The tray's New profile… while the window is open: the window's own (Ctrl+N), in front.</summary>
+    public void NewProfile()
+    {
+        BringToFront();
+        Guard(Model.NewProfile);
+    }
+
+    /// <summary>
+    /// A profile the tray created (see <see cref="MainShellModel.ShowNewProfile"/>), shown in front. False when it
+    /// wasn't (the page shown kept its unsaved edits).
+    /// </summary>
+    public bool ShowNewProfile(NewProfileResult made, SyncReport report)
+    {
+        BringToFront();
+        var shown = false;
+        Guard(() => shown = Model.ShowNewProfile(made, report));
+        return shown;
+    }
+
+    private void BringToFront()
+    {
         if (!IsVisible) WpfHost.ShowModeless(this);
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         if (ShowActivated) Activate();
-        Guard(() => Model.Open(profile, page));
     }
 
     /// <summary>The profile list changed elsewhere (default, auto-switch, a new profile): the window follows.</summary>

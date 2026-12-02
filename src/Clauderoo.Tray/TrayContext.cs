@@ -46,6 +46,7 @@ sealed class TrayContext : ApplicationContext
     private readonly UsageView _usage = new();
     private string? _watchedKey;
     private readonly EventWaitHandle _restartSignal;
+    private readonly ShellServices _services; // the main window's, made once at start (UiWindows.Init)
 
     // Current state: kept between syncs, shown by the icon, tooltip, menu and Problems window.
     private IReadOnlyList<Problem> _problems = [];
@@ -162,6 +163,10 @@ sealed class TrayContext : ApplicationContext
 
         _hotkey.Pressed += () => Guard(OpenLauncher);
         _launcherHotkey.Apply(ReadLauncherHotkey());
+
+        // The one main window's services (every page of it); made now, the window itself on first use.
+        _services = MainServices();
+        UiWindows.Init(_services, closed: Kick); // closing it: pick up what was changed there
 
         _debounce.Tick += (_, _) =>
         {
@@ -432,9 +437,9 @@ sealed class TrayContext : ApplicationContext
 
     /// <summary>The flyout's gear and the short menu's Settings…: the main window's Settings page.</summary>
     private void ShowSettings() =>
-        UiWindows.ShowMain(MainServices, profile: null, page: "settings", ready: () => RequireConfig() != null);
+        UiWindows.ShowMain(profile: null, page: "settings", ready: () => RequireConfig() != null);
 
-    /// <summary>What the main window's pages get from the tray.</summary>
+    /// <summary>What the main window's pages get from the tray (made once, at start).</summary>
     private ShellServices MainServices() =>
         new(_pm)
         {
@@ -443,6 +448,9 @@ sealed class TrayContext : ApplicationContext
             StartSession = StartFromProfiles,
             ShowProblems = () => Guard(ShowProblems),
             AutoSwitchChanged = () => _ = AutoSwitchAsync(),
+            // Conversations: read on a worker thread; Continue copies, then opens a tab resuming it.
+            LoadConversations = () => Task.Run(() => ConversationIndex.List(_pm)),
+            ContinueConversation = ContinueConversation,
             // The tray's: suspends the hotkey while the dialog is open, registers the new one, says when it's in use.
             ChangeLauncherHotkey = owner => ChooseLauncherHotkeyAsync(owner),
             Settings = new SettingsHooks
@@ -510,8 +518,11 @@ sealed class TrayContext : ApplicationContext
     private void SyncOnOpen(ClauderooConfig cfg)
     {
         try { EnsureWatchers(cfg); } catch (Exception e) when (e is IOException or ArgumentException) { }
+        var hotkey = _launcherHotkey.Registered;
         _launcherHotkey.Sync(Hotkey.FromConfig(cfg.LauncherHotkey)); // a hand-edited config.json
-        SyncTheme(cfg);
+        var themed = SyncTheme(cfg);
+        // The Settings page shows both: a clean open page follows the hand edit.
+        if (themed || !Equals(hotkey, _launcherHotkey.Registered)) _services.RaiseConfigChanged();
         RefreshProfiles();
     }
 
@@ -549,8 +560,7 @@ sealed class TrayContext : ApplicationContext
             ChooseLauncherHotkey = () => _ = ChooseLauncherHotkeyAsync(),
             SetTheme = t => _ = SetThemeAsync(t),
             StartFolder = (name, dir) => _ = StartFolderAsync(name, dir),
-            // TODO(T17): open the profile manager on this profile; it can't open on one profile yet.
-            ProfileSettings = _ => Guard(ShowProfiles),
+            ProfileSettings = name => Guard(() => UiWindows.ShowProfiles(name, () => RequireConfig() != null, tab: "account")),
             OpenSettings = () => Guard(ShowSettings),
         };
 
@@ -688,19 +698,11 @@ sealed class TrayContext : ApplicationContext
         return cfg;
     }
 
-    // Single Profiles window: opened on first use, brought to the front afterwards.
-    private void ShowProfiles() =>
-        UiWindows.ShowProfiles(_pm, StartFromProfiles, () => Guard(ShowProblems), _usage, _gate,
-            autoSwitchChanged: () => _ = AutoSwitchAsync(), ready: () => RequireConfig() != null, closed: Kick);
+    // Manage profiles…: the main window on the profile shown (or the default); made on first use.
+    private void ShowProfiles() => UiWindows.ShowProfiles(null, ready: () => RequireConfig() != null);
 
-    // Single picker window, like Profiles: opened on first use, brought to the front afterwards.
-    private void ShowConversations() =>
-        UiWindows.ShowConversations(
-            // Reads conversation files: on a worker thread, the result comes back to the UI thread.
-            () => Task.Run(() => ConversationIndex.List(_pm)),
-            () => _pm.List(),
-            ContinueConversation,
-            ready: () => RequireConfig() != null);
+    // The main window's Conversations page.
+    private void ShowConversations() => UiWindows.ShowConversations(ready: () => RequireConfig() != null);
 
     // Copies the conversation into the chosen profile (worker thread), then opens a new tab running
     // `clauderoo run <profile> -- --resume <id>` in the conversation's own folder; that tab injects a token profile's
@@ -955,11 +957,13 @@ sealed class TrayContext : ApplicationContext
         catch (Exception e) { ReportError(e); }
     }
 
-    /// <summary>A hand-edited config.json: the WPF windows follow its theme.</summary>
-    private static void SyncTheme(ClauderooConfig cfg)
+    /// <summary>A hand-edited config.json: the WPF windows follow its theme. True when it changed.</summary>
+    private static bool SyncTheme(ClauderooConfig cfg)
     {
         var theme = ThemeService.Parse(cfg.Theme);
-        if (theme != ThemeService.Setting) ThemeService.Apply(theme);
+        if (theme == ThemeService.Setting) return false;
+        ThemeService.Apply(theme);
+        return true;
     }
 
     // ---------- auto-switch ----------
@@ -1024,6 +1028,7 @@ sealed class TrayContext : ApplicationContext
             case Decision.SwitchTo to:
                 RefreshProfiles();
                 UiWindows.RefreshProfilesList();
+                _services.RaiseConfigChanged(); // the Auto-switch page's Last switch
                 Balloon(TrayText.AutoSwitchBalloon(to.Reason, to.Profile), ToolTipIcon.Info);
                 if (o.Report != null) QueueNotices(o.Report.Notices); // after the switch balloon, not over it
                 Kick();
@@ -1056,24 +1061,35 @@ sealed class TrayContext : ApplicationContext
                 settings.Enabled = on;
                 return settings;
             }));
+            _services.RaiseConfigChanged(); // a clean Auto-switch page shows it
             QueueNotices([TrayText.AutoSwitchToggled(s)], now: true);
             if (on) _ = AutoSwitchAsync();
         }
         catch (Exception e) { ReportError(e); }
     }
 
+    /// <summary>
+    /// The tray's New profile…, the same path as the main window's: the dialog, then the new profile shown in the main
+    /// window (another sign-in on its Account tab, with that provider picked) with what to do next. While the window is
+    /// open it's the window's own New profile. Only when the window kept a page's unsaved edits is it a balloon.
+    /// </summary>
     private async Task NewProfileAsync()
     {
         try
         {
             if (RequireConfig() is not { } cfg) return;
+            if (UiWindows.NewProfileInMain())
+            {
+                RefreshProfiles();
+                Kick();
+                return;
+            }
             if (NewProfileDialog.Ask(cfg.Profiles.Keys) is not { } made) return;
             var name = made.Name;
-            var report = await _gate.RunAsync(() => _pm.Add(name));
-            UiWindows.RefreshProfilesList();
+            var report = await _gate.RunAsync(() => _pm.Add(name)); // resumes on the UI thread
             RefreshProfiles();
-            var created = NewProfileModel.FollowUp(name, made.Provider, canOpenSettings: false);
-            QueueNotices([created, .. report.Notices], now: true);
+            if (!UiWindows.ShowNewProfile(made, report, ready: () => true))
+                QueueNotices([NewProfileModel.FollowUp(name, made.Provider, canOpenSettings: false), .. report.Notices], now: true);
             Kick();
         }
         catch (Exception e) { ReportError(e); }

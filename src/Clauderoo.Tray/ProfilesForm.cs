@@ -2230,11 +2230,7 @@ sealed class ProfilesForm : Form
         try
         {
             ClearResult();
-            UiWindows.ShowAutoSwitch(() => new ShellServices(_pm)
-            {
-                Usage = _usageView, Gate = _gate, StartSession = _startSession, ShowProblems = _showProblems,
-                AutoSwitchChanged = _autoSwitchChanged,
-            });
+            UiWindows.ShowMain(null, "auto-switch", () => true);
         }
         catch (Exception e)
         {

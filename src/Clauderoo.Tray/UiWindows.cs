@@ -10,59 +10,108 @@ namespace Clauderoo.Tray;
 /// </summary>
 internal static class UiWindows
 {
-    private static ProfilesForm? _profiles;
     private static ProblemsForm? _problems;
     private static LauncherWindow? _launcher;
     private static DoctorForm? _doctor;
     private static UpdateForm? _update;
 
-    // ---------- Profiles ----------
+    // ---------- the main window ----------
 
-    /// <summary>The Profiles window: reloaded and brought to the front when open; <paramref name="closed"/> runs when it closes.</summary>
-    public static void ShowProfiles(ProfileManager pm, Action<string> startSession, Action showProblems, UsageView usage,
-        WriteGate gate, Action autoSwitchChanged, Func<bool> ready, Action closed)
+    private static ShellServices? _services;
+    private static Action? _mainClosed;
+
+    /// <summary>
+    /// At tray start: the services every page of the one main window gets (<see cref="ShellPages.Services"/> too), and
+    /// what runs each time that window closes (the tray picks up what was changed there).
+    /// </summary>
+    public static void Init(ShellServices services, Action? closed = null)
     {
-        if (_profiles is { IsDisposed: false })
+        _services = services;
+        ShellPages.Services = services;
+        _mainClosed = closed;
+    }
+
+    /// <summary>The main window's services (<see cref="Init"/>); throws when the tray hasn't set them up.</summary>
+    internal static ShellServices Services =>
+        _services ?? throw new InvalidOperationException("The main window's services aren't set: UiWindows.Init must be called at tray start.");
+
+    /// <summary>Tests: the services as they are (null before <see cref="Init"/>), and setting them back.</summary>
+    internal static ShellServices? ServicesForTest
+    {
+        get => _services;
+        set => _services = value;
+    }
+
+    /// <summary>The one main window while it's open (every page, profile and tab is in it); null when it's closed.</summary>
+    internal static MainWindow? Main { get; set; }
+
+    /// <summary>The open main window, or a new one once <paramref name="ready"/> (asked only when there is none).</summary>
+    private static MainWindow? EnsureMain(Func<bool> ready)
+    {
+        if (Main is { } open) return open;
+        if (!ready()) return null;
+        var w = new MainWindow(Services);
+        w.Closed += (_, _) =>
         {
-            _profiles.ShowAndActivate(reload: true);
-            return;
-        }
-        if (!ready()) return;
-        var form = new ProfilesForm(pm, startSession, showProblems, usage, gate, autoSwitchChanged: autoSwitchChanged);
-        form.FormClosed += (_, _) =>
-        {
-            if (_profiles == form) _profiles = null;
-            closed(); // pick up what was changed there
+            if (Main == w) Main = null;
+            _mainClosed?.Invoke();
         };
-        _profiles = form;
-        form.ShowAndActivate(reload: false);
+        Main = w;
+        return w;
     }
-
-    /// <summary>The profile list changed elsewhere (default, auto-switch, a new profile): the open Profiles window follows.</summary>
-    public static void RefreshProfilesList()
-    {
-        if (_profiles is { IsDisposed: false } f) f.RefreshList();
-    }
-
-    // ---------- main window ----------
 
     /// <summary>
     /// The main window on <paramref name="profile"/> and <paramref name="page"/> (see <see cref="MainWindow.Open"/>):
-    /// made on first use with <paramref name="services"/> once <paramref name="ready"/> (it becomes <see cref="Main"/>,
-    /// which the Conversations and Auto-switch pages use too), brought to the front afterwards.
+    /// made on first use once <paramref name="ready"/>, brought to the front afterwards.
     /// </summary>
-    public static void ShowMain(Func<ShellServices> services, string? profile, string? page, Func<bool> ready)
+    public static void ShowMain(string? profile, string? page, Func<bool> ready)
     {
-        if (Main is not { } w)
-        {
-            if (!ready()) return;
-            w = new MainWindow(services());
-            var created = w;
-            w.Closed += (_, _) => { if (Main == created) Main = null; };
-            Main = w;
-        }
-        w.Open(profile, page);
+        if (EnsureMain(ready) is { } w) w.Open(profile, page);
     }
+
+    /// <summary>
+    /// Manage profiles…, --manage, the Problems window's link and a tile's Profile settings…: the main window on
+    /// <paramref name="profile"/> (and its <paramref name="tab"/>). With no profile it stays on the profile shown, or
+    /// opens on the default. Already open: the list is read again first, as the old Profiles window did.
+    /// </summary>
+    public static void ShowProfiles(string? profile, Func<bool> ready, string? tab = null)
+    {
+        var existed = Main != null;
+        if (EnsureMain(ready) is not { } w) return;
+        if (existed) w.RefreshList();
+        if (profile == null && w.Model.Current == null) profile = DefaultProfile();
+        w.Open(profile, tab);
+    }
+
+    // The default profile (else home, else none): where Manage profiles… opens when no profile is shown.
+    private static string? DefaultProfile()
+    {
+        try
+        {
+            var list = Services.Pm.List();
+            return (list.FirstOrDefault(p => p.IsDefault) ?? list.FirstOrDefault(p => p.IsHome))?.Name;
+        }
+        catch (Exception e) when (e is ClauderooException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The tray's New profile… while the main window is open: the window's own New profile (Ctrl+N).</summary>
+    public static bool NewProfileInMain()
+    {
+        if (Main is not { } w) return false;
+        w.NewProfile();
+        return true;
+    }
+
+    /// <summary>
+    /// The tray made <paramref name="made"/> (its dialog, then Add): the main window shows it, with its Account tab and
+    /// provider for another sign-in, and says what to do next. False when it wasn't shown (the window's page kept
+    /// unsaved edits): the tray says it instead.
+    /// </summary>
+    public static bool ShowNewProfile(NewProfileResult made, SyncReport report, Func<bool> ready) =>
+        EnsureMain(ready) is { } w && w.ShowNewProfile(made, report);
+
+    /// <summary>The profile list changed elsewhere (default, auto-switch, a new profile): the open main window follows.</summary>
+    public static void RefreshProfilesList() => Main?.RefreshList();
 
     // ---------- Problems ----------
 
@@ -104,46 +153,16 @@ internal static class UiWindows
     // ---------- Conversations ----------
 
     /// <summary>
-    /// The conversation picker: the main window's Conversations page. <paramref name="load"/> and
-    /// <paramref name="continueAsync"/> go to the page through the shell's services; the profiles come from the
-    /// services' profile manager. <paramref name="ready"/> is asked only when the window isn't open yet.
+    /// The conversation picker: the main window's Conversations page (its list and Continue are the services' own).
+    /// <paramref name="ready"/> is asked only when the window isn't open. Already on the page: the list is read again,
+    /// as the old window did when brought to the front.
     /// </summary>
-    public static void ShowConversations(Func<Task<IReadOnlyList<Conversation>>> load, Func<IReadOnlyList<ProfileInfo>> profiles,
-        Func<Conversation, ContinueTarget, Task<CopyOutcome>> continueAsync, Func<bool> ready)
+    public static void ShowConversations(Func<bool> ready)
     {
-        if (Main is not { IsVisible: true } && !ready()) return;
-        var window = Main ?? throw new InvalidOperationException("The main window isn't set up: UiWindows.Main must be assigned first.");
-        if (ShellPages.Services is { } services)
-        {
-            services.LoadConversations = load;
-            services.ContinueConversation = continueAsync;
-        }
-        // Already showing: read the list again, as the old window did when brought to the front.
-        if (window.Model.PageKey == "conversations" && window.Model.Page is ConversationsPage p) _ = p.ReloadAsync();
-        window.Open(page: "conversations");
-    }
-
-    /// <summary>
-    /// The one main window (T17 creates it, with the tray's services, and assigns it here). Until then there is none,
-    /// and <see cref="ShowConversations"/> throws. <see cref="ShowAutoSwitch"/> creates it when it's missing.
-    /// </summary>
-    internal static MainWindow? Main { get; set; }
-
-    // ---------- Auto-switch ----------
-
-    /// <summary>
-    /// The Auto-switch page of the main window: opened on first use, brought to the front afterwards (asking first when
-    /// the page shown has unsaved edits). <paramref name="services"/> is asked only when the window isn't open.
-    /// </summary>
-    public static void ShowAutoSwitch(Func<ShellServices> services)
-    {
-        if (Main == null)
-        {
-            var window = new MainWindow(services());
-            window.Closed += (_, _) => { if (Main == window) Main = null; };
-            Main = window;
-        }
-        Main!.Open(page: "auto-switch");
+        var existed = Main != null;
+        if (EnsureMain(ready) is not { } w) return;
+        if (existed && w.Model.PageKey == "conversations" && w.Model.Page is ConversationsPage p) _ = p.ReloadAsync();
+        w.Open(page: "conversations");
     }
 
     // ---------- folder launcher ----------
@@ -205,7 +224,7 @@ internal static class UiWindows
     // ---------- exit ----------
 
     /// <summary>
-    /// Closes the windows before exiting. False when the Profiles or main window stayed open (unsaved changes, Cancel): the
+    /// Closes the windows before exiting. False when the main window stayed open (unsaved changes, Cancel): the
     /// tray keeps running.
     /// </summary>
     public static bool CloseForExit()
@@ -217,18 +236,12 @@ internal static class UiWindows
             main.Close(); // asks about unsaved edits first
             if (main.IsVisible) return false;
         }
-        if (_profiles is { IsDisposed: false } profiles)
-        {
-            profiles.Close();
-            if (!profiles.IsDisposed && profiles.Visible) return false;
-        }
         return true;
     }
 
     /// <summary>When the tray is disposed.</summary>
     public static void DisposeAll()
     {
-        _profiles?.Dispose();
         _problems?.Dispose();
         _launcher?.Close(); // a WPF window has no Dispose
         _doctor?.Dispose();

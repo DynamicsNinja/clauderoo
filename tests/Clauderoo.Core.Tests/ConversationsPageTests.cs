@@ -485,20 +485,25 @@ public class ConversationsPageTests
     });
 
     [Fact]
-    public void ShowConversations_OpensTheMainWindowOnThePage_AndHandsInTheTraySeams() => Sta.RunWpf(() =>
+    public void ShowConversations_OpensTheMainWindowOnThePage_WithTheTraySeams() => Sta.RunWpf(() =>
     {
         var (pm, home) = Make();
         using var _h = home;
-        var w = new MainWindow(new ShellServices(pm) { TryRunning = _ => [] }, new FakePrompts());
         var readyAsked = 0;
         var continued = 0;
         var loads = 0;
+        // The tray hands its conversation seams in with the services, once, at start.
+        UiWindows.Init(new ShellServices(pm)
+        {
+            TryRunning = _ => [],
+            LoadConversations = () => { loads++; return Task.FromResult<IReadOnlyList<Conversation>>(Sample()); },
+            ContinueConversation = (_, _) => { continued++; return Task.FromResult(CopyOutcome.Copied); },
+        });
         try
         {
-            UiWindows.Main = w;
-            UiWindows.ShowConversations(() => { loads++; return Task.FromResult<IReadOnlyList<Conversation>>(Sample()); }, () => pm.List(),
-                (_, _) => { continued++; return Task.FromResult(CopyOutcome.Copied); }, () => { readyAsked++; return true; });
+            UiWindows.ShowConversations(() => { readyAsked++; return true; });
             Sta.DoEvents();
+            var w = Assert.IsType<MainWindow>(UiWindows.Main);
             Assert.Equal(1, readyAsked); // not open yet: the config check runs
             var page = Assert.IsType<ConversationsPage>(w.Model.Page);
             Assert.Equal(4, page.Rows.Count);
@@ -507,15 +512,15 @@ public class ConversationsPageTests
             Sta.DoEvents();
             Assert.Equal(1, continued);
             // Open already: it just comes to the front, without the check.
-            UiWindows.ShowConversations(() => { loads++; return Task.FromResult<IReadOnlyList<Conversation>>(Sample()); }, () => pm.List(),
-                (_, _) => Task.FromResult(CopyOutcome.Copied), () => { readyAsked++; return true; });
+            UiWindows.ShowConversations(() => { readyAsked++; return true; });
             Sta.DoEvents();
+            Assert.Same(w, UiWindows.Main);
             Assert.Equal(1, readyAsked);
             Assert.Equal(2, loads); // showing it again re-read the list
         }
         finally
         {
-            w.Close();
+            UiWindows.Main?.Close();
             UiWindows.Main = null;
         }
     });
@@ -548,19 +553,9 @@ public class ConversationsPageTests
     {
         var (pm, home) = Make();
         using var _h = home;
-        var w = new MainWindow(new ShellServices(pm) { TryRunning = _ => [] }, new FakePrompts());
-        try
-        {
-            UiWindows.Main = w;
-            UiWindows.ShowConversations(() => Task.FromResult<IReadOnlyList<Conversation>>([]), () => [],
-                (_, _) => Task.FromResult(CopyOutcome.Copied), () => false);
-            Assert.False(w.IsVisible);
-        }
-        finally
-        {
-            w.Close();
-            UiWindows.Main = null;
-        }
+        UiWindows.Init(new ShellServices(pm) { TryRunning = _ => [] });
+        UiWindows.ShowConversations(() => false);
+        Assert.Null(UiWindows.Main);
     });
 
     // ---------- helpers ----------
