@@ -25,8 +25,11 @@ public static class ImportSource
     private static readonly string[] ForbiddenHeaders = ["Content-Length", "Host", "Transfer-Encoding"];
 
     /// <summary>True when the argument is an http(s) link rather than a file path.</summary>
-    public static bool IsUrl(string arg) =>
-        arg.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
+    public static bool IsUrl(string arg)
+    {
+        arg = arg.TrimStart(); // " https://…?sig=…" is still a link, never a file path whose "not found" echoes the query
+        return arg.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Parses an https link and rewrites GitHub file pages and gists to their raw download, keeping the query.

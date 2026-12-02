@@ -118,7 +118,7 @@ An import only ever adds owned items. It never gives a profile's own copies back
 
 The manager window has the same two actions under the profile list. **Export…** asks whether to export every profile except home or only the selected one, and whether to include environment variables (with a plain-text warning), then where to save the file (`clauderoo-profiles.json`, or `clauderoo-<name>.json` for one profile). **Import…** opens a file, asks "Update profiles that already exist? Choose No to skip them.", and then shows the same summary.
 
-**Importing from a link.** `cr import https://…` downloads a shared export instead of reading a file. Only `https://` links work. A GitHub file page or a gist link is turned into its raw download. The download is capped at 1 MB and 30 seconds. clauderoo shows what the import would do, then asks `Import this? [y/N]`. Only `y` imports; anything else imports nothing. Without a console, add `--yes`.
+**Importing from a link.** `cr import https://…` downloads a shared export instead of reading a file. Only `https://` links work. A GitHub file page or a gist link is turned into its raw download. The download is capped at 1 MB and 30 seconds. clauderoo shows what the import would do, then asks `Import this? [y/N]`. Only `y` or `yes` (in any case) imports; anything else imports nothing. Without a console, add `--yes`. A command whose input or output is redirected (a script, a pipe or a file) counts as having no console.
 
 ```
 cr import https://github.com/acme/team-config/blob/main/clauderoo.json
@@ -126,7 +126,7 @@ cr import "https://acct.blob.core.windows.net/cfg/team.json?sv=2024-11-04&sig=�
 cr import https://config.acme.dev/clauderoo.json --header-env x-api-key=TEAM_CONFIG_KEY
 ```
 
-A key can go in the link (an Azure SAS link, for example) or in one header. Output and the log only show the link up to its path, then `?…`, so the key in a link is never printed. The header's value is never printed, logged or saved, and it is sent only to the link's own host, never after a redirect to another host. `--header <name>` asks for the value without echoing it, so it needs a console. `--header-env <name>=<ENVVAR>` reads it from an environment variable, which works in scripts too.
+A key can go in the link (an Azure SAS link, for example) or in one header. Output and the log only show the link up to its path, then `?…`, so the key in a link is never printed. The header's value is never printed, logged or saved, and it is sent only to the link's own host, never after a redirect to another host. `--header <name>` asks for the value without echoing it, so it needs a console (input and output not redirected). `--header-env <name>=<ENVVAR>` reads it from an environment variable, which works in scripts too.
 
 > **Warning:** a key you type in a link is saved in your shell history. Prefer `--header-env` when the server accepts a header.
 

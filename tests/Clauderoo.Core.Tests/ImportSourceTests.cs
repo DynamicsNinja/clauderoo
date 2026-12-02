@@ -66,6 +66,8 @@ public class ImportSourceTests
     [InlineData("ftp://x.test/a.json", false)]
     [InlineData(@"C:\exports\team.json", false)]
     [InlineData("team.json", false)]
+    [InlineData("  https://x.test/a.json?sig=S", true)]
+    [InlineData("\thttp://x.test/a.json", true)]
     public void IsUrl_HttpAndHttpsOnly(string arg, bool expected) => Assert.Equal(expected, ImportSource.IsUrl(arg));
 
     [Fact]

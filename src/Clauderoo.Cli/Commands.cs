@@ -781,6 +781,9 @@ public static partial class Commands
             if (eq <= 0 || eq == headerEnv.Length - 1) throw new ClauderooException(ImportUsage);
             var (name, variable) = (headerEnv[..eq], headerEnv[(eq + 1)..]);
             ImportSource.ValidateHeaderName(name);
+            // Only a real variable name is ever echoed: "x-api-key=sk-live-…" is the value typed by mistake.
+            if (!EnvVarName().IsMatch(variable))
+                throw new ClauderooException("The part after = in --header-env must be an environment variable name, not the value.");
             var value = getEnv(variable);
             if (string.IsNullOrEmpty(value)) throw new ClauderooException($"Environment variable {variable} is not set.");
             header = new ImportHeader(name, value);
@@ -797,7 +800,7 @@ public static partial class Commands
             output.Flush();
             var answer = input!.ReadLine();
             if (answer is null) output.WriteLine();
-            if (answer?.Trim() is not ("y" or "Y"))
+            if (answer?.Trim().ToLowerInvariant() is not ("y" or "yes"))
             {
                 output.WriteLine("Nothing imported.");
                 AppLog.Info($"Import: cancelled for {masked}");
@@ -809,6 +812,9 @@ public static partial class Commands
         PrintImportResult(result, output);
         return 0;
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$")]
+    private static partial System.Text.RegularExpressions.Regex EnvVarName();
 
     /// <summary>Takes `flag value` out of <paramref name="pos"/>; null when the flag isn't there, a usage error without a value.</summary>
     private static string? TakeValue(List<string> pos, string flag)

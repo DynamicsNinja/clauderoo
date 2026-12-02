@@ -61,7 +61,9 @@ public class CliImportUrlTests
     [Theory]
     [InlineData("n\n")]
     [InlineData("\n")]
-    [InlineData("yes\n")]
+    [InlineData("no\n")]
+    [InlineData("yess\n")]
+    [InlineData("ok\n")]
     public void Url_No_NothingImported_ConfigUnchanged(string answer)
     {
         var (pm, home, _) = CliTerminalTests.Make(); using var _h = home;
@@ -70,6 +72,56 @@ public class CliImportUrlTests
         Assert.Equal(1, r.code);
         Assert.Contains("Nothing imported.", r.o);
         Assert.Equal(before, ConfigText(pm));
+    }
+
+    [Theory]
+    [InlineData("y\n")]
+    [InlineData("Y\n")]
+    [InlineData("yes\n")]
+    [InlineData(" YES \n")]
+    [InlineData("Yes\n")]
+    public void Url_YesAnswers_Import(string answer)
+    {
+        var (pm, home, _) = CliTerminalTests.Make(); using var _h = home;
+        var r = Run(pm, new Fetch(), () => new StringReader(answer), args: ["import", Link]);
+        Assert.Equal(0, r.code);
+        Assert.Contains("Import this? [y/N] ", r.o);
+        Assert.Contains("Created: team", r.o);
+    }
+
+    [Fact]
+    public void Url_LeadingSpace_IsStillALink_QueryNotEchoed()
+    {
+        var (pm, home, _) = CliTerminalTests.Make(); using var _h = home;
+        var fetch = new Fetch { Body = "not json" };
+        var r = Run(pm, fetch, () => null, args: ["import", " " + Link, "--yes"]);
+        Assert.Equal(1, r.code);
+        Assert.Equal(Link, Assert.Single(fetch.Calls).Url.AbsoluteUri);
+        Assert.DoesNotContain("File not found", r.e);
+        Assert.DoesNotContain("SECRET123", r.o + r.e);
+    }
+
+    [Theory]
+    [InlineData("x-api-key=sk-live-abc123")]
+    [InlineData("x-api-key=1SECRET")]
+    [InlineData("x-api-key=sk live abc123")]
+    public void HeaderEnv_ValueInsteadOfName_RefusedWithoutEcho(string spec)
+    {
+        var (pm, home, _) = CliTerminalTests.Make(); using var _h = home;
+        AppLog.Start(home.Paths, "test");
+        var fetch = new Fetch();
+        var asked = new List<string>();
+        (int code, string o, string e) r;
+        try { r = Run(pm, fetch, () => null, env: n => { asked.Add(n); return null; }, args: ["import", Link, "--yes", "--header-env", spec]); }
+        finally { AppLog.Stop(); }
+        Assert.Equal(1, r.code);
+        Assert.Contains("The part after = in --header-env must be an environment variable name, not the value.", r.e);
+        Assert.Empty(asked);
+        Assert.Empty(fetch.Calls);
+        var secret = spec[(spec.IndexOf('=') + 1)..];
+        var log = string.Concat(Directory.GetFiles(Path.Combine(home.Paths.Root, "logs")).Select(AtomicFile.ReadAllTextShared));
+        Assert.Contains("cr import:", log);
+        Assert.DoesNotContain(secret, r.o + r.e + log);
     }
 
     [Fact]
