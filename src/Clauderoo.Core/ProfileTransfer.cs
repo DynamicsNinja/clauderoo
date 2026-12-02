@@ -26,14 +26,14 @@ public enum PreviewAction { Create, Skip, Update }
 
 /// <summary>
 /// One profile in an <see cref="ImportPreview"/>. For a skipped profile ProviderText holds the reason. EnvNames are names only,
-/// never values.
+/// never values. StartDirNote says why a StartDir won't be set (not on this machine); with no StartDir it means the start folder is cleared.
 /// </summary>
 public sealed record PreviewProfile(string Name, PreviewAction Action, string ProviderText, IReadOnlyList<string> EnvNames,
-    string? StartDir, bool NeedsSecret);
+    string? StartDir, bool NeedsSecret, string? StartDirNote = null);
 
 /// <summary>What <see cref="ProfileManager.PreviewImport"/> reports: profiles, folder mappings added or skipped, and whether auto-switch settings come along.</summary>
-public sealed record ImportPreview(IReadOnlyList<PreviewProfile> Profiles, IReadOnlyList<(string Dir, string Profile)> MappingsAdded,
-    IReadOnlyList<(string Dir, string Profile, string MappedTo)> MappingsSkipped, bool HasAutoSwitch);
+public sealed record ImportPreview(IReadOnlyList<PreviewProfile> Profiles, IReadOnlyList<(string Dir, string Profile, string? Replaces)> MappingsAdded,
+    IReadOnlyList<(string Dir, string Profile, string Reason)> MappingsSkipped, bool HasAutoSwitch, string? AutoSwitchSkipped = null);
 
 public partial class ProfileManager
 {
@@ -189,7 +189,11 @@ public partial class ProfileManager
                 {
                     foreach (var f in flist.EnumerateArray())
                     {
-                        if (PlanFolder(f, cfg.Profiles.ContainsKey, cfg.Folders, force, skipped) is not { } fp) continue;
+                        if (PlanFolder(f, cfg.Profiles.ContainsKey, cfg.Folders, force, out var fskip) is not { } fp)
+                        {
+                            if (fskip is { } fs) skipped.Add($"folder {fs.Dir}: {fs.Reason}");
+                            continue;
+                        }
                         var key = fp.Key;
                         var profile = fp.Profile;
                         foreach (var k in fp.Replace) cfg.Folders.Remove(k);
@@ -225,10 +229,9 @@ public partial class ProfileManager
     {
         using var doc = ParseExport(json);
         var root = doc.RootElement;
-        var cfg = Config;
+        var cfg = Config; // a private copy: profiles planned below are added to it so later entries see them, as Import's do
         var skipped = new List<string>();
         var profiles = new List<PreviewProfile>();
-        var willExist = new HashSet<string>(cfg.Profiles.Keys);
 
         if (root.TryGetProperty("profiles", out var plist) && plist.ValueKind == JsonValueKind.Array)
             foreach (var p in plist.EnumerateArray())
@@ -245,40 +248,50 @@ public partial class ProfileManager
                 }
 
                 var (providerText, needsSecret) = DescribeProvider(plan);
-                string? startDir = null;
-                if (Str(p, "startDir") is { } sd && !string.IsNullOrWhiteSpace(sd) && IsUsableStartDir(sd)) startDir = sd;
+                string? startDir = null, startNote = null;
+                if (p.TryGetProperty("startDir", out var sd) && sd.ValueKind is JsonValueKind.String or JsonValueKind.Null)
+                {
+                    var dir = sd.ValueKind == JsonValueKind.String ? sd.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(dir)) { if (plan.Current?.StartDir != null) startNote = "cleared"; }
+                    else
+                    {
+                        startDir = dir;
+                        if (!IsUsableStartDir(dir)) startNote = "not on this machine, won't be set";
+                    }
+                }
                 profiles.Add(new PreviewProfile(plan.Name, plan.Exists ? PreviewAction.Update : PreviewAction.Create, providerText,
-                    plan.Env?.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList() ?? [], startDir, needsSecret));
-                willExist.Add(plan.Name);
+                    plan.Env?.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList() ?? [], startDir, needsSecret, startNote));
+                if (!plan.Exists) cfg.Profiles[plan.Name] = new ProfileEntry();
             }
 
         // Folder mappings are judged against a copy of the map, so mappings earlier in the file count for later ones.
-        var added = new List<(string Dir, string Profile)>();
-        var skippedMaps = new List<(string Dir, string Profile, string MappedTo)>();
+        var added = new List<(string Dir, string Profile, string? Replaces)>();
+        var skippedMaps = new List<(string Dir, string Profile, string Reason)>();
         if (root.TryGetProperty("folders", out var flist) && flist.ValueKind == JsonValueKind.Array)
         {
             var folders = new Dictionary<string, string>(cfg.Folders);
             foreach (var f in flist.EnumerateArray())
             {
-                skipped.Clear();
-                if (PlanFolder(f, willExist.Contains, folders, force, skipped) is { } fp)
+                if (PlanFolder(f, cfg.Profiles.ContainsKey, folders, force, out var fskip) is { } fp)
                 {
+                    var replaces = fp.Replace.Select(k => folders[k]).Where(v => v != fp.Profile).Distinct().ToList();
                     foreach (var k in fp.Replace) folders.Remove(k);
                     folders[fp.Key] = fp.Profile;
-                    added.Add((fp.Key, fp.Profile));
+                    added.Add((fp.Key, fp.Profile, replaces.Count > 0 ? string.Join(", ", replaces) : null));
                 }
-                else if (skipped.Count > 0 && skipped[0].Contains("already mapped to ", StringComparison.Ordinal))
-                {
-                    var key = FolderMap.Normalize(Str(f, "dir")!);
-                    var mapped = folders.First(k => k.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value;
-                    skippedMaps.Add((key, Str(f, "profile")!, mapped));
-                }
+                else if (fskip is { } fs) skippedMaps.Add((fs.Dir, fs.Profile, fs.Reason));
             }
         }
 
-        var hasAuto = cfg.AutoSwitch == null && root.TryGetProperty(AutoSwitchKey, out var auto) && auto.ValueKind == JsonValueKind.Object
-            && ReadAutoSwitch(auto, cfg, [], []) != null;
-        return new ImportPreview(profiles, added, skippedMaps, hasAuto);
+        var hasAuto = false;
+        string? autoSkipped = null;
+        if (cfg.AutoSwitch == null && root.TryGetProperty(AutoSwitchKey, out var auto) && auto.ValueKind == JsonValueKind.Object)
+        {
+            var autoProblems = new List<string>();
+            if (ReadAutoSwitch(auto, cfg, autoProblems, []) != null) hasAuto = true;
+            else autoSkipped = autoProblems.Count > 0 ? autoProblems[0].Replace("auto-switch: ", "") : "not valid";
+        }
+        return new ImportPreview(profiles, added, skippedMaps, hasAuto, autoSkipped);
     }
 
     // Mirrors the provider switch in ImportProfile: a stored secret is kept or reused, otherwise it has to be entered.
@@ -326,7 +339,8 @@ public partial class ProfileManager
             if (x.Action == PreviewAction.Skip) { lines.Add($"{head}skip ({x.ProviderText})"); continue; }
             var line = head + x.ProviderText;
             if (x.EnvNames.Count > 0) line += $"   env: {string.Join(", ", x.EnvNames)}";
-            if (x.StartDir != null) line += $"   start: {x.StartDir}";
+            if (x.StartDir != null) line += $"   start: {x.StartDir}" + (x.StartDirNote != null ? $" ({x.StartDirNote})" : "");
+            else if (x.StartDirNote != null) line += $"   start: ({x.StartDirNote})";
             lines.Add(line);
         }
 
@@ -334,13 +348,15 @@ public partial class ProfileManager
         {
             var folders = "Folders:";
             if (p.MappingsAdded.Count > 0)
-                folders += " " + string.Join(", ", p.MappingsAdded.Select(m => $"+ {m.Dir} → {m.Profile}"));
+                folders += " " + string.Join(", ", p.MappingsAdded.Select(m =>
+                    $"+ {m.Dir} → {m.Profile}" + (m.Replaces != null ? $" (replaces {m.Replaces})" : "")));
             if (p.MappingsSkipped.Count > 0)
                 folders += (p.MappingsAdded.Count > 0 ? "   (" : " (") + "skipped: "
-                    + string.Join("; ", p.MappingsSkipped.Select(m => $"{m.Dir}, already mapped to {m.MappedTo}")) + ")";
+                    + string.Join("; ", p.MappingsSkipped.Select(m => $"{m.Dir}, {m.Reason}")) + ")";
             lines.Add(folders);
         }
         if (p.HasAutoSwitch) lines.Add("Auto-switch settings: included (imported turned off)");
+        else if (p.AutoSwitchSkipped != null) lines.Add($"Auto-switch settings: skipped ({p.AutoSwitchSkipped})");
         return string.Join(Environment.NewLine, lines);
     }
 
@@ -432,26 +448,29 @@ public partial class ProfileManager
 
     private readonly record struct FolderPlan(string Key, string Profile, List<string> Replace);
 
+    private readonly record struct FolderSkip(string Dir, string Profile, string Reason);
+
     /// <summary>
     /// Decides one folder mapping of an export against the current <paramref name="folders"/>: null when nothing is to be
-    /// added (the reason goes to <paramref name="skipped"/> when there is one), else the key to set and the keys it replaces.
+    /// added (<paramref name="skip"/> says why when there is a reason), else the key to set and the keys it replaces.
     /// </summary>
     private static FolderPlan? PlanFolder(JsonElement f, Func<string, bool> profileExists, IReadOnlyDictionary<string, string> folders,
-        bool force, List<string> skipped)
+        bool force, out FolderSkip? skip)
     {
+        skip = null;
         var dir = Str(f, "dir");
         var profile = Str(f, "profile");
         if (string.IsNullOrWhiteSpace(dir) || string.IsNullOrWhiteSpace(profile)) return null;
         if (!profileExists(profile))
         {
-            skipped.Add($"folder {dir}: profile '{profile}' doesn't exist here");
+            skip = new FolderSkip(dir, profile, $"profile '{profile}' doesn't exist here");
             return null;
         }
         string key;
         try { key = FolderMap.Normalize(dir); }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            skipped.Add($"folder {dir}: not a valid path");
+            skip = new FolderSkip(dir, profile, "not a valid path");
             return null;
         }
         var existing = folders.Where(k => k.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -461,7 +480,7 @@ public partial class ProfileManager
             if (existing.Any(k => k.Value == profile)) return null;
             if (!force)
             {
-                skipped.Add($"folder {key}: already mapped to {existing[0].Value}");
+                skip = new FolderSkip(key, profile, $"already mapped to {existing[0].Value}");
                 return null;
             }
             replace.AddRange(existing.Select(k => k.Key));

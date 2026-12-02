@@ -52,8 +52,154 @@ public class ImportPreviewTests
 
             Assert.Equal(r.Created.OrderBy(x => x), p.Profiles.Where(x => x.Action == PreviewAction.Create).Select(x => x.Name).OrderBy(x => x));
             Assert.Equal(r.Updated.OrderBy(x => x), p.Profiles.Where(x => x.Action == PreviewAction.Update).Select(x => x.Name).OrderBy(x => x));
+            // Same skipped entries, name and reason (the "exists" reason is worded for the preview).
+            var fromPreview = p.Profiles.Where(x => x.Action == PreviewAction.Skip)
+                .Select(x => $"{x.Name}: {(x.ProviderText.StartsWith("exists") ? "already exists (use --force to update it)" : x.ProviderText)}")
+                .Concat(p.MappingsSkipped.Select(m => $"folder {m.Dir}: {m.Reason}"));
+            Assert.Equal(r.Skipped.OrderBy(x => x), fromPreview.OrderBy(x => x));
+        }
+    }
+
+    [Fact]
+    public void Preview_DuplicateNames_MatchImport()
+    {
+        foreach (var force in new[] { false, true })
+        {
+            var (pm, home) = Make();
+            using var _ = home;
+            var json = Export(Login("work"), Login("work"));
+
+            var p = pm.PreviewImport(json, force);
+            var r = pm.Import(json, force);
+
+            Assert.Equal(r.Created, p.Profiles.Where(x => x.Action == PreviewAction.Create).Select(x => x.Name));
+            Assert.Equal(r.Updated, p.Profiles.Where(x => x.Action == PreviewAction.Update).Select(x => x.Name));
             Assert.Equal(r.Skipped.Count, p.Profiles.Count(x => x.Action == PreviewAction.Skip));
         }
+    }
+
+    [Fact]
+    public void Preview_ExistsSkip_Text()
+    {
+        var (pm, home) = Make();
+        using var _ = home;
+        pm.Add("extra");
+        var text = ProfileManager.FormatPreview(pm.PreviewImport(Export(Login("extra")), false), null, null);
+        Assert.Contains("= extra  skip (exists; --force updates it)", text);
+    }
+
+    [Fact]
+    public void Preview_StartDir_ExistingMissingCleared()
+    {
+        var (pm, home) = Make();
+        using var _ = home;
+        pm.Add("extra");
+        var existing = JsonValue.Create(home.Dir).ToJsonString();
+        var missing = JsonValue.Create(Path.Combine(home.Dir, "nope")).ToJsonString();
+        pm.SetStartDir("extra", home.Dir);
+
+        var json = Export(
+            $"{{\"name\":\"a\",\"startDir\":{existing}}}",
+            $"{{\"name\":\"b\",\"startDir\":{missing}}}",
+            "{\"name\":\"extra\",\"startDir\":null}",
+            "{\"name\":\"c\",\"startDir\":\"\"}");
+        var p = pm.PreviewImport(json, force: true);
+        var text = ProfileManager.FormatPreview(p, null, null);
+
+        Assert.Contains($"start: {home.Dir}" + Environment.NewLine, text + Environment.NewLine);
+        Assert.DoesNotContain($"start: {home.Dir} (", text);
+        Assert.Contains($"start: {Path.Combine(home.Dir, "nope")} (not on this machine, won't be set)", text);
+        Assert.Contains("start: (cleared)", text);
+        Assert.Equal(1, text.Split("(cleared)").Length - 1); // "c" is new: nothing to clear
+    }
+
+    [Fact]
+    public void Preview_UpdateWithSecret_Texts()
+    {
+        var home = new TempHome();
+        using var _ = home;
+        var keys = new FakeSecretStore();
+        var pm = new ProfileManager(home.Paths, new FakeEnv(), () => Now, keys, new FakeGcloud(), new FakeSecretStore())
+        { HelperExe = @"C:\x\clauderoo.exe" };
+        pm.Init();
+        pm.Add("k");
+        pm.SetProvider("k", Providers.ApiKey, apiKey: "sk-ant-api03-X");
+        pm.Add("v");
+        pm.SetProvider("v", Providers.ApiKey, apiKey: "sk-ant-api03-Y");
+        pm.SetProvider("v", Providers.Login); // key kept, not in use: reused when the import asks for apikey
+
+        var p = pm.PreviewImport(Export(Login("k"), "{\"name\":\"k2\",\"provider\":\"apikey\"}",
+            "{\"name\":\"v\",\"provider\":\"apikey\"}"), force: true);
+        Assert.Equal("keeps its API key", p.Profiles[0].ProviderText);
+        Assert.Equal("API key (enter it after importing)", p.Profiles[1].ProviderText);
+        Assert.Equal("API key (the saved one is reused)", p.Profiles[2].ProviderText);
+        Assert.Equal([false, true, false], p.Profiles.Select(x => x.NeedsSecret));
+    }
+
+    [Fact]
+    public void Preview_MappingSkipReasons_MatchImport()
+    {
+        var (pm, home) = Make();
+        using var _ = home;
+        pm.Add("extra");
+        var taken = Path.Combine(home.Dir, "taken");
+        pm.Map("extra", taken);
+        var json = new JsonObject
+        {
+            ["schemaVersion"] = 1,
+            ["profiles"] = new JsonArray(JsonNode.Parse(Login("work")), JsonNode.Parse("{\"name\":\"bad\",\"provider\":\"nope\"}")),
+            ["folders"] = new JsonArray(
+                new JsonObject { ["dir"] = taken, ["profile"] = "work" },
+                new JsonObject { ["dir"] = Path.Combine(home.Dir, "x"), ["profile"] = "bad" },
+                new JsonObject { ["dir"] = Path.Combine(home.Dir, "y"), ["profile"] = "ghost" },
+                new JsonObject { ["dir"] = "bad\0path", ["profile"] = "work" }),
+        }.ToJsonString();
+
+        var p = pm.PreviewImport(json, force: false);
+        var r = pm.Import(json, force: false);
+
+        Assert.Equal(4, p.MappingsSkipped.Count);
+        Assert.Equal(r.Skipped.Where(s => s.StartsWith("folder ")).OrderBy(x => x),
+            p.MappingsSkipped.Select(m => $"folder {m.Dir}: {m.Reason}").OrderBy(x => x));
+        var text = ProfileManager.FormatPreview(p, null, null);
+        Assert.Contains("already mapped to extra", text);
+        Assert.Contains("not a valid path", text);
+        Assert.Contains("profile 'bad' doesn't exist here", text);
+        Assert.Contains("profile 'ghost' doesn't exist here", text);
+    }
+
+    [Fact]
+    public void Preview_Force_MappingReplacesOther()
+    {
+        var (pm, home) = Make();
+        using var _ = home;
+        pm.Add("extra");
+        var dir = Path.Combine(home.Dir, "api");
+        pm.Map("extra", dir);
+        var json = new JsonObject
+        {
+            ["schemaVersion"] = 1,
+            ["profiles"] = new JsonArray(JsonNode.Parse(Login("work"))),
+            ["folders"] = new JsonArray(new JsonObject { ["dir"] = dir, ["profile"] = "work" }),
+        }.ToJsonString();
+
+        var p = pm.PreviewImport(json, force: true);
+        Assert.Equal([(FolderMapKey(dir), "work", (string?)"extra")], p.MappingsAdded);
+        Assert.Contains($"+ {FolderMapKey(dir)} → work (replaces extra)", ProfileManager.FormatPreview(p, null, null));
+    }
+
+    [Fact]
+    public void Preview_AutoSwitch_BadThreshold_Skipped()
+    {
+        var (pm, home) = Make();
+        using var _ = home;
+        var json = "{\"schemaVersion\":1,\"profiles\":[],\"autoSwitch\":{\"threshold\":2}}";
+        var p = pm.PreviewImport(json, force: false);
+        var r = pm.Import(json, force: false);
+        Assert.False(p.HasAutoSwitch);
+        Assert.NotNull(p.AutoSwitchSkipped);
+        Assert.Contains(r.Skipped, s => s == "auto-switch: " + p.AutoSwitchSkipped);
+        Assert.Contains($"Auto-switch settings: skipped ({p.AutoSwitchSkipped})", ProfileManager.FormatPreview(p, null, null));
     }
 
     [Fact]
@@ -108,8 +254,8 @@ public class ImportPreviewTests
 
         var p = pm.PreviewImport(json, force: false);
 
-        Assert.Equal([(FolderMapKey(company), "work")], p.MappingsAdded);
-        Assert.Equal([(FolderMapKey(other), "work", "extra")], p.MappingsSkipped);
+        Assert.Equal([(FolderMapKey(company), "work", (string?)null)], p.MappingsAdded);
+        Assert.Equal([(FolderMapKey(other), "work", "already mapped to extra")], p.MappingsSkipped);
         var text = ProfileManager.FormatPreview(p, null, null);
         Assert.Contains($"+ {FolderMapKey(company)} → work", text);
         Assert.Contains($"skipped: {FolderMapKey(other)}, already mapped to extra", text);
