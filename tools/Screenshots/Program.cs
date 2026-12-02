@@ -128,6 +128,7 @@ static class Renderer
         {
             WpfWindows();
             ShortcutShots(paths);
+            ConversationsWindow(World.Create(paths));
             Console.WriteLine($"Done: {outDir}");
             return 0;
         }
@@ -158,7 +159,6 @@ static class Renderer
         });
         ShortcutShots(world.Pm.Paths);
         AutoSwitchWindow(world);
-        ConversationsWindow(world);
         LauncherShot(world);
         TrayMenuImage(world);
         IconStrip();
@@ -225,13 +225,29 @@ static class Renderer
             C("personal", @"C:\src\website", At(15, 22, 15), "Write a README section on running the tests"),
             C("ci", @"C:\src\photo-tools", At(17, 0, 15), "Rename the thumbnail helpers and update the callers"),
         ];
-        using var f = new ConversationsForm(() => Task.FromResult(list), () => world.Pm.List(), (_, _) => Task.FromResult(CopyOutcome.Copied));
-        var lv = All<ListView>(f).Single();
-        Shoot(f, "conversations.png", () =>
+        // WPF: the main window on its Conversations page, both themes at 100%, 150% and 200%.
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
         {
-            Pump(() => lv.Items.Count == list.Count, 5000);
-            lv.Items[0].Selected = true;
-        }, focus: lv);
+            ThemeService.Apply(theme);
+            WpfHost.EnsureStarted();
+            var suffix = theme == AppTheme.Dark ? "dark" : "light";
+            foreach (var scale in WpfScales)
+            {
+                var services = new ShellServices(world.Pm)
+                {
+                    LoadConversations = () => Task.FromResult(list),
+                    ContinueConversation = (_, _) => Task.FromResult(CopyOutcome.Copied),
+                    TryRunning = _ => [],
+                };
+                var w = new MainWindow(services);
+                ShootWpf(w, $"conversations-{suffix}.png", () =>
+                {
+                    w.Open(page: "conversations");
+                    Pump(() => false, 600);
+                    if (w.Model.Page is ConversationsPage page) page.Select(1);
+                }, scale);
+            }
+        }
     }
 
     static void LauncherShot(World world)

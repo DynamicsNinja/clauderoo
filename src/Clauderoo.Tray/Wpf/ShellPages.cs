@@ -88,6 +88,30 @@ internal sealed class ShellServices(ProfileManager pm)
         init => _tryRunning = value;
     }
 
+    private Func<Task<IReadOnlyList<Conversation>>>? _loadConversations;
+
+    /// <summary>
+    /// T14: reads every conversation across the profiles (on a worker thread; the result comes back to the caller's
+    /// thread). Default <see cref="ConversationIndex.List"/>; <see cref="UiWindows.ShowConversations"/> hands in the tray's.
+    /// </summary>
+    public Func<Task<IReadOnlyList<Conversation>>> LoadConversations
+    {
+        get => _loadConversations ?? (() => Task.Run(() => ConversationIndex.List(Pm)));
+        set => _loadConversations = value;
+    }
+
+    private Func<Conversation, ContinueTarget, Task<CopyOutcome>>? _continueConversation;
+
+    /// <summary>
+    /// T14: copies a conversation into the chosen profile and opens a new tab resuming it (the tray's; plain words on
+    /// failure). The default can't launch anything, so it says so.
+    /// </summary>
+    public Func<Conversation, ContinueTarget, Task<CopyOutcome>> ContinueConversation
+    {
+        get => _continueConversation ?? ((_, _) => throw new ClauderooException("Continuing a conversation isn't available here."));
+        set => _continueConversation = value;
+    }
+
     /// <summary>Opens the tray's Problems window; null: a result lists problem titles only.</summary>
     public Action? ShowProblems { get; init; }
 
@@ -149,7 +173,7 @@ internal static class ShellPages
     private static readonly Dictionary<string, Func<IShellPage>> Pages = new(StringComparer.Ordinal)
     {
         ["folders-launcher"] = () => new PlaceholderPage("Folders & launcher"),
-        ["conversations"] = () => new PlaceholderPage("Conversations"),
+        ["conversations"] = () => new ConversationsPage(S),
         ["auto-switch"] = () => new PlaceholderPage("Auto-switch"),
         ["settings"] = () => new PlaceholderPage("Settings"),
     };
