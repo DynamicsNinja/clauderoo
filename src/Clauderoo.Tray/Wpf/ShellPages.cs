@@ -134,6 +134,34 @@ internal sealed class ShellServices(ProfileManager pm)
 
     public Func<string, bool> DirExists { get; init; } = Directory.Exists;
 
+    private Func<IntPtr, Task<bool>>? _changeLauncherHotkey;
+
+    /// <summary>
+    /// Opens the hotkey dialog (above the window with handle <c>owner</c>, 0 for none) and applies the hotkey it returns;
+    /// false when cancelled. The default only saves it (Pm.SetLauncherHotkey in the write gate), and the tray registers
+    /// it when it next reads the config. The tray supplies a version that suspends the hotkey while the dialog is open
+    /// and says when it's in use (T17); the Folders page and the Settings page (T16) both call this.
+    /// </summary>
+    public Func<IntPtr, Task<bool>> ChangeLauncherHotkey
+    {
+        get => _changeLauncherHotkey ?? SaveLauncherHotkeyAsync;
+        init => _changeLauncherHotkey = value;
+    }
+
+    private async Task<bool> SaveLauncherHotkeyAsync(IntPtr owner)
+    {
+        var current = Hotkey.FromConfig(Pm.Config.LauncherHotkey)?.ToString();
+        var value = HotkeyDialog.Ask(current, owner == IntPtr.Zero ? null : new WindowHandle(owner));
+        if (value == null) return false;
+        await RunWriteAsync(() => { Pm.SetLauncherHotkey(value); return true; });
+        return true;
+    }
+
+    private sealed class WindowHandle(IntPtr handle) : System.Windows.Forms.IWin32Window
+    {
+        public IntPtr Handle { get; } = handle;
+    }
+
     /// <summary>A write on a worker thread, waiting its turn in the tray's write gate (the window never blocks).</summary>
     public Task<T> RunWriteAsync<T>(Func<T> write) => Gate != null ? Gate.RunAsync(write) : Task.Run(write);
 
@@ -174,14 +202,14 @@ internal static class ShellPages
     private static readonly Dictionary<string, Func<IShellPage>> Tabs = new(StringComparer.Ordinal)
     {
         ["account"] = () => new AccountPage(S),
-        ["folders"] = () => new PlaceholderPage("Folders"),
+        ["folders"] = () => new FoldersPage(S),
         ["env"] = () => new PlaceholderPage("Environment"),
         ["sharing"] = () => new SharingPage(S),
     };
 
     private static readonly Dictionary<string, Func<IShellPage>> Pages = new(StringComparer.Ordinal)
     {
-        ["folders-launcher"] = () => new PlaceholderPage("Folders & launcher"),
+        ["folders-launcher"] = () => new FoldersPage(S, appPage: true),
         ["conversations"] = () => new ConversationsPage(S),
         ["auto-switch"] = () => new AutoSwitchPage(S),
         ["settings"] = () => new PlaceholderPage("Settings"),
