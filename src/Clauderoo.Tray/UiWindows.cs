@@ -59,7 +59,7 @@ internal static class UiWindows
         {
             form = new ProblemsForm(fix, openProfiles);
             var created = form;
-            form.FormClosed += (_, _) => { if (_problems == created) _problems = null; };
+            form.Closed += (_, _) => { if (_problems == created) _problems = null; };
             _problems = form;
         }
         if (configError is { } headline) form.ShowConfigError(headline);
@@ -150,12 +150,10 @@ internal static class UiWindows
         {
             form = new DoctorForm(paths, env);
             var created = form;
-            form.FormClosed += (_, _) => { if (_doctor == created) _doctor = null; created.Dispose(); };
+            form.Closed += (_, _) => { if (_doctor == created) _doctor = null; };
             _doctor = form;
-            form.Show();
         }
-        if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
-        form.Activate();
+        form.ShowAndActivate();
     }
 
     // ---------- exit ----------

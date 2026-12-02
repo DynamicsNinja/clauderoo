@@ -1,0 +1,32 @@
+<!-- "Check this PC": the read-only `cr doctor` checklist, each row filling in as its check finishes. -->
+<local:ClauderooWindow x:Class="Clauderoo.Tray.DoctorForm" x:ClassModifier="internal"
+                       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                       xmlns:local="clr-namespace:Clauderoo.Tray"
+                       Title="clauderoo — Check this PC" Width="620" Height="520" MinWidth="480" MinHeight="340"
+                       WindowStartupLocation="CenterScreen" ExtendsContentIntoTitleBar="True">
+    <DockPanel TextElement.Foreground="{DynamicResource Tx}">
+        <ui:TitleBar DockPanel.Dock="Top" Title="clauderoo — Check this PC" ShowMaximize="False" />
+        <Grid Margin="20,8,20,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock x:Name="Status" Grid.Row="0" Margin="0,0,0,10" TextWrapping="Wrap" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Strong}" />
+            <!-- The list takes the height of its rows, up to what the window gives it, then scrolls. -->
+            <Grid x:Name="ListHost" Grid.Row="1">
+                <local:CheckRowList x:Name="List" VerticalAlignment="Top" MaxHeight="{Binding ActualHeight, ElementName=ListHost}" />
+            </Grid>
+
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+                <Button x:Name="AgainButton" Style="{StaticResource PrimaryButton}" Content="_Check again" Margin="0,0,8,0" Click="OnAgain" />
+                <Button x:Name="CopyButton" Style="{StaticResource SubtleButton}" Content="Cop_y results" Margin="0,0,8,0" Click="OnCopy" />
+                <Button Style="{StaticResource SubtleButton}" Content="Close" IsCancel="True" />
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+</local:ClauderooWindow>
