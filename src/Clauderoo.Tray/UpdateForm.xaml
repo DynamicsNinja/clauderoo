@@ -1,0 +1,24 @@
+<local:ClauderooWindow x:Class="Clauderoo.Tray.UpdateForm" x:ClassModifier="internal"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:local="clr-namespace:Clauderoo.Tray"
+                 Title="clauderoo — Update" Width="460" MinWidth="0" MinHeight="0" SizeToContent="Height" ResizeMode="NoResize"
+                 ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterScreen">
+    <DockPanel>
+        <ui:TitleBar DockPanel.Dock="Top" Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                     ShowMaximize="False" ShowMinimize="False" />
+        <StackPanel Margin="22,8,22,18">
+            <TextBlock x:Name="Status" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" MinHeight="20"
+                       Foreground="{DynamicResource Strong}" Margin="0,0,0,10" />
+            <ProgressBar x:Name="Bar" IsIndeterminate="True" Minimum="0" Maximum="100" Margin="0,0,0,10"
+                         AutomationProperties.Name="Update progress" />
+            <TextBlock x:Name="Detail" TextWrapping="Wrap" MinHeight="36" Foreground="{DynamicResource Sub}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                <Button x:Name="Go" Style="{StaticResource PrimaryButton}" Content="_Update now" Margin="0,0,8,0"
+                        Visibility="Collapsed" Click="OnGo" />
+                <Button x:Name="CloseButton" Style="{StaticResource SubtleButton}" Content="Cancel" MinWidth="80" IsCancel="True" />
+            </StackPanel>
+        </StackPanel>
+    </DockPanel>
+</local:ClauderooWindow>
