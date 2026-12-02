@@ -23,6 +23,7 @@ internal partial class ImportLinkWindow : ClauderooWindow
     private string? _json; // the downloaded text of the last successful Preview, while the inputs still match it
     private bool _busy;
     private bool _closing;
+    private bool _shownAsDialog; // set when the window opens modally: only then can DialogResult be set
 
     /// <summary>What Import did; null until it succeeds (and when the window is cancelled).</summary>
     internal ImportResult? Result { get; private set; }
@@ -48,10 +49,10 @@ internal partial class ImportLinkWindow : ClauderooWindow
         ImportButton.Click += (_, _) => Import();
     }
 
-    protected override void OnClosing(CancelEventArgs e)
+    protected override void OnContentRendered(EventArgs e)
     {
-        base.OnClosing(e);
-        Scrub();
+        base.OnContentRendered(e);
+        _shownAsDialog = System.Windows.Interop.ComponentDispatcher.IsThreadModal; // ShowDialog has pushed its modal state
     }
 
     protected override void OnClosed(EventArgs e)
@@ -182,8 +183,8 @@ internal partial class ImportLinkWindow : ClauderooWindow
             ShowError(e.Message);
             return;
         }
-        try { DialogResult = true; } // closes a window shown with ShowDialog
-        catch (InvalidOperationException) { Close(); } // not shown as a dialog (a test)
+        if (_shownAsDialog) DialogResult = true; // closes a window shown with ShowDialog
+        else Close(); // not shown as a dialog (a test)
     }
 
     // Test accessors.

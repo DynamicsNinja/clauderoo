@@ -420,6 +420,18 @@ public class ImportLinkWindowTests
     });
 
     [Fact]
+    public void Import_WhenShownAsDialog_SetsDialogResult() => Run(async () =>
+    {
+        var dlg = Make(new Calls());
+        dlg.LinkForTest = Link;
+        await dlg.PreviewForTest();
+        dlg.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => dlg.ImportForTest()); // runs inside ShowDialog's loop
+        var ok = WpfHost.ShowDialog(dlg, default, Backdrop.None);
+        Assert.True(ok);
+        Assert.NotNull(dlg.ResultForTest);
+    });
+
+    [Fact]
     public void ShownInBothThemes_Opens() => Run(() =>
     {
         foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
