@@ -18,7 +18,8 @@ namespace Clauderoo.Tray;
 /// <c>&lt;home&gt;\measure-start.txt</c>. With <c>--first-window &lt;ms&gt;</c> it then waits that long, opens
 /// SampleWindow (off screen, not activated) and writes how long that took, from the call to ContentRendered, to
 /// <c>&lt;home&gt;\measure-first-window.txt</c>, then the same for a second window (measure-second-window.txt), before
-/// exiting. <c>--no-warm-up</c> turns off the tray's WPF warm-up.</item>
+/// exiting. <c>--no-warm-up</c> turns off the tray's WPF warm-up. <c>--manage</c> starts it as <c>clauderoow --manage</c>
+/// does (the main window opens on a profile) and writes what the window shows to <c>&lt;home&gt;\measure-main.txt</c>.</item>
 /// <item><c>--sample-window light|dark [--backdrop mica|acrylic|none] [--hold &lt;ms&gt;] [--report &lt;file&gt;] [--no-interop]</c>: shows SampleWindow
 /// from the WinForms loop (as WpfHost.ShowModeless does, or without the keyboard interop), types "abc", Tab, "x" into
 /// it by posting key messages to its window through the message loop, reads the two text boxes back, and records the
@@ -64,13 +65,22 @@ internal static class GateSwitches
         var firstWindowAfter = int.TryParse(Option(args, "--first-window"), out var after) ? after : -1;
         if (args.Any(a => Is(a, "--no-warm-up"))) TrayContext.WpfWarmUpDelayMs = 0;
         // Not `using`: Application.Run disposes the context when its thread exits.
-        var context = new TrayContext(openProfiles: false, isolatedHome: paths);
+        var manage = args.Any(a => Is(a, "--manage"));
+        var context = new TrayContext(openProfiles: manage, isolatedHome: paths);
         EventHandler? idle = null;
         idle = async (_, _) =>
         {
             Application.Idle -= idle;
             var ms = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds;
             File.WriteAllText(Path.Combine(home, "measure-start.txt"), ms.ToString("F0", CultureInfo.InvariantCulture));
+            if (manage)
+            {
+                await Task.Delay(1000); // the window's first layout and its background reads
+                var main = UiWindows.Main;
+                File.WriteAllText(Path.Combine(home, "measure-main.txt"), main == null ? "no main window"
+                    : $"visible={main.IsVisible} profile={main.Model.SelectedProfile} tab={main.Model.TabKey} page={main.Model.PageKey} " +
+                      $"profiles={string.Join(",", main.Model.Profiles.Select(p => p.Name))} title={main.Model.WindowTitle}");
+            }
             if (firstWindowAfter >= 0)
             {
                 await Task.Delay(firstWindowAfter);
