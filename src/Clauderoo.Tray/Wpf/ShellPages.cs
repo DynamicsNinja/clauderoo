@@ -119,11 +119,44 @@ internal sealed class ShellServices(ProfileManager pm)
         init => _tryRunning = value;
     }
 
+    private Func<Task<IReadOnlyList<Conversation>>>? _loadConversations;
+
+    /// <summary>
+    /// T14: reads every conversation across the profiles (on a worker thread; the result comes back to the caller's
+    /// thread). Default <see cref="ConversationIndex.List"/>; <see cref="UiWindows.ShowConversations"/> hands in the tray's.
+    /// </summary>
+    public Func<Task<IReadOnlyList<Conversation>>> LoadConversations
+    {
+        get => _loadConversations ?? (() => Task.Run(() => ConversationIndex.List(Pm)));
+        set => _loadConversations = value;
+    }
+
+    private Func<Conversation, ContinueTarget, Task<CopyOutcome>>? _continueConversation;
+
+    /// <summary>
+    /// T14: copies a conversation into the chosen profile and opens a new tab resuming it (the tray's; plain words on
+    /// failure). The default can't launch anything, so it says so.
+    /// </summary>
+    public Func<Conversation, ContinueTarget, Task<CopyOutcome>> ContinueConversation
+    {
+        get => _continueConversation ?? ((_, _) => throw new ClauderooException("Continuing a conversation isn't available here."));
+        set => _continueConversation = value;
+    }
+
     /// <summary>Opens the tray's Problems window; null: a result lists problem titles only.</summary>
     public Action? ShowProblems { get; init; }
 
     /// <summary>Called after the Auto-switch settings were saved (the tray decides again).</summary>
     public Action? AutoSwitchChanged { get; init; }
+
+    /// <summary>
+    /// Raised by the tray after it changed the config on its own (the auto-switch toggle). A clean page shows the new
+    /// state; a page with edits keeps them. Subscribers marshal to the UI thread themselves.
+    /// </summary>
+    public event Action? ConfigChanged;
+
+    /// <summary>Raises <see cref="ConfigChanged"/>.</summary>
+    public void RaiseConfigChanged() => ConfigChanged?.Invoke();
 
     /// <summary>Runs the CLI hidden (folder launches), as the launcher and desktop shortcuts do.</summary>
     public Func<IReadOnlyList<string>, (int Code, string Err)> RunCli { get; init; } = ShortcutLaunch.RunCliHidden;
@@ -131,6 +164,34 @@ internal sealed class ShellServices(ProfileManager pm)
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
 
     public Func<string, bool> DirExists { get; init; } = Directory.Exists;
+
+    private Func<IntPtr, Task<bool>>? _changeLauncherHotkey;
+
+    /// <summary>
+    /// Opens the hotkey dialog (above the window with handle <c>owner</c>, 0 for none) and applies the hotkey it returns;
+    /// false when cancelled. The default only saves it (Pm.SetLauncherHotkey in the write gate), and the tray registers
+    /// it when it next reads the config. The tray supplies a version that suspends the hotkey while the dialog is open
+    /// and says when it's in use (T17); the Folders page and the Settings page (T16) both call this.
+    /// </summary>
+    public Func<IntPtr, Task<bool>> ChangeLauncherHotkey
+    {
+        get => _changeLauncherHotkey ?? SaveLauncherHotkeyAsync;
+        init => _changeLauncherHotkey = value;
+    }
+
+    private async Task<bool> SaveLauncherHotkeyAsync(IntPtr owner)
+    {
+        var current = Hotkey.FromConfig(Pm.Config.LauncherHotkey)?.ToString();
+        var value = HotkeyDialog.Ask(current, owner == IntPtr.Zero ? null : new WindowHandle(owner));
+        if (value == null) return false;
+        await RunWriteAsync(() => { Pm.SetLauncherHotkey(value); return true; });
+        return true;
+    }
+
+    private sealed class WindowHandle(IntPtr handle) : System.Windows.Forms.IWin32Window
+    {
+        public IntPtr Handle { get; } = handle;
+    }
 
     /// <summary>A write on a worker thread, waiting its turn in the tray's write gate (the window never blocks).</summary>
     public Task<T> RunWriteAsync<T>(Func<T> write) => Gate != null ? Gate.RunAsync(write) : Task.Run(write);
@@ -172,16 +233,16 @@ internal static class ShellPages
     private static readonly Dictionary<string, Func<IShellPage>> Tabs = new(StringComparer.Ordinal)
     {
         ["account"] = () => new AccountPage(S),
-        ["folders"] = () => new PlaceholderPage("Folders"),
-        ["env"] = () => new PlaceholderPage("Environment"),
-        ["sharing"] = () => new PlaceholderPage("Sharing"),
+        ["folders"] = () => new FoldersPage(S),
+        ["env"] = () => new EnvironmentPage(S),
+        ["sharing"] = () => new SharingPage(S),
     };
 
     private static readonly Dictionary<string, Func<IShellPage>> Pages = new(StringComparer.Ordinal)
     {
-        ["folders-launcher"] = () => new PlaceholderPage("Folders & launcher"),
-        ["conversations"] = () => new PlaceholderPage("Conversations"),
-        ["auto-switch"] = () => new PlaceholderPage("Auto-switch"),
+        ["folders-launcher"] = () => new FoldersPage(S, appPage: true),
+        ["conversations"] = () => new ConversationsPage(S),
+        ["auto-switch"] = () => new AutoSwitchPage(S),
         ["settings"] = () => new PlaceholderPage("Settings"),
     };
 

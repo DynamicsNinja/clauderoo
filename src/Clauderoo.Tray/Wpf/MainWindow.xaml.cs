@@ -41,8 +41,8 @@ internal partial class MainWindow : ClauderooWindow
     {
         _s = services;
         ShellPages.Services = services;
-        AskLeave = question => ToLeaveAnswer(WpfMessageBox.Show(this, question, MainShellModel.LeaveCaption,
-            MessageBoxButton.YesNoCancel, MessageBoxImage.Question));
+        AskLeave = DefaultAskLeave ?? (question => ToLeaveAnswer(WpfMessageBox.Show(this, question, MainShellModel.LeaveCaption,
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question)));
         Model = new MainShellModel(services, q => AskLeave(q), prompts ?? new WindowPrompts(this), tab, app)
         {
             ShowError = ShowError,
@@ -88,6 +88,9 @@ internal partial class MainWindow : ClauderooWindow
     }
 
     public MainShellModel Model { get; }
+
+    /// <summary>Test hook: when set, the default of <see cref="AskLeave"/> for new windows (so a forgotten answer fails, not hangs).</summary>
+    internal static Func<string, LeaveAnswer>? DefaultAskLeave { get; set; }
 
     /// <summary>Asks "Save changes to x?" with Yes, No and Cancel (a message box); tests replace it.</summary>
     internal Func<string, LeaveAnswer> AskLeave { get; set; }

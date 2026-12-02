@@ -17,6 +17,7 @@
     <SolidColorBrush x:Key="AccTx" Color="#ffffff" /> <!-- text on the accent -->
     <SolidColorBrush x:Key="Sel" Color="#e6e6e6" /> <!-- selected and hover background -->
     <SolidColorBrush x:Key="SelTx" Color="#5c5c5c" /> <!-- text on Sel: Sub, as on the mockup's label pills (high contrast: the highlight text) -->
+    <SolidColorBrush x:Key="SelItemTx" Color="#1b1b1f" /> <!-- text on a selected list row: Strong (high contrast: the highlight text) -->
     <SolidColorBrush x:Key="Track" Color="#e1e1e1" /> <!-- usage-bar track -->
     <SolidColorBrush x:Key="Ok" Color="#0f7b0f" /> <!-- healthy -->
     <SolidColorBrush x:Key="Warn" Color="#9d5d00" /> <!-- near a limit -->
