@@ -49,7 +49,9 @@ sealed class ProfilesForm : Form
     private readonly MenuStrip _menu = new() { Dock = DockStyle.Top, RenderMode = ToolStripRenderMode.System, Padding = new Padding(0, 2, 0, 2) };
     private readonly ToolStripMenuItem _autoSwitch = new("&Auto-switch…") { ToolTipText = "Switch the default profile when it nears a usage limit." };
     private readonly ToolStripMenuItem _export = new("E&xport…");
-    private readonly ToolStripMenuItem _import = new("&Import…");
+    private readonly ToolStripMenuItem _import = new("&Import");
+    private readonly ToolStripMenuItem _importFile = new("From a &file…");
+    private readonly ToolStripMenuItem _importLink = new("From a &link…") { ToolTipText = "Download a shared export from an https link." };
     private readonly ToolStripMenuItem _removedCopies = new("&Restore removed profiles…") { ToolTipText = "Restore or permanently delete removed profiles." };
     private readonly ToolStripMenuItem _duplicate = new("&Duplicate…");
     private readonly ToolStripMenuItem _miRename = new("Rena&me…");
@@ -137,6 +139,7 @@ sealed class ProfilesForm : Form
     private readonly Button _shortcut = Btn("Desktop s&hortcut…");
     // Own / Share again / what's left out, per shared item (SharingDialog).
     private readonly Button _sharing = Btn("Sharin&g…");
+    internal ToolStripMenuItem ImportMenuForTest => _import;
     internal Button SharingButtonForTest => _sharing;
 
     // Start folder: where Start session (here and in the tray) opens; saved right away, like folder mappings.
@@ -562,7 +565,9 @@ sealed class ProfilesForm : Form
         _remove.Click += (_, _) => Guard(RemoveProfile);
         _autoSwitch.Click += async (_, _) => await EditAutoSwitchAsync();
         _export.Click += (_, _) => Guard(ExportProfiles);
-        _import.Click += (_, _) => Guard(ImportProfiles);
+        _import.DropDownItems.AddRange([_importFile, _importLink]);
+        _importFile.Click += (_, _) => Guard(ImportProfiles);
+        _importLink.Click += (_, _) => Guard(ImportFromLink);
         _removedCopies.Click += (_, _) => Guard(ShowRemovedCopies);
         _duplicate.Click += (_, _) => Guard(DuplicateProfile);
         _browseStartDir.Click += (_, _) => Guard(BrowseStartDir);
@@ -1883,6 +1888,28 @@ sealed class ProfilesForm : Form
         var force = MessageBox.Show(this, "Update profiles that already exist? Choose No to skip them.", "clauderoo",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
         var result = Write(() => _pm.ImportFile(dialog.FileName, force)); // changes the config: inside the write gate
+        ShowImported(result);
+    }
+
+    // File › Import › From a link…: the dialog downloads and previews; its import runs inside the write gate like the file one.
+    private void ImportFromLink()
+    {
+        if (!ConfirmLeave()) return;
+        ClearResult();
+        using var dialog = new ImportLinkDialog(
+            (uri, header, ct) => ImportSource.FetchAsync(uri, header, ct: ct),
+            (json, force) => _pm.PreviewImport(json, force),
+            (json, force) => Write(() => _pm.Import(json, force)));
+        if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Result is not { } result)
+        {
+            Reload(null); // a write that failed half-way may still have changed the config
+            return;
+        }
+        ShowImported(result);
+    }
+
+    private void ShowImported(ImportResult result)
+    {
         Reload(null);
         MessageBox.Show(this, TrayText.ImportSummary(result), "Import profiles", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }

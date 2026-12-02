@@ -47,10 +47,22 @@ public class ProfilesLayoutTests
         using var form = new ProfilesForm(pm, _ => { });
         var menu = Assert.IsType<MenuStrip>(form.MainMenuStrip);
         var items = menu.Items.OfType<ToolStripMenuItem>().SelectMany(m => m.DropDownItems.OfType<ToolStripMenuItem>()).Select(i => i.Text).ToList();
-        foreach (var want in new[] { "&Duplicate…", "&Import…", "E&xport…", "&Restore removed profiles…", "&Auto-switch…", "&Connect Claude to clauderoo (MCP)…" })
+        foreach (var want in new[] { "&Duplicate…", "&Import", "E&xport…", "&Restore removed profiles…", "&Auto-switch…", "&Connect Claude to clauderoo (MCP)…" })
             Assert.Contains(want, items);
         // Under the list: only the three row actions.
         Assert.DoesNotContain(All<Button>(form), b => b.Text is "E&xport…" or "Import…" or "Removed…" or "Duplicate…");
+    }
+
+    [Fact]
+    public void ImportMenu_IsASubmenu_FileAndLink()
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        using var form = new ProfilesForm(pm, _ => { });
+        var import = form.ImportMenuForTest;
+        Assert.Equal("&Import", import.Text);
+        Assert.NotNull(import.Image);
+        Assert.Equal(["From a &file…", "From a &link…"], import.DropDownItems.OfType<ToolStripMenuItem>().Select(i => i.Text));
     }
 
     [Fact]

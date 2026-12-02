@@ -53,7 +53,10 @@ public static partial class Commands
                                       show, set or unset a profile's environment variables
   export <file> [names...] [--no-env] [--force]
                                       save profile settings to a file (no secrets or logins)
-  import <file> [--force]             create profiles from an export (--force updates existing ones)
+  import <file|https-url> [--force] [--yes] [--header <name> | --header-env <name>=<ENVVAR>]
+                                      create profiles from an export (--force updates existing ones); a link is
+                                      downloaded and previewed, and asks first unless --yes; --header asks for a
+                                      header's value (hidden), --header-env reads it from an environment variable
   check <name> [--live]               check the profile's sign-in (Vertex: full setup checklist;
                                       --live tests an API key or Claude token for real)
   doctor [--json]                     check this machine's setup (claude, PATH, MCP, links); changes nothing
@@ -95,7 +98,8 @@ public static partial class Commands
         Func<LaunchSpec, int> startNewWindow, Func<LaunchSpec, int> runInPlace, bool? wtAvailable = null, string? claudePath = null,
         Func<string?>? readSecret = null, Func<CancellationTokenSource, IDisposable>? hookCancel = null, ReleaseHooks? hooks = null,
         UsageClient? usage = null, Func<DateTimeOffset>? clock = null, Func<string, bool>? clipboard = null,
-        TextReader? mcpInput = null, Func<string, string?>? getEnv = null, Func<TextReader?>? askInput = null)
+        TextReader? mcpInput = null, Func<string, string?>? getEnv = null, Func<TextReader?>? askInput = null,
+        Func<Uri, ImportHeader?, Task<string>>? fetch = null)
     {
         try
         {
@@ -103,7 +107,7 @@ public static partial class Commands
             var code = Dispatch(args, output, err, pm, startNewWindow, runInPlace, wtAvailable, claudePath, secretReader,
                 hookCancel ?? HookConsoleCancel, hooks, usage, clock ?? (() => DateTimeOffset.UtcNow), clipboard, mcpInput,
                 getEnv ?? Environment.GetEnvironmentVariable,
-                askInput ?? DefaultAskInput);
+                askInput ?? DefaultAskInput, fetch ?? ((u, h) => ImportSource.FetchAsync(u, h)));
             if (code == 0) TerminalCommands.AfterCommand(args, pm);
             return code;
         }
@@ -214,7 +218,7 @@ public static partial class Commands
         Func<LaunchSpec, int> startNewWindow, Func<LaunchSpec, int> runInPlace, bool? wtAvailable, string? claudePath,
         Func<string, string?> readSecret, Func<CancellationTokenSource, IDisposable> hookCancel, ReleaseHooks? hooks, UsageClient? usage,
         Func<DateTimeOffset> clock, Func<string, bool>? clipboard, TextReader? mcpInput, Func<string, string?> getEnv,
-        Func<TextReader?> askInput)
+        Func<TextReader?> askInput, Func<Uri, ImportHeader?, Task<string>> fetch)
     {
         if (args.Length == 0 || args[0] is "help" or "--help" or "-h" or "/?")
         {
@@ -424,28 +428,7 @@ public static partial class Commands
                 return 0;
             }
             case "import":
-            {
-                var force = pos.Remove("--force");
-                if (pos.Count != 1) throw new ClauderooException("Usage: clauderoo import <file> [--force]");
-                var r = pm.ImportFile(pos[0], force);
-                if (r.Created.Count > 0) output.WriteLine($"Created: {string.Join(", ", r.Created)}");
-                if (r.Updated.Count > 0) output.WriteLine($"Updated: {string.Join(", ", r.Updated)}");
-                void Section(string heading, IReadOnlyList<string>? items)
-                {
-                    if (items is not { Count: > 0 }) return;
-                    output.WriteLine(heading);
-                    foreach (var i in items) output.WriteLine("  " + i);
-                }
-                Section("Folder mappings added:", r.Mapped);
-                if (r.AutoSwitchImported) output.WriteLine(ImportResult.AutoSwitchImportedText);
-                Section("Environment variables (names only):", r.EnvNames);
-                Section("Skipped:", r.Skipped);
-                Section("Kept their sign-in:", r.KeptProvider);
-                Section("Needs a key or token:", r.NeedSecret);
-                Section("Notices:", r.Notices);
-                if (!r.ChangedAnything) output.WriteLine("Nothing to import.");
-                return 0;
-            }
+                return ImportCmd(pos, output, pm, readSecret, getEnv, askInput, fetch);
             case "default":
             {
                 if (pos.Count == 1 && pos[0] == "--clear")
@@ -753,6 +736,118 @@ public static partial class Commands
         }
         if (secret == null) reused = $"Using the saved {word}{on}.";
         return secret;
+    }
+
+    private const string ImportUsage =
+        "Usage: clauderoo import <file|https-url> [--force] [--yes] [--header <name> | --header-env <name>=<ENVVAR>]";
+
+    /// <summary>
+    /// `import`: a local file is imported as before (no preview, no question). An https link is downloaded through
+    /// <paramref name="fetch"/>, previewed, and imported after a "y" (or --yes). Only the masked link is ever shown or
+    /// logged, and the header's value never is.
+    /// </summary>
+    private static int ImportCmd(List<string> pos, TextWriter output, ProfileManager pm, Func<string, string?> readSecret,
+        Func<string, string?> getEnv, Func<TextReader?> askInput, Func<Uri, ImportHeader?, Task<string>> fetch)
+    {
+        var force = pos.Remove("--force");
+        var yes = pos.Remove("--yes");
+        var headerName = TakeValue(pos, "--header");
+        var headerEnv = TakeValue(pos, "--header-env");
+        if (pos.Count != 1 || (headerName != null && headerEnv != null)) throw new ClauderooException(ImportUsage);
+
+        if (!ImportSource.IsUrl(pos[0]))
+        {
+            // Never echo it: a link that isn't https:// (no scheme, ftp://) can still carry a token in its query.
+            if (pos[0].Contains("://") || pos[0].Contains('?'))
+                throw new ClauderooException("That isn't a valid https:// link. Only https:// links are supported.");
+            if (headerName != null || headerEnv != null) throw new ClauderooException(ImportUsage);
+            PrintImportResult(pm.ImportFile(pos[0], force), output);
+            return 0;
+        }
+
+        var url = ImportSource.Normalize(pos[0]);
+        var masked = ImportSource.Mask(url);
+        TextReader? input = null;
+        ImportHeader? header = null;
+        if (headerName != null)
+        {
+            ImportSource.ValidateHeaderName(headerName);
+            if ((input ??= askInput()) is null)
+                throw new ClauderooException("--header needs a console to ask for the value; use --header-env <name>=<ENVVAR> instead.");
+            var value = readSecret($"Value for header {headerName}: ")?.Trim();
+            if (string.IsNullOrEmpty(value)) throw new ClauderooException($"No value was given for header {headerName}.");
+            header = new ImportHeader(headerName, value);
+        }
+        else if (headerEnv != null)
+        {
+            var eq = headerEnv.IndexOf('=');
+            if (eq <= 0 || eq == headerEnv.Length - 1) throw new ClauderooException(ImportUsage);
+            var (name, variable) = (headerEnv[..eq], headerEnv[(eq + 1)..]);
+            ImportSource.ValidateHeaderName(name);
+            // Only a real variable name is ever echoed: "x-api-key=sk-live-…" is the value typed by mistake.
+            if (!EnvVarName().IsMatch(variable))
+                throw new ClauderooException("The part after = in --header-env must be an environment variable name, not the value.");
+            var value = getEnv(variable);
+            if (string.IsNullOrEmpty(value)) throw new ClauderooException($"Environment variable {variable} is not set.");
+            header = new ImportHeader(name, value);
+        }
+        if (!yes && (input ??= askInput()) is null)
+            throw new ClauderooException("Add --yes to import from a URL without a console.");
+
+        var json = fetch(url, header).GetAwaiter().GetResult();
+        var preview = pm.PreviewImport(json, force);
+        output.WriteLine(ProfileManager.FormatPreview(preview, masked, System.Text.Encoding.UTF8.GetByteCount(json)));
+        if (!yes)
+        {
+            output.Write("Import this? [y/N] ");
+            output.Flush();
+            var answer = input!.ReadLine();
+            if (answer is null) output.WriteLine();
+            if (answer?.Trim().ToLowerInvariant() is not ("y" or "yes"))
+            {
+                output.WriteLine("Nothing imported.");
+                AppLog.Info($"Import: cancelled for {masked}");
+                return 1;
+            }
+        }
+        var result = pm.Import(json, force);
+        AppLog.Info($"Import: imported from {masked}");
+        PrintImportResult(result, output);
+        return 0;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*\z")]
+    private static partial System.Text.RegularExpressions.Regex EnvVarName();
+
+    /// <summary>Takes `flag value` out of <paramref name="pos"/>; null when the flag isn't there, a usage error without a value.</summary>
+    private static string? TakeValue(List<string> pos, string flag)
+    {
+        var at = pos.IndexOf(flag);
+        if (at < 0) return null;
+        if (at + 1 >= pos.Count) throw new ClauderooException(ImportUsage);
+        var value = pos[at + 1];
+        pos.RemoveRange(at, 2);
+        return value;
+    }
+
+    private static void PrintImportResult(ImportResult r, TextWriter output)
+    {
+        if (r.Created.Count > 0) output.WriteLine($"Created: {string.Join(", ", r.Created)}");
+        if (r.Updated.Count > 0) output.WriteLine($"Updated: {string.Join(", ", r.Updated)}");
+        void Section(string heading, IReadOnlyList<string>? items)
+        {
+            if (items is not { Count: > 0 }) return;
+            output.WriteLine(heading);
+            foreach (var i in items) output.WriteLine("  " + i);
+        }
+        Section("Folder mappings added:", r.Mapped);
+        if (r.AutoSwitchImported) output.WriteLine(ImportResult.AutoSwitchImportedText);
+        Section("Environment variables (names only):", r.EnvNames);
+        Section("Skipped:", r.Skipped);
+        Section("Kept their sign-in:", r.KeptProvider);
+        Section("Needs a key or token:", r.NeedSecret);
+        Section("Notices:", r.Notices);
+        if (!r.ChangedAnything) output.WriteLine("Nothing to import.");
     }
 
     private static int ForgetCmd(List<string> pos, TextWriter output, ProfileManager pm)
