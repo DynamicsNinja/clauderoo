@@ -44,7 +44,6 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         InitializeComponent();
         Confirm = text => ThemedMessage.Show(Window.GetWindow(this), text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
         AskShortcut = DefaultAskShortcut;
-        AskHotkey = current => HotkeyDialog.Ask(current, Owner());
         Unloaded += (_, _) => _generation++; // answers of checks that were still running are no longer wanted
         if (_app)
         {
@@ -72,8 +71,6 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     /// <summary>The desktop shortcut dialog (profile, initial folder): the created .lnk, and the two notes for the message.</summary>
     internal Func<string, string?, (string? Created, bool TaskAdded, bool IconFellBack)> AskShortcut { get; set; }
 
-    /// <summary>The hotkey dialog (the current hotkey, "" when off): the new one, "" for off, null when cancelled.</summary>
-    internal Func<string?, string?> AskHotkey { get; set; }
 
     // ---------- IShellPage ----------
 
@@ -300,6 +297,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
                 ResultText.Text = LauncherWindow.MissingText;
                 return;
             }
+            _state = LauncherState.Load(_s.Pm.Paths); // read now, as the flyout does: Previous may have changed on disk since the page opened
             var args = LaunchArguments(vsCode, row.Profile, row.Dir, _state.Previous);
             LastCli = string.Join(" ", args);
             var result = await Task.Run(() => _s.RunCli(args));
@@ -310,6 +308,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
                 ShowError(text.Length > 0 ? text : "Claude couldn't be started.");
                 return;
             }
+            _state = LauncherState.Load(_s.Pm.Paths); // the launcher may have changed it while this ran: keep its Previous and times
             _state.MarkUsed(row.Dir, _s.Now());
             try { _state.Save(_s.Pm.Paths); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AppLog.Warn($"Folders: couldn't save the launcher state: {e.Message}"); }
@@ -330,17 +329,22 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         HotkeyText.Text = Hotkey.FromConfig(_s.Pm.Config.LauncherHotkey)?.ToString() ?? "Off";
     }
 
-    // The new hotkey is saved right away; the tray registers it the next time it reads the config.
-    private void OnChangeHotkey(object sender, RoutedEventArgs e) => Guard(() =>
+    // Through ShellServices.ChangeLauncherHotkey: the dialog, and applying (saving, and in the tray registering) the hotkey.
+    private async void OnChangeHotkey(object sender, RoutedEventArgs e) => await ChangeHotkeyAsync();
+
+    internal async Task ChangeHotkeyAsync()
     {
-        var current = Hotkey.FromConfig(_s.Pm.Config.LauncherHotkey)?.ToString();
-        var value = AskHotkey(current);
-        if (value == null) return;
-        ResultText.Text = "";
-        _s.Write(() => _s.Pm.SetLauncherHotkey(value));
-        ShowHotkey();
-        ResultText.Text = value.Length == 0 ? "The launcher hotkey is off." : $"The launcher hotkey is now {HotkeyText.Text}.";
-    });
+        try
+        {
+            var owner = Window.GetWindow(this) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
+            if (!await _s.ChangeLauncherHotkey(owner)) return;
+            ResultText.Text = "";
+            ShowHotkey();
+            ResultText.Text = Hotkey.FromConfig(_s.Pm.Config.LauncherHotkey) == null
+                ? "The launcher hotkey is off." : $"The launcher hotkey is now {HotkeyText.Text}.";
+        }
+        catch (Exception ex) { ShowError(ex.Message); }
+    }
 
     private void Guard(Action action)
     {

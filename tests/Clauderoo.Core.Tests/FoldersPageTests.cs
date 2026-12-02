@@ -3,6 +3,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Clauderoo.Tray;
 using WpfButton = System.Windows.Controls.Button;
+using Application = System.Windows.Application;
+using Color = System.Windows.Media.Color;
+using Point = System.Windows.Point;
 
 namespace Clauderoo.Core.Tests;
 
@@ -39,6 +42,8 @@ public class FoldersPageTests
         public bool Answer = true;
         public string? Picked;
         public (int, string) CliResult = (0, "");
+        public Func<IntPtr, Task<bool>> HotkeyHook = _ => Task.FromResult(false);
+        public int HotkeyAsks;
 
         public Rig(ProfileManager pm, bool app, string? profile)
         {
@@ -48,6 +53,7 @@ public class FoldersPageTests
                 Now = () => new DateTimeOffset(Now),
                 DirExists = d => !string.Equals(d, Gone, StringComparison.OrdinalIgnoreCase),
                 RunCli = args => { Cli.Add(args); return CliResult; },
+                ChangeLauncherHotkey = o => { HotkeyAsks++; return HotkeyHook(o); },
             };
             services.ProfilesChanged = () => Changed++;
             Page = new FoldersPage(services, app)
@@ -383,7 +389,7 @@ public class FoldersPageTests
     });
 
     [Fact]
-    public void Launcher_Hotkey_ShownAndChanged() => Sta.RunWpf(() =>
+    public void Launcher_Hotkey_ShownAndChanged_ThroughTheServicesSeam() => Sta.RunWpf(() =>
     {
         var (pm, home) = Make();
         using var _h = home;
@@ -391,26 +397,103 @@ public class FoldersPageTests
         var p = r.Page;
         var defaultText = Hotkey.FromConfig(null)!.Value.ToString();
         Assert.Equal(defaultText, p.HotkeyText.Text);
-        var asked = new List<string?>();
-        string? answer = null;
-        p.AskHotkey = current => { asked.Add(current); return answer; };
+        string? apply = null; // what the seam "applies": it saves, as the default does
+        r.HotkeyHook = _ =>
+        {
+            if (apply == null) return Task.FromResult(false);
+            pm.SetLauncherHotkey(apply);
+            return Task.FromResult(true);
+        };
 
-        Click(p.ChangeHotkeyButton); // cancelled: nothing changes
-        Assert.Equal([defaultText], asked);
+        p.ChangeHotkeyAsync().GetAwaiter().GetResult(); // cancelled: nothing changes
+        Assert.Equal(1, r.HotkeyAsks);
         Assert.Null(pm.Config.LauncherHotkey);
+        Assert.Equal("", p.ResultText.Text);
 
-        answer = "Ctrl+Alt+F";
+        apply = "Ctrl+Alt+F";
         Click(p.ChangeHotkeyButton);
-        Assert.Equal("Ctrl+Alt+F", pm.Config.LauncherHotkey);
+        WpfWindowTestUtil.PumpUntil(() => p.ResultText.Text.Length > 0);
         Assert.Equal(Hotkey.FromConfig("Ctrl+Alt+F")!.Value.ToString(), p.HotkeyText.Text);
+        Assert.Equal($"The launcher hotkey is now {p.HotkeyText.Text}.", p.ResultText.Text);
 
-        answer = "";
-        Click(p.ChangeHotkeyButton);
-        Assert.Equal("", pm.Config.LauncherHotkey);
+        apply = "";
+        p.ChangeHotkeyAsync().GetAwaiter().GetResult();
         Assert.Equal("Off", p.HotkeyText.Text);
         Assert.Equal("The launcher hotkey is off.", p.ResultText.Text);
-        Assert.Equal(Hotkey.FromConfig("Ctrl+Alt+F")!.Value.ToString(), asked[^1]);
         Assert.Equal("Change the launcher hotkey", System.Windows.Automation.AutomationProperties.GetName(p.ChangeHotkeyButton));
+    });
+
+    [Fact]
+    public void Launcher_Hotkey_DefaultSeam_IsTheServicesOwn() => Sta.RunWpf(() =>
+    {
+        // Without a tray version, ChangeLauncherHotkey is the save-only default (not the page's own dialog code).
+        var (pm, home) = Make();
+        using var _h = home;
+        var s = new ShellServices(pm);
+        Assert.NotNull(s.ChangeLauncherHotkey);
+        var custom = new ShellServices(pm) { ChangeLauncherHotkey = _ => Task.FromResult(true) };
+        Assert.True(custom.ChangeLauncherHotkey(IntPtr.Zero).Result);
+    });
+
+    // ---------- missing folders, stale launcher state ----------
+
+    [Fact]
+    public void MissingFolders_AreDimmed_UnlessSelected() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            var r = new Rig(pm, true, null);
+            var w = new System.Windows.Window { Content = r.Page, Width = 900, Height = 700, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000 };
+            w.Show();
+            try
+            {
+                WpfWindowTestUtil.PumpUntil(() => r.Page.RowsForTest.Any(x => x.Missing));
+                Sta.DoEvents();
+                ListBoxItem Item(string dir) => (ListBoxItem)r.Page.FolderList.ItemContainerGenerator.ContainerFromItem(r.Page.RowsForTest.Single(x => x.Dir == dir));
+                var mute = ((System.Windows.Media.SolidColorBrush)Application.Current.FindResource("Mute")).Color;
+                var tx = ((System.Windows.Media.SolidColorBrush)Application.Current.FindResource("Tx")).Color;
+                Color Fg(ListBoxItem i) => ((System.Windows.Media.SolidColorBrush)i.Foreground).Color;
+                Assert.Equal(mute, Fg(Item(Gone)));
+                Assert.Equal(tx, Fg(Item(App)));
+                // Selected: the selection's text (SelItemTx), whether or not the folder is there.
+                var selTx = ((System.Windows.Media.SolidColorBrush)Application.Current.FindResource("SelItemTx")).Color;
+                r.Page.SelectForTest(r.Page.RowsForTest.ToList().FindIndex(x => x.Dir == Gone));
+                Sta.DoEvents();
+                Assert.Equal(selTx, Fg(Item(Gone)));
+                r.Page.SelectForTest(r.Page.RowsForTest.ToList().FindIndex(x => x.Dir == App));
+                Sta.DoEvents();
+                Assert.Equal(selTx, Fg(Item(App)));
+                Assert.Equal(mute, Fg(Item(Gone)));
+            }
+            finally { w.Close(); }
+        }
+        ThemeService.Apply(AppTheme.Light);
+    });
+
+    [Fact]
+    public void Open_ReadsTheLauncherStateAtLaunch_AndDoesntOverwriteIt() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        var r = new Rig(pm, false, "work");
+        r.Page.SelectForTest(0);
+        // The launcher changes Previous after the page opened.
+        var other = LauncherState.Load(pm.Paths);
+        other.Previous = "new";
+        other.Width = 777;
+        other.Save(pm.Paths);
+
+        Click(r.Page.TerminalButton);
+        WpfWindowTestUtil.PumpUntil(() => r.Cli.Count == 1);
+        Assert.Equal("new", r.Cli[0][^1]); // the new value, not the one read at Load
+        WpfWindowTestUtil.PumpUntil(() => r.Page.TerminalButton.IsEnabled);
+        var saved = LauncherState.Load(pm.Paths);
+        Assert.Equal("new", saved.Previous); // not written back as "last"
+        Assert.Equal(777, saved.Width);
+        Assert.True(saved.LastUsed.ContainsKey(LauncherModel.Key(Api)));
     });
 
     [Fact]
@@ -453,16 +536,28 @@ public class FoldersPageTests
                     Sta.DoEvents();
                     w.Activate();
                     Sta.DoEvents();
-                    Keyboard.Focus(page.AddProfile.Visibility == Visibility.Visible ? page.AddProfile : page.AddButton);
+                    // The actions are the footer, after the list: the profile picker (app page), the list, then
+                    // Add, Remove, Shortcut on the left and Terminal, VS Code on the right.
+                    var item = (UIElement)page.FolderList.ItemContainerGenerator.ContainerFromIndex(0);
+                    Keyboard.Focus(app ? page.AddProfile : item);
                     var order = new List<object>();
-                    for (var i = 0; i < 6; i++)
+                    for (var i = 0; i < 8; i++)
                     {
                         order.Add(Keyboard.FocusedElement);
                         ((UIElement)Keyboard.FocusedElement).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
                     }
                     var actions = new List<object> { page.AddButton, page.RemoveButton, page.ShortcutButton, page.TerminalButton, page.CodeButton };
-                    if (app) actions.Insert(0, page.AddProfile);
-                    Assert.Equal(actions, order.Take(actions.Count).ToList());
+                    var at = order.FindIndex(o => o is ListBoxItem);
+                    Assert.True(at >= 0);
+                    Assert.Equal(actions, order.Skip(at + 1).Take(5).ToList());
+
+                    // The footer doesn't wrap at the window's width: both sides on one row, inside the page.
+                    var top = (UIElement e) => e.TranslatePoint(new Point(0, 0), page).Y;
+                    Assert.Equal(top(page.AddButton), top(page.CodeButton), 1);
+                    Assert.Equal(top(page.AddButton), top(page.ShortcutButton), 1);
+                    Assert.True(page.CodeButton.TranslatePoint(new Point(page.CodeButton.ActualWidth, 0), page).X <= page.ActualWidth + 0.5);
+                    Assert.True(page.ShortcutButton.TranslatePoint(new Point(page.ShortcutButton.ActualWidth, 0), page).X
+                                < page.TerminalButton.TranslatePoint(new Point(0, 0), page).X);
                 }
                 finally { w.Close(); }
             }
