@@ -143,7 +143,7 @@ internal static class ShellPages
         ["account"] = () => new AccountPage(S),
         ["folders"] = () => new PlaceholderPage("Folders"),
         ["env"] = () => new PlaceholderPage("Environment"),
-        ["sharing"] = () => new PlaceholderPage("Sharing"),
+        ["sharing"] = () => new SharingPage(S),
     };
 
     private static readonly Dictionary<string, Func<IShellPage>> Pages = new(StringComparer.Ordinal)

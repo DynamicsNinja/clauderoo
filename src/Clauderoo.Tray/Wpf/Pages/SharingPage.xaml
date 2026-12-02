@@ -1,0 +1,55 @@
+<!-- The Sharing tab (mockup S.share): what this profile shares with the home profile. One toggle row per item: on =
+     shared from home, off = the profile's own copy. Changes are saved right away, as the old Sharing window did. -->
+<UserControl x:Class="Clauderoo.Tray.SharingPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Focusable="False">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+    <StackPanel>
+        <TextBlock x:Name="Intro" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" Margin="0,0,0,12" />
+
+        <ItemsControl x:Name="Items" Focusable="False" AutomationProperties.Name="Shared items">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Grid>
+                        <ui:ToggleSwitch Style="{StaticResource ToggleRow}" IsChecked="{Binding Shared, Mode=OneWay}"
+                                         Click="OnToggleClick" IsEnabled="{Binding Enabled}"
+                                         AutomationProperties.Name="{Binding Item}" AutomationProperties.HelpText="{Binding How}">
+                            <StackPanel VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Item}" Style="{StaticResource MonoText}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Strong}" />
+                                    <TextBlock Text="{Binding Kind}" Foreground="{DynamicResource Mute}" FontSize="11.5"
+                                               Margin="10,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Note}" Foreground="{DynamicResource Sub}" FontSize="11.5"
+                                           TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </ui:ToggleSwitch>
+                        <Button Style="{StaticResource SubtleButton}" Content="Choose what's shared…" Click="OnChooseClick"
+                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,84,4" Panel.ZIndex="1"
+                                IsEnabled="{Binding Enabled}" Visibility="{Binding CanChoose, Converter={StaticResource BoolToVis}}"
+                                AutomationProperties.Name="{Binding ChooseName}" />
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Button x:Name="MoreButton" Style="{StaticResource SubtleButton}" Content="Sharin_g…" HorizontalAlignment="Left"
+                Margin="0,8,0,0" Click="OnMoreClick" AutomationProperties.Name="Sharing"
+                ToolTip="Choose what this profile shares with your home profile, owns, or leaves out." />
+
+        <!-- What the last action did (or why it failed). -->
+        <Grid x:Name="ResultPanel" Margin="0,10,0,0" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="ResultGlyph" FontWeight="Bold" FontSize="14" VerticalAlignment="Top" Margin="0,0,8,0" />
+            <TextBlock x:Name="Result" Grid.Column="1" TextWrapping="Wrap" />
+        </Grid>
+    </StackPanel>
+</UserControl>
