@@ -214,6 +214,9 @@ internal sealed class ShellServices(ProfileManager pm)
     }
 
     public void Write(Action write) => Write(() => { write(); return true; });
+
+    /// <summary>The Settings page's tray state and handlers (T16); the defaults change nothing on this PC.</summary>
+    public SettingsHooks Settings { get; init; } = new();
 }
 
 /// <summary>
@@ -249,7 +252,7 @@ internal static class ShellPages
         ["folders-launcher"] = () => new FoldersPage(S, appPage: true),
         ["conversations"] = () => new ConversationsPage(S),
         ["auto-switch"] = () => new AutoSwitchPage(S),
-        ["settings"] = () => new PlaceholderPage("Settings"),
+        ["settings"] = () => new SettingsPage(S),
     };
 
     /// <summary>Makes the profile tab <paramref name="key"/>: "account", "folders", "env" or "sharing".</summary>

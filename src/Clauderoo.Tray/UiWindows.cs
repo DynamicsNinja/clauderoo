@@ -44,6 +44,26 @@ internal static class UiWindows
         if (_profiles is { IsDisposed: false } f) f.RefreshList();
     }
 
+    // ---------- main window ----------
+
+    /// <summary>
+    /// The main window on <paramref name="profile"/> and <paramref name="page"/> (see <see cref="MainWindow.Open"/>):
+    /// made on first use with <paramref name="services"/> once <paramref name="ready"/> (it becomes <see cref="Main"/>,
+    /// which the Conversations and Auto-switch pages use too), brought to the front afterwards.
+    /// </summary>
+    public static void ShowMain(Func<ShellServices> services, string? profile, string? page, Func<bool> ready)
+    {
+        if (Main is not { } w)
+        {
+            if (!ready()) return;
+            w = new MainWindow(services());
+            var created = w;
+            w.Closed += (_, _) => { if (Main == created) Main = null; };
+            Main = w;
+        }
+        w.Open(profile, page);
+    }
+
     // ---------- Problems ----------
 
     /// <summary>
@@ -185,13 +205,18 @@ internal static class UiWindows
     // ---------- exit ----------
 
     /// <summary>
-    /// Closes the windows before exiting. False when the Profiles window stayed open (unsaved changes, Cancel): the
+    /// Closes the windows before exiting. False when the Profiles or main window stayed open (unsaved changes, Cancel): the
     /// tray keeps running.
     /// </summary>
     public static bool CloseForExit()
     {
         _problems?.Close();
         _launcher?.Close();
+        if (Main is { } main)
+        {
+            main.Close(); // asks about unsaved edits first
+            if (main.IsVisible) return false;
+        }
         if (_profiles is { IsDisposed: false } profiles)
         {
             profiles.Close();
@@ -208,6 +233,7 @@ internal static class UiWindows
         _launcher?.Close(); // a WPF window has no Dispose
         _doctor?.Dispose();
         _update?.Close(); // a WPF window: closing is its disposal
+        Main?.Close();
     }
 
     [DllImport("user32.dll")]

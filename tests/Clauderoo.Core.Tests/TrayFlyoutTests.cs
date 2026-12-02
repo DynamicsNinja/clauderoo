@@ -333,7 +333,7 @@ public class TrayFlyoutTests
     });
 
     [Fact]
-    public void Flyout_Gear_OpensTheSettingsMenu_AndHides() => Sta.RunWpf(() =>
+    public void Flyout_Gear_OpensSettings_AndHides() => Sta.RunWpf(() =>
     {
         var w = Shown(TrayFlyoutModel.From(FlyoutSamples.Four()));
         try
@@ -913,19 +913,21 @@ public class TrayShortMenuTests
         {
             Start = n => ran.Add("start " + n), StartIsolated = n => ran.Add("isolated " + n), OpenLauncher = () => ran.Add("folder"),
             ContinueConversation = () => ran.Add("conversation"), ShowProfiles = () => ran.Add("manage"),
-            NewProfile = () => ran.Add("new"), RefreshUsage = () => ran.Add("refresh"), Exit = () => ran.Add("exit"),
+            NewProfile = () => ran.Add("new"), RefreshUsage = () => ran.Add("refresh"), OpenSettings = () => ran.Add("settings"),
+            Exit = () => ran.Add("exit"),
         };
         using var menu = new ContextMenuStrip();
         TrayMenu.BuildShort(menu, State(), a);
         Assert.Equal(["&Start work", "Start &isolated session", "Open a &folder…", "Continue a &conversation…", "-",
-                "&Manage profiles…", "&New profile…", "Refresh &usage", "-", "E&xit clauderoo"],
+                "&Manage profiles…", "&New profile…", "Refresh &usage", "-", "Se&ttings…", "E&xit clauderoo"],
             menu.Items.Cast<ToolStripItem>().Select(i => i is ToolStripSeparator ? "-" : i.Text));
         Assert.Equal("Ctrl+Alt+C", ((ToolStripMenuItem)menu.Items[2]).ShortcutKeyDisplayString);
         Assert.True(menu.Items[0].Font.Bold);
         foreach (var item in menu.Items.OfType<ToolStripMenuItem>()) item.PerformClick();
-        Assert.Equal(["start work", "isolated work", "folder", "conversation", "manage", "new", "refresh", "exit"], ran);
-        // No settings submenu and no profile list: those are the flyout's.
-        Assert.DoesNotContain(menu.Items.OfType<ToolStripMenuItem>(), i => i.Text == TrayMenu.SettingsMenu || i.HasDropDownItems);
+        Assert.Equal(["start work", "isolated work", "folder", "conversation", "manage", "new", "refresh", "settings", "exit"], ran);
+        Assert.Equal(TrayMenu.SettingsItem, menu.Items[^2].Text); // just above Exit
+        // No submenus and no profile list: the profiles are the flyout's, the settings the main window's Settings page.
+        Assert.DoesNotContain(menu.Items.OfType<ToolStripMenuItem>(), i => i.HasDropDownItems);
     });
 
     [Theory, InlineData("Ctrl+Alt+C"), InlineData(null)]
@@ -979,16 +981,6 @@ public class TrayShortMenuTests
         return menu;
     }
 
-    static ContextMenuStrip ShownSettings()
-    {
-        var menu = new ContextMenuStrip();
-        TrayMenu.BuildSettings(menu, State(), new TrayMenuActions());
-        menu.Show(new Point(10, 10));
-        Application.DoEvents();
-        Assert.True(menu.Visible);
-        return menu;
-    }
-
     [Fact]
     public void ShortMenu_RefreshUsage_LeavesTheMenuOpen() => Sta.Run(() =>
     {
@@ -1012,37 +1004,16 @@ public class TrayShortMenuTests
     });
 
     [Fact]
-    public void SettingsMenu_HasTheSettingsSubmenusItems() => Sta.Run(() =>
+    public void ShortMenu_Settings_ClosesTheMenu_AndOpensTheSettingsPage() => Sta.Run(() =>
     {
-        using var full = new ContextMenuStrip();
-        TrayMenu.Build(full, State(), new TrayMenuActions());
-        var submenu = full.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == TrayMenu.SettingsMenu);
-        using var gear = new ContextMenuStrip();
-        TrayMenu.BuildSettings(gear, State(), new TrayMenuActions());
-        Assert.Equal(submenu.DropDownItems.Cast<ToolStripItem>().Select(i => i is ToolStripSeparator ? "-" : i.Text),
-            gear.Items.Cast<ToolStripItem>().Select(i => i is ToolStripSeparator ? "-" : i.Text));
-        Assert.Contains(gear.Items.OfType<ToolStripMenuItem>(), i => i.Text == "Folder launcher &hotkey…");
-        Assert.Contains(gear.Items.OfType<ToolStripMenuItem>(), i => i.Text == "&Theme");
-    });
-
-    [Fact]
-    public void SettingsMenu_Toggle_LeavesTheMenuOpen() => Sta.Run(() =>
-    {
-        using var menu = ShownSettings();
-        var start = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "Start with &Windows");
-        start.PerformClick();
+        var opened = 0;
+        using var menu = new ContextMenuStrip();
+        TrayMenu.BuildShort(menu, State(), new TrayMenuActions { OpenSettings = () => opened++ });
+        menu.Show(new Point(10, 10));
         Application.DoEvents();
-        Assert.True(start.Checked);
-        Assert.True(menu.Visible);
-        menu.Close();
-    });
-
-    [Fact]
-    public void SettingsMenu_WindowItem_ClosesTheMenu() => Sta.Run(() =>
-    {
-        using var menu = ShownSettings();
-        menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text!.StartsWith("&Check this PC")).PerformClick();
+        menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == TrayMenu.SettingsItem).PerformClick();
         Application.DoEvents();
         Assert.False(menu.Visible);
+        Assert.Equal(1, opened);
     });
 }

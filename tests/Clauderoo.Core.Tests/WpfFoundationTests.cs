@@ -486,28 +486,6 @@ public class WpfFoundationTests
     // ---------- tray ----------
 
     [Fact]
-    public void TrayMenu_HasThemeSubmenu_WithCurrentChecked() => Sta.Run(() =>
-    {
-        AppTheme? picked = null;
-        using var menu = new ContextMenuStrip();
-        TrayMenu.Build(menu,
-            new TrayMenuState([new ProfileInfo("work", false, true, "w@example.com", [], @"C:\x\work", Providers.Login)],
-                [], new Dictionary<string, int>(), false, Theme: AppTheme.Dark),
-            new TrayMenuActions { SetTheme = t => picked = t });
-        var settings = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == TrayMenu.SettingsMenu);
-        var theme = settings.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "&Theme");
-        var items = theme.DropDownItems.OfType<ToolStripMenuItem>().ToList();
-        Assert.Equal(new[] { "&System", "&Light", "&Dark" }, items.Select(i => i.Text));
-        Assert.Equal(new[] { false, false, true }, items.Select(i => i.Checked));
-
-        items[2].PerformClick(); // already chosen: nothing to do
-        Assert.Null(picked);
-        items[1].PerformClick();
-        Assert.Equal(AppTheme.Light, picked);
-        Assert.Equal(new[] { false, true, false }, items.Select(i => i.Checked)); // the tick moves right away
-    });
-
-    [Fact]
     public void UiWindows_ExtractionKeepsBehaviour() => Sta.Run(() =>
     {
         // Every window the tray opens goes through UiWindows; TrayContext no longer creates or holds any of them.

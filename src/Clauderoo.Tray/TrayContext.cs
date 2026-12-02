@@ -17,7 +17,6 @@ sealed class TrayContext : ApplicationContext
     private readonly ContextMenuStrip _menu = new();
     private readonly Timer _debounce = new() { Interval = 2000 };
     private readonly Timer _runningTimer = new() { Interval = 15000 };
-    private readonly ContextMenuStrip _settingsMenu = new(); // the flyout's gear
     private TrayFlyout? _flyout; // built once (at the warm-up, or at the first click) and reused
     private string? _flyoutKey;  // what the open flyout shows (TrayFlyoutModel.ShownKey), to bind again only on a change
     private readonly FolderChecks _folderChecks = new(Directory.Exists); // the flyout's search lists only folders that exist
@@ -406,7 +405,7 @@ sealed class TrayContext : ApplicationContext
         // is being constructed, before ClauderooWindow's own constructor starts WPF. A click before the warm-up got a
         // window with no template (empty, 745 px tall) without this.
         WpfHost.EnsureStarted();
-        _flyout = new TrayFlyout { OpenSettings = at => Guard(() => ShowSettingsMenu(at)) };
+        _flyout = new TrayFlyout { OpenSettings = _ => Guard(ShowSettings) };
         _flyout.TileMenuClosed += () => Guard(RebindOpenFlyout); // what changed while the menu was open
         return _flyout;
     }
@@ -431,22 +430,36 @@ sealed class TrayContext : ApplicationContext
     private TrayFlyoutModel FlyoutModel(ClauderooConfig? cfg) =>
         TrayFlyoutModel.From(MenuState(cfg), MenuActions(), () => LauncherState.Load(_paths), _folderChecks.Exists);
 
-    /// <summary>The flyout's gear: the Settings menu, at the gear (until the Settings page replaces it).</summary>
-    private void ShowSettingsMenu(Point at)
-    {
-        var cfg = LoadConfig();
-        if (_configError != null) return;
-        TrayMenu.BuildSettings(_settingsMenu, MenuState(cfg), MenuActions());
-        var area = Screen.FromPoint(at).WorkingArea;
-        var above = at.Y > area.Top + area.Height / 2;
-        var left = at.X > area.Left + area.Width / 2;
-        var direction = above
-            ? left ? ToolStripDropDownDirection.AboveLeft : ToolStripDropDownDirection.AboveRight
-            : left ? ToolStripDropDownDirection.BelowLeft : ToolStripDropDownDirection.BelowRight;
-        // The menu closes on an outside click only when our process owns the foreground (as NotifyIcon does itself).
-        SetForegroundWindow(_owner.Handle);
-        _settingsMenu.Show(at, direction);
-    }
+    /// <summary>The flyout's gear and the short menu's Settings…: the main window's Settings page.</summary>
+    private void ShowSettings() =>
+        UiWindows.ShowMain(MainServices, profile: null, page: "settings", ready: () => RequireConfig() != null);
+
+    /// <summary>What the main window's pages get from the tray.</summary>
+    private ShellServices MainServices() =>
+        new(_pm)
+        {
+            Usage = _usage,
+            Gate = _gate,
+            StartSession = StartFromProfiles,
+            ShowProblems = () => Guard(ShowProblems),
+            AutoSwitchChanged = () => _ = AutoSwitchAsync(),
+            // The tray's: suspends the hotkey while the dialog is open, registers the new one, says when it's in use.
+            ChangeLauncherHotkey = owner => ChooseLauncherHotkeyAsync(owner),
+            Settings = new SettingsHooks
+            {
+                AutoStartOn = AutoStart.IsOn,
+                SetAutoStart = on => AutoStart.Set(on, AutoStart.ResolveExe(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.ProcessPath!)),
+                LauncherHotkey = () => _launcherHotkey.Registered?.ToString(), // what pressing it does now
+                AddRecent = line => AddRecent([line]),
+                UpdateChecksAvailable = () => !string.IsNullOrEmpty(AppVersion.Repo),
+                UpdateChecksOn = () => _updateState.CheckEnabled,
+                SetUpdateChecks = SetUpdateChecks,
+                CheckUpdatesNow = CheckUpdatesNow,
+                CheckThisPc = ShowDoctor,
+                OpenProfilesFolder = OpenProfilesFolder,
+            },
+        };
 
     /// <summary>
     /// After a menu action that stayed open (Refresh usage, Set as default) finishes: rebuilds the menu in place so it
@@ -538,6 +551,7 @@ sealed class TrayContext : ApplicationContext
             StartFolder = (name, dir) => _ = StartFolderAsync(name, dir),
             // TODO(T17): open the profile manager on this profile; it can't open on one profile yet.
             ProfileSettings = _ => Guard(ShowProfiles),
+            OpenSettings = () => Guard(ShowSettings),
         };
 
     /// <summary>The state the menus and the flyout show: what the tray holds, plus the settings' problem if any.</summary>
@@ -905,23 +919,26 @@ sealed class TrayContext : ApplicationContext
         Balloon(text, ToolTipIcon.Warning);
     }
 
-    /// <summary>Settings › Folder launcher hotkey…: the dialog, then the new hotkey is registered, and saved inside the write gate only when it registered.</summary>
-    private async Task ChooseLauncherHotkeyAsync()
+    /// <summary>
+    /// Folder launcher hotkey… (Settings and Folders pages, with the main window as <paramref name="owner"/>; the tray
+    /// menu with none): the dialog, then the new hotkey is registered, and saved inside the write gate only when it
+    /// registered. True only when the hotkey changed; false when cancelled, already open, refused or failed.
+    /// </summary>
+    private async Task<bool> ChooseLauncherHotkeyAsync(IntPtr owner = default)
     {
-        if (HotkeyDialog.ActivateOpen()) return; // a second click while it is open
+        if (HotkeyDialog.ActivateOpen()) return false; // a second click while it is open
         try
         {
             var cfg = RequireConfig();
-            if (cfg == null) return;
-            var current = Hotkey.FromConfig(cfg.LauncherHotkey);
-            _launcherHotkey.Suspend(); // or pressing the current shortcut would open the launcher instead of being captured
-            string? value;
-            try { value = HotkeyDialog.Ask(current?.ToString()); }
-            catch { _launcherHotkey.Resume(); throw; }
-            if (value == null) { _launcherHotkey.Resume(); return; }
-            await _launcherHotkey.ChangeAsync(value, stored => _gate.RunAsync(() => { _pm.SetLauncherHotkey(stored); return true; }));
+            if (cfg == null) return false;
+            return await _launcherHotkey.ChooseAsync(Hotkey.FromConfig(cfg.LauncherHotkey), owner,
+                stored => _gate.RunAsync(() => { _pm.SetLauncherHotkey(stored); return true; }));
         }
-        catch (Exception e) { ReportError(e); }
+        catch (Exception e)
+        {
+            ReportError(e);
+            return false;
+        }
     }
 
     // ---------- theme ----------
@@ -1246,7 +1263,6 @@ sealed class TrayContext : ApplicationContext
             _debounce.Dispose();
             _runningTimer.Dispose();
             _flyout?.Close();
-            _settingsMenu.Dispose();
             _noticeTimer.Dispose();
             _updateTimer.Dispose();
             _wpfWarmUp.Dispose();

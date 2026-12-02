@@ -112,4 +112,34 @@ internal sealed class LauncherHotkeyController
         }
         finally { _suspended = false; }
     }
+
+    /// <summary>
+    /// Folder launcher hotkey…: suspends the hotkey (or pressing it would open the launcher instead of being captured),
+    /// asks (<paramref name="ask"/> gets the current hotkey and <paramref name="owner"/>, the window the dialog is
+    /// modal to, 0 for none; the default is <see cref="HotkeyDialog.Ask"/>), then registers and saves the answer
+    /// (<see cref="ChangeAsync"/>). True only when the hotkey actually changed: false when cancelled, when the same one
+    /// was picked again, or when the new one couldn't be registered (then the notice says why).
+    /// </summary>
+    public async Task<bool> ChooseAsync(Hotkey? current, IntPtr owner, Func<string?, Task> save,
+        Func<string?, IntPtr, string?>? ask = null)
+    {
+        ask ??= AskDialog;
+        Suspend();
+        string? value;
+        try { value = ask(current?.ToString(), owner); }
+        catch { Resume(); throw; }
+        if (value == null) { Resume(); return false; }
+        var wanted = Hotkey.FromConfig(value == Hotkey.Default ? null : value);
+        // Applied either way (the same one again retries a registration that failed), but only a new one is a change.
+        return await ChangeAsync(value, save) && wanted != current;
+    }
+
+    /// <summary>The real dialog: centred on and modal to <paramref name="owner"/> when there is one.</summary>
+    internal static string? AskDialog(string? current, IntPtr owner) =>
+        HotkeyDialog.Ask(current, owner == IntPtr.Zero ? null : new WindowHandle(owner));
+
+    private sealed class WindowHandle(IntPtr handle) : System.Windows.Forms.IWin32Window
+    {
+        public IntPtr Handle { get; } = handle;
+    }
 }
