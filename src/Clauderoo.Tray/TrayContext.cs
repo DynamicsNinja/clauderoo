@@ -1065,8 +1065,16 @@ sealed class TrayContext : ApplicationContext
         catch (Exception) { }
     }
 
+    private bool _disposed;
+
+    /// <summary>
+    /// Safe to call more than once: Application.Run disposes the context when its thread exits, so a caller's own
+    /// Dispose (a `using`) must not run everything again (UsagePoller's token source, for one, would throw).
+    /// </summary>
     protected override void Dispose(bool disposing)
     {
+        if (_disposed) return;
+        _disposed = true;
         if (disposing)
         {
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;

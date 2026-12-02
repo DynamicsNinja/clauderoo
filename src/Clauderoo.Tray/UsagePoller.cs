@@ -164,8 +164,13 @@ internal sealed class UsagePoller(
         }
     }
 
+    private bool _disposed;
+
+    /// <summary>Stops the loop. Safe to call more than once.</summary>
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         _stop.Cancel();
         try { _loop?.Wait(TimeSpan.FromSeconds(2)); }
         catch (AggregateException) { }

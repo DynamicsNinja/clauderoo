@@ -37,7 +37,8 @@ static class Program
         Clauderoo.Core.AppLog.Start(Clauderoo.Core.ClauderooPaths.ForCurrentUser(), "tray");
         ApplicationConfiguration.Initialize();
         StartWpf(Clauderoo.Core.ClauderooPaths.ForCurrentUser());
-        using var context = new TrayContext(openProfiles: manage);
+        // Not `using`: Application.Run disposes the context when its thread exits (Quit, or Application.Exit).
+        var context = new TrayContext(openProfiles: manage);
         Application.Run(context);
         return 0;
     }
