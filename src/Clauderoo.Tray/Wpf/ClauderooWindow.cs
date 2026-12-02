@@ -6,8 +6,8 @@ namespace Clauderoo.Tray;
 /// The base of every WPF window in the tray. <b>All new windows must derive from it</b> (a test checks the Tray
 /// assembly for any that don't).
 /// <para>
-/// Its constructor starts WPF (<see cref="WpfHost.EnsureStarted"/>) before the derived constructor's
-/// InitializeComponent runs: a window's StaticResource styles (Styles.xaml) need the application's resources while it
+/// Its constructor starts WPF (<see cref="WpfHost.EnsureStarted"/>) before the base constructors and the derived
+/// constructor's InitializeComponent run: a window's StaticResource styles (Styles.xaml) need the application's resources while it
 /// is being built, and WPF otherwise starts only on the first <see cref="WpfHost.ShowModeless"/> or ShowDialog, after
 /// the window exists. Construct windows on the tray's UI thread, as EnsureStarted requires.
 /// </para>
@@ -19,5 +19,10 @@ namespace Clauderoo.Tray;
 /// </summary>
 internal abstract class ClauderooWindow : FluentWindow
 {
-    protected ClauderooWindow() => WpfHost.EnsureStarted();
+    // WPF must start before FluentWindow's (and Window's) constructor runs: they look the window's style up in the
+    // application's resources and register it in Application.Windows. A constructor body runs too late, after the
+    // base constructors, so WPF is started while the chained constructor's argument is evaluated, which comes first.
+    protected ClauderooWindow() : this(WpfHost.StartedToken()) { }
+
+    private ClauderooWindow(object? started) { }
 }
