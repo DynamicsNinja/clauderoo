@@ -60,21 +60,52 @@ internal sealed class ShellServices(ProfileManager pm)
     public Action ProfilesChanged { get; set; } = () => { };
 
     /// <summary>
-    /// A profile's last setup check for the sidebar's badge (null: none). T10 supplies it; until then there is none.
+    /// The Account page's setup checks: each profile's last one, and the one running (T10). Default the tray's own
+    /// (<see cref="SetupChecks.Shared"/>, kept for the life of the process); a test gives its own.
     /// </summary>
-    public Func<ProfileInfo, ShellCheck?>? LastCheck { get; set; }
+    public SetupChecks Checks { get; init; } = SetupChecks.Shared;
+
+    private Func<ProfileInfo, ShellCheck?>? _lastCheck;
+    private Action<string>? _beforeMoves;
+    private Action<string, string>? _afterRenamed;
+    private Action<string>? _afterRemoved;
+
+    /// <summary>A profile's last setup check for the sidebar's badge (null: none). Default <see cref="SetupChecks.Badge"/>.</summary>
+    public Func<ProfileInfo, ShellCheck?>? LastCheck
+    {
+        get => _lastCheck ?? Checks.Badge;
+        set => _lastCheck = value;
+    }
 
     /// <summary>
-    /// Called before a profile's folder moves (Rename, Remove), with its name: T10 stops a setup check running in it,
-    /// as the old window did (StopCheckAndWait).
+    /// Called before a profile's folder moves (Rename, Remove), with its name: a setup check running in it is stopped,
+    /// as the old window did (StopCheckAndWait). Default <see cref="SetupChecks.StopAndWait"/>.
     /// </summary>
-    public Action<string>? BeforeProfileMoves { get; set; }
+    public Action<string>? BeforeProfileMoves
+    {
+        get => _beforeMoves ?? Checks.StopAndWait;
+        set => _beforeMoves = value;
+    }
 
     /// <summary>
-    /// Called after a rename succeeded, with the old and the new name: T10 re-keys its setup-check records, as the old
-    /// window did (LastChecks).
+    /// Called after a rename succeeded, with the old and the new name: the setup-check record moves to the new name, as
+    /// the old window did (LastChecks). Default <see cref="SetupChecks.Rename"/>.
     /// </summary>
-    public Action<string, string>? AfterProfileRenamed { get; set; }
+    public Action<string, string>? AfterProfileRenamed
+    {
+        get => _afterRenamed ?? Checks.Rename;
+        set => _afterRenamed = value;
+    }
+
+    /// <summary>
+    /// Called after a profile was removed, with its name: its setup-check record goes, as the old window did
+    /// (LastChecks.Remove). Default <see cref="SetupChecks.Forget"/>.
+    /// </summary>
+    public Action<string>? AfterProfileRemoved
+    {
+        get => _afterRemoved ?? Checks.Forget;
+        set => _afterRemoved = value;
+    }
 
     private Func<string?, IReadOnlyList<RunningSession>?>? _tryRunning;
 

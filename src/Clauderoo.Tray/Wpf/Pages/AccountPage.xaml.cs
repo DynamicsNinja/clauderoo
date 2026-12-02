@@ -1,15 +1,30 @@
+using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Controls;
 using Clauderoo.Core;
-using WpfMessageBox = System.Windows.MessageBox;
+using ThemedMessage = Clauderoo.Tray.Themed.Message;
+using UserControl = System.Windows.Controls.UserControl;
+using Clipboard = System.Windows.Clipboard;
 
 namespace Clauderoo.Tray;
 
+/// <summary>A page that can pick a provider for a profile just made (the shell's New profile follow-up).</summary>
+internal interface IProviderChooser
+{
+    /// <summary>Picks <paramref name="provider"/>, as an unsaved edit: its fields are offered, to be filled in and saved.</summary>
+    void ChooseProvider(string provider);
+}
+
 /// <summary>
-/// The Account tab for a Claude-login or home profile: the same information and actions as the old Profiles window's
-/// Account tab (the home explanation and What's shared?, the signed-in account), plus where Start session opens, saved
-/// right away as before. Nothing here waits for Save, so the page is never dirty. T10 adds the other providers.
+/// The Account tab, as the old Profiles window's Account tab. The home profile: its explanation, What's shared? and
+/// the signed-in account. Any other profile: the provider and its fields (Vertex project, region and the folded
+/// models; an API key or Claude token, masked, with a saved one reused when it's left empty), the account of a Claude
+/// login, and Check setup, with its results as check rows, Copy results and Sign in to Google. The provider and its
+/// fields wait for Save (the shell's footer); the start folder and Forget are saved right away.
+/// <para>The setup checks live in <see cref="ShellServices.Checks"/>, not here: the shell makes a new page on every
+/// visit, and a check keeps running (and files its result) when the page is left.</para>
 /// </summary>
-internal partial class AccountPage : System.Windows.Controls.UserControl, IShellPage
+internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
 {
     /// <summary>What's shared? (the old window's text, word for word).</summary>
     internal const string WhatsSharedText =
@@ -23,25 +38,57 @@ internal partial class AccountPage : System.Windows.Controls.UserControl, IShell
         "To give a profile its own copy of something, or leave single skills, MCP servers or plugins out of it, select " +
         "the profile and choose Sharing….";
 
+    internal const string CheckText = "_Check setup";
+    internal const string SaveAndCheckText = "Save and _check";
+    internal const string KeyCue = "Paste the key (sk-ant-…)";
+    internal const string KeySavedCue = "•••• saved — leave empty to use it, or paste a new one";
+    internal const string TokenCueText = "Paste the token (sk-ant-oat…)";
+    internal const string TokenSavedCue = "(saved — leave empty to use it, or paste a new one)";
+
+    /// <summary>The provider box's order, as the old window's.</summary>
+    internal static readonly string[] ProviderOrder = [Providers.Login, Providers.Vertex, Providers.ApiKey, Providers.Token];
+
+    // Windows whose closing already stops a running check (the old window's AbortCheck on close).
+    private static readonly ConditionalWeakTable<Window, object> HookedWindows = new();
+
     private readonly ShellServices _s;
     private string? _name;
+    private ProfileInfo? _info;     // the profile as saved
+    private bool _home;
     private string? _startDir;
+    private bool _hasSavedKey;      // the profile has an API key stored
+    private bool _hasSavedToken;    // the profile has a Claude token stored
+    private bool _modelsOpen;       // Vertex's optional model names are shown
+    private bool _loading;          // suppresses change handlers while filling the fields
+    private string _loadedState = "";
+    private bool _wasDirty;
+    private Action? _resultLink;
 
     public AccountPage(ShellServices services)
     {
         _s = services;
+        ShowInfo = (text, caption) => ThemedMessage.Show(Owner, text, caption, MessageBoxButton.OK, MessageBoxImage.Information);
+        ShowError = text => ThemedMessage.Show(Owner, text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
+        Confirm = text => ThemedMessage.Show(Owner, text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
         InitializeComponent();
+        foreach (var p in ProviderOrder) ProviderBox.Items.Add(new ComboBoxItem { Content = TrayText.ProviderName(p) });
+        ProviderBox.SelectedIndex = 0;
+        Loaded += (_, _) => OnLoaded();
+        Unloaded += (_, _) => StopListening();
     }
 
-    /// <summary>Shows an information message (text, caption); tests replace it.</summary>
-    internal Action<string, string> ShowInfo { get; set; } = (text, caption) =>
-        WpfMessageBox.Show(text, caption, MessageBoxButton.OK, MessageBoxImage.Information);
+    // ---------- seams (tests replace them) ----------
 
-    /// <summary>Shows a failure; tests replace it.</summary>
-    internal Action<string> ShowError { get; set; } = text =>
-        WpfMessageBox.Show(text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
+    /// <summary>Shows an information message (text, caption).</summary>
+    internal Action<string, string> ShowInfo { get; set; }
 
-    /// <summary>Asks for a folder (title, initial folder); null when cancelled. Tests replace it.</summary>
+    /// <summary>Shows a failure.</summary>
+    internal Action<string> ShowError { get; set; }
+
+    /// <summary>A Yes/No question with a warning sign; true for Yes.</summary>
+    internal Func<string, bool> Confirm { get; set; }
+
+    /// <summary>Asks for a folder (title, initial folder); null when cancelled.</summary>
     internal Func<string, string?, string?> PickFolder { get; set; } = (title, initial) =>
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { Title = title };
@@ -49,64 +96,512 @@ internal partial class AccountPage : System.Windows.Controls.UserControl, IShell
         return dlg.ShowDialog() == true ? dlg.FolderName : null;
     };
 
+    /// <summary>Opens a console running the Google sign-in.</summary>
+    internal Action SignIn { get; set; } = () => new Gcloud().OpenSignIn();
+
+    /// <summary>Puts text on the clipboard.</summary>
+    internal Action<string> SetClipboard { get; set; } = text =>
+    {
+        try { Clipboard.SetText(text); }
+        catch (System.Runtime.InteropServices.ExternalException) { /* clipboard busy */ }
+    };
+
+    /// <summary>Vertex's full setup check (gcloud, sign-in, IAM, leftover vars, a tiny prompt per model).</summary>
+    internal Func<string, CancellationToken, IProgress<CheckItem>, Task<IReadOnlyList<CheckItem>>>? VertexCheck { get; set; }
+
+    /// <summary>The plain check of a profile (no live test).</summary>
+    internal Func<string, CheckResult>? PlainCheck { get; set; }
+
+    private string? _liveExe;           // the exe the live check runs (null: the installed clauderoo.exe)
+    private LiveCheck.Runner? _liveRun; // how it runs (null: a hidden process)
+
+    internal void UseLiveCheckRunnerForTest(string exe, LiveCheck.Runner run) => (_liveExe, _liveRun) = (exe, run);
+
     // ---------- IShellPage ----------
 
     public string Title => "Account";
-    public bool IsDirty => false;
-    public bool Save() => true;
-    public void Revert() { }
 
-    // Nothing here waits for Save (see the class comment), so it's never raised.
-    public event Action? DirtyChanged { add { } remove { } }
+    public bool IsDirty => _name != null && !_home && State() != _loadedState;
+
+    public event Action? DirtyChanged;
 
     public void Load(string? profile)
     {
         _name = profile;
-        ResultText.Text = "";
+        ClearResult();
+        StartListening();
+        Refill();
+    }
+
+    /// <summary>Saves the provider and its fields; false (after showing why) when nothing was saved.</summary>
+    public bool Save()
+    {
+        if (_name == null || _home || !IsDirty) return true; // as the old Save button: only with edits to save
+        ClearResult();
+        var name = _name;
+        var provider = SelectedProvider;
+        // Validate before the write, so a failure changes nothing. The message is under the fields already.
+        if (!ValidateFields())
+        {
+            SetResult("Not saved: fix the fields marked above first.", bad: true);
+            return false;
+        }
+        SyncReport report;
         try
         {
-            var info = profile == null ? null : _s.Pm.List().FirstOrDefault(p => p.Name == profile);
-            Fill(info);
+            var vertex = provider == Providers.Vertex
+                ? new VertexSettings
+                {
+                    Project = ProjectBox.Text, Region = RegionBox.Text,
+                    SonnetModel = SonnetBox.Text, OpusModel = OpusBox.Text, HaikuModel = HaikuBox.Text,
+                }
+                : null;
+            var apiKey = provider == Providers.ApiKey && !string.IsNullOrWhiteSpace(ApiKeyBox.Password) ? ApiKeyBox.Password.Trim() : null;
+            // An empty token box keeps the saved token (Core keeps it when none is given).
+            var token = provider == Providers.Token && !string.IsNullOrWhiteSpace(TokenBox.Password) ? TokenBox.Password.Trim() : null;
+            // Switching provider keeps a saved key or token (Forget deletes one), so there is nothing to confirm.
+            report = _s.Write(() => _s.Pm.SetProvider(name, provider, vertex, apiKey, token));
         }
+        catch (Exception e) // file and sync errors too, not only ClauderooException: never let them reach the tray
+        {
+            ShowError(e.Message);
+            return false;
+        }
+        Refill();
+        ShowReport([report.Problems.Count > 0 ? "Saved, with problems:" : "Saved.", .. report.Notices.Distinct()], report.Problems);
+        return true;
+    }
+
+    /// <summary>Throws the edits away: the saved provider and fields again.</summary>
+    public void Revert() => Refill();
+
+    /// <summary>Picks <paramref name="provider"/> (an unsaved edit), as the old window's ChooseProvider.</summary>
+    public void ChooseProvider(string provider)
+    {
+        var i = Array.IndexOf(ProviderOrder, provider);
+        ProviderBox.SelectedIndex = i < 0 ? 0 : i;
+    }
+
+    internal string SelectedProvider =>
+        ProviderBox.SelectedIndex is >= 0 and var i && i < ProviderOrder.Length ? ProviderOrder[i] : Providers.Login;
+
+    // ---------- filling ----------
+
+    // Reads the profile again and shows it as saved (Load, Revert, after Save).
+    private void Refill()
+    {
+        ProfileInfo? info;
+        try { info = _name == null ? null : _s.Pm.List().FirstOrDefault(p => p.Name == _name); }
         catch (Exception e)
         {
-            Fill(null);
+            info = null;
             ShowError(e.Message);
         }
+        _loading = true;
+        try { Fill(info); }
+        catch (Exception e) { ShowError(e.Message); }
+        finally { _loading = false; }
+        _loadedState = State();
+        ShowCheckRecord();
+        OnEdited();
     }
 
     private void Fill(ProfileInfo? info)
     {
-        var home = info?.IsHome == true;
-        HomeRow.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
-        ProviderRow.Visibility = info != null && !home ? Visibility.Visible : Visibility.Collapsed;
-        var login = info != null && (home || info.Provider == Providers.Login);
-        AccountRow.Visibility = login ? Visibility.Visible : Visibility.Collapsed;
-        StartDirRow.Visibility = info != null ? Visibility.Visible : Visibility.Collapsed;
-        if (info == null) return;
+        _info = info;
+        _home = info?.IsHome == true;
+        ProjectBox.Text = RegionBox.Text = SonnetBox.Text = OpusBox.Text = HaikuBox.Text = "";
+        ApiKeyBox.Password = TokenBox.Password = "";
+        _hasSavedKey = _hasSavedToken = false;
+        _modelsOpen = false;
 
-        if (home)
+        if (info != null && !_home)
         {
-            var where = string.Equals(info.Dir.TrimEnd('\\'), _s.Pm.Paths.DefaultHomeDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
-                ? "~/.claude"
-                : info.Dir;
-            HomeHeading.Text = $"{info.Name} is your home profile";
-            HomeText.Text = $"This is your own Claude setup ({where}). clauderoo shares its settings, plugins, skills, hooks, " +
-                            "agents, commands and MCP servers with your other profiles; it always uses your Claude login.";
+            var v = _s.Pm.Get(info.Name).Vertex;
+            _modelsOpen = v is { } m && !string.IsNullOrWhiteSpace((m.SonnetModel ?? "") + m.OpusModel + m.HaikuModel);
+            if (v != null)
+            {
+                ProjectBox.Text = v.Project;
+                RegionBox.Text = v.Region;
+                SonnetBox.Text = v.SonnetModel ?? "";
+                OpusBox.Text = v.OpusModel ?? "";
+                HaikuBox.Text = v.HaikuModel ?? "";
+            }
+            // Kept across provider switches, so a key or token saved earlier is reused when its provider is picked
+            // again. The secret itself is never read here: only whether there is one.
+            _hasSavedKey = _s.Pm.HasApiKey(info.Name);
+            _hasSavedToken = _s.Pm.HasToken(info.Name);
         }
+        ShowSavedCues();
+        ChooseProvider(info == null || _home ? Providers.Login : info.Provider);
+
+        if (info != null)
+        {
+            if (_home)
+            {
+                var where = string.Equals(info.Dir.TrimEnd('\\'), _s.Pm.Paths.DefaultHomeDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
+                    ? "~/.claude"
+                    : info.Dir;
+                HomeHeading.Text = $"{info.Name} is your home profile";
+                HomeText.Text = $"This is your own Claude setup ({where}). clauderoo shares its settings, plugins, skills, hooks, " +
+                                "agents, commands and MCP servers with your other profiles; it always uses your Claude login.";
+            }
+            AccountTitle.Text = "Account";
+            // The header already says "not signed in": here, what to do about it.
+            AccountText.Text = _home
+                ? info.Email != null ? $"Signed in as {info.Email}" : "Not signed in — start a session to sign in."
+                : info.Email ?? "Start a session to sign in.";
+            AccountText.SetResourceReference(TextBlock.ForegroundProperty, info.Email != null ? "Sub" : "Mute");
+            LoadStartDir(info.Name);
+        }
+        UpdateProviderPanels();
+    }
+
+    // Shows what fits the profile and the provider picked: the home explanation, or the provider's fields and checks.
+    private void UpdateProviderPanels()
+    {
+        var editable = _info != null && !_home;
+        var p = SelectedProvider;
+        HomeRow.Visibility = Vis(_info != null && _home);
+        ProviderCard.Visibility = Vis(editable);
+        VertexFields.Visibility = Vis(editable && p == Providers.Vertex);
+        ModelsFields.Visibility = Vis(editable && p == Providers.Vertex && _modelsOpen);
+        ModelsToggle.Content = (_modelsOpen ? "▾ " : "▸ ") + "Models (optional)";
+        ApiKeyFields.Visibility = Vis(editable && p == Providers.ApiKey);
+        TokenFields.Visibility = Vis(editable && p == Providers.Token);
+        AccountRow.Visibility = Vis(_info != null && (_home || p == Providers.Login));
+        StartDirRow.Visibility = Vis(_info != null);
+        CheckSection.Visibility = Vis(editable);
+        SignInButton.Visibility = Vis(p == Providers.Vertex);
+        LiveCheckBox.Visibility = Vis(LiveCheckShown);
+        UpdateLiveNote();
+        UpdateForgetLink();
+        if (!_loading) ShowCheckRecord(); // a running check keeps running; its result is filed under its profile
+    }
+
+    private static Visibility Vis(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+
+    // Everything the user can edit here, as one comparable string (dirty tracking).
+    private string State() => string.Join("\u0001", SelectedProvider, ProjectBox.Text, RegionBox.Text, SonnetBox.Text,
+        OpusBox.Text, HaikuBox.Text, ApiKeyBox.Password, TokenBox.Password);
+
+    // After any edit: what's missing, the Check button, and the shell's Save and Revert (DirtyChanged).
+    private void OnEdited()
+    {
+        if (_loading) return;
+        ValidateFields();
+        var dirty = IsDirty;
+        CheckButton.Content = dirty ? SaveAndCheckText : CheckText;
+        CheckButton.SetValue(System.Windows.Automation.AutomationProperties.NameProperty, dirty ? "Save and check" : "Check setup");
+        UpdateActionStates();
+        if (dirty != _wasDirty)
+        {
+            _wasDirty = dirty;
+            DirtyChanged?.Invoke();
+        }
+    }
+
+    // Required provider fields; shows what's missing under them.
+    private bool ValidateFields()
+    {
+        string? missing = null;
+        if (_info != null && !_home)
+        {
+            if (SelectedProvider == Providers.Vertex)
+            {
+                var noProject = string.IsNullOrWhiteSpace(ProjectBox.Text);
+                var noRegion = string.IsNullOrWhiteSpace(RegionBox.Text);
+                if (noProject || noRegion)
+                    missing = noProject && noRegion ? "Enter a project and a region to save."
+                        : noProject ? "Enter a project to save." : "Enter a region to save.";
+            }
+            else if (SelectedProvider == Providers.ApiKey && string.IsNullOrWhiteSpace(ApiKeyBox.Password) && !_hasSavedKey)
+                missing = "Paste the API key to save.";
+            else if (SelectedProvider == Providers.Token)
+            {
+                var token = TokenBox.Password.Trim();
+                if (token.Length == 0 && !_hasSavedToken) missing = "Paste the token to save.";
+                // Never echoes what was typed.
+                else if (token.Length > 0 && !token.StartsWith("sk-ant-oat", StringComparison.Ordinal))
+                    missing = "That doesn't look like a Claude token: it starts with sk-ant-oat.";
+            }
+        }
+        FieldErrorText.Text = missing ?? "";
+        FieldErrorRow.Visibility = Vis(missing != null);
+        return missing == null;
+    }
+
+    private void OnProviderChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateProviderPanels();
+        OnEdited();
+    }
+
+    private void OnFieldChanged(object sender, TextChangedEventArgs e) => OnEdited();
+
+    private void OnSecretChanged(object sender, RoutedEventArgs e)
+    {
+        UpdateCueVisibility();
+        OnEdited();
+    }
+
+    private void OnModelsToggle(object sender, RoutedEventArgs e)
+    {
+        _modelsOpen = !_modelsOpen;
+        UpdateProviderPanels();
+    }
+
+    // ---------- saved key / token ----------
+
+    // The key and token boxes say when a saved one will be used (also one kept from before a provider switch).
+    private void ShowSavedCues()
+    {
+        ApiKeyCue.Text = _hasSavedKey ? KeySavedCue : KeyCue;
+        TokenCue.Text = _hasSavedToken ? TokenSavedCue : TokenCueText;
+        UpdateCueVisibility();
+    }
+
+    private void UpdateCueVisibility()
+    {
+        ApiKeyCue.Visibility = Vis(ApiKeyBox.Password.Length == 0);
+        TokenCue.Visibility = Vis(TokenBox.Password.Length == 0);
+    }
+
+    // "Forget the saved key/token": under the picked provider's box when one is saved.
+    private void UpdateForgetLink()
+    {
+        ForgetButton.Content = SelectedProvider == Providers.Token ? "Forget the saved token" : "Forget the saved key";
+        ForgetButton.Visibility = Vis(ForgetShown);
+    }
+
+    internal bool ForgetShown => _info != null && !_home &&
+                                 ((SelectedProvider == Providers.ApiKey && _hasSavedKey) || (SelectedProvider == Providers.Token && _hasSavedToken));
+
+    // Deletes the saved key or token right away (not part of Save), after asking.
+    private void OnForget(object sender, RoutedEventArgs e) => Guard(() =>
+    {
+        if (_name is not { } name || _home) return;
+        var kind = SelectedProvider;
+        if (kind is not (Providers.ApiKey or Providers.Token)) return;
+        var word = kind == Providers.Token ? "Claude token" : "API key";
+        var inUse = _info?.Provider == kind;
+        var question = $"Delete the saved {word} for {name}?" + Environment.NewLine + Environment.NewLine +
+                       (inUse ? $"{name} uses it now: its sessions can't sign in until you paste a new one."
+                              : "You'll need to paste it again to use it.");
+        if (!Confirm(question)) return;
+        ClearResult();
+        _s.Write(() => _s.Pm.ForgetSecret(name, kind));
+        if (kind == Providers.Token) _hasSavedToken = false; else _hasSavedKey = false;
+        ShowSavedCues();
+        UpdateForgetLink();
+        OnEdited(); // an API-key profile now needs a key to save
+        SetResult($"Deleted the saved {word} for {name}.");
+        _s.ProfilesChanged();
+    });
+
+    // ---------- the live check's note ----------
+
+    private void OnLiveChanged(object sender, RoutedEventArgs e) => UpdateLiveNote();
+
+    // What the live check does with the secret, and what it costs.
+    private void UpdateLiveNote()
+    {
+        LiveNote.Text = SelectedProvider == Providers.Token
+            ? "Live check sends one tiny prompt with the token, so it uses a little of its quota."
+            : "Live check tries the key against the Anthropic API (it uses no quota).";
+        LiveNote.Visibility = Vis(LiveNoteShown);
+    }
+
+    internal bool LiveCheckShown => _info != null && !_home && SelectedProvider is Providers.ApiKey or Providers.Token;
+    internal bool LiveNoteShown => LiveCheckShown && LiveCheckBox.IsChecked == true;
+
+    // ---------- checks ----------
+
+    private SetupChecks Checks => _s.Checks;
+
+    private void OnCheck(object sender, RoutedEventArgs e) => Guard(RunCheck);
+
+    /// <summary>Check setup: saves first when there are edits (it tests what is saved), then starts the check.</summary>
+    internal void RunCheck()
+    {
+        if (_name is not { } name || _home || Checks.RunningFor != null) return;
+        ClearResult();
+        if (IsDirty)
+        {
+            if (!ValidateFields())
+            {
+                ShowStatus(null, "Fill in the fields marked above, then Check setup.");
+                return;
+            }
+            if (!Save()) return;
+            _s.ProfilesChanged(); // saved here, not by the footer: the header and the list follow
+        }
+        var provider = SelectedProvider;
+        var s = _s;
+        Action finished = () => s.ProfilesChanged(); // the sidebar's badge; the page may be gone by then
+        if (provider == Providers.Vertex)
+        {
+            var run = VertexCheck ?? ((n, ct, p) => s.Pm.CheckSetupAsync(n, ct, p));
+            Checks.StartChecklist(name, provider, (ct, progress) => run(name, ct, progress), finished);
+        }
+        else if (LiveCheckBox.IsChecked == true && provider is Providers.ApiKey or Providers.Token)
+            Checks.StartChecklist(name, provider, (ct, progress) => LiveCheckAsync(name, provider, ct, progress), finished);
         else
         {
-            ProviderText.Text = TrayText.ProviderName(info.Provider); // as the old Provider box
+            var check = PlainCheck ?? s.Pm.Check;
+            Checks.StartPlain(name, provider, () => check(name), finished);
         }
+    }
 
-        AccountTitle.Text = "Account";
-        // The header already says "not signed in": here, what to do about it.
-        AccountText.Text = home
-            ? info.Email != null ? $"Signed in as {info.Email}" : "Not signed in — start a session to sign in."
-            : info.Email ?? "Start a session to sign in.";
-        AccountText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, info.Email != null ? "Sub" : "Mute");
+    // The live check of an API key or token, through the hidden CLI (the tray never reads a secret itself). The CLI
+    // reports at the end only, so the planned rows wait as Pending and the test itself as Running until then.
+    private async Task<IReadOnlyList<CheckItem>> LiveCheckAsync(string name, string provider, CancellationToken ct,
+        IProgress<CheckItem> progress)
+    {
+        var plan = ProfileManager.SecretCheckPlan(provider);
+        foreach (var (key, label) in plan)
+            progress.Report(new CheckItem(key == "live" ? CheckStatus.Running : CheckStatus.Pending, label, null) { Key = key });
+        var (items, error) = await LiveCheck.RunAsync(name, ct, _liveExe, _liveRun).ConfigureAwait(false);
+        if (items == null) throw new ClauderooException(error ?? "The check couldn't run.");
+        foreach (var item in items) progress.Report(item);
+        return items;
+    }
 
-        LoadStartDir(info.Name);
+    // The profile's check: running, or the last result if it was made for the provider now picked.
+    private void ShowCheckRecord()
+    {
+        if (_name == null || _home)
+        {
+            ShowStatus(null, "", none: true);
+            ShowCheckList(null);
+            return;
+        }
+        var c = Checks;
+        if (c.RunningFor == _name)
+        {
+            if (SelectedProvider == c.RunningProvider && c.Progress is { Total: > 0 } live)
+            {
+                ShowStatus(null, live.StatusText);
+                ShowCheckList(live.Rows, live: true);
+            }
+            else
+            {
+                ShowStatus(null, SelectedProvider == Providers.Vertex ? "Checking… (tests a tiny prompt per model)" : "Checking…");
+                ShowCheckList(null);
+            }
+            UpdateActionStates();
+            return;
+        }
+        if (c.RecordFor(_name, SelectedProvider) is not { } rec)
+        {
+            ShowStatus(null, "", none: true);
+            ShowCheckList(null);
+            UpdateActionStates();
+            return;
+        }
+        ShowStatus(rec.Status, $"{rec.Message}  Last checked {SetupChecks.When(rec.At)}.");
+        ShowCheckList(rec.Items);
+        UpdateActionStates();
+    }
+
+    // The status line: a glyph by status (ⓘ for none), coloured as the check rows.
+    private void ShowStatus(CheckStatus? status, string text, bool none = false)
+    {
+        CheckStatusText.Text = text;
+        CheckStatusRow.Visibility = Vis(!none && text.Length > 0);
+        var (glyph, brush) = status switch
+        {
+            CheckStatus.Ok => ("✓", "Ok"),
+            CheckStatus.Warn => ("!", "Warn"),
+            CheckStatus.Fail => ("✕", "Bad"),
+            _ => ("ⓘ", "Mute"),
+        };
+        CheckStatusGlyph.Text = glyph;
+        CheckStatusGlyph.SetResourceReference(TextBlock.ForegroundProperty, brush);
+    }
+
+    private void ShowCheckList(IReadOnlyList<CheckItem>? items, bool live = false)
+    {
+        var show = items is { Count: > 0 } && _name != null && !_home;
+        // The check list needs the room: fold the optional model names away (one click brings them back).
+        if (show && CheckList.Visibility != Visibility.Visible && _modelsOpen)
+        {
+            _modelsOpen = false;
+            ModelsFields.Visibility = Visibility.Collapsed;
+            ModelsToggle.Content = "▸ Models (optional)";
+        }
+        if (show) CheckList.SetItems(items!, live);
+        CheckList.Visibility = Vis(show);
+    }
+
+    private void UpdateActionStates()
+    {
+        var c = Checks;
+        var checkingHere = c.RunningFor != null && c.RunningFor == _name;
+        CheckButton.IsEnabled = LiveCheckBox.IsEnabled = c.RunningFor == null;
+        CopyButton.IsEnabled = _name != null && !checkingHere && c.RecordFor(_name, SelectedProvider) != null;
+    }
+
+    private void OnCopy(object sender, RoutedEventArgs e)
+    {
+        if (_name == null || Checks.RecordFor(_name, SelectedProvider) is not { } rec) return;
+        var text = $"{_name}: {rec.Message} (checked {SetupChecks.When(rec.At)})";
+        if (rec.Items is { Count: > 0 } items)
+            text += Environment.NewLine + string.Join(Environment.NewLine, items.Select(CheckItemFormatter.Format));
+        SetClipboard(text);
+    }
+
+    private void OnSignIn(object sender, RoutedEventArgs e) => Guard(SignIn);
+
+    private void OnChecksChanged()
+    {
+        if (_loading) return;
+        ShowCheckRecord();
+    }
+
+    private Action? _relay;
+
+    // Follows the setup checks while the page is in use. Weakly: a page the shell replaced before it was ever shown
+    // (so never unloaded) doesn't stay alive through the tray's long-lived checks, and goes quietly. Changes reported
+    // on another thread come over to the page's own.
+    private void StartListening()
+    {
+        if (_relay != null) return;
+        var weak = new WeakReference<AccountPage>(this);
+        var checks = Checks;
+        Action? relay = null;
+        relay = () =>
+        {
+            if (!weak.TryGetTarget(out var page))
+            {
+                checks.Changed -= relay;
+                return;
+            }
+            if (page.Dispatcher.CheckAccess()) page.OnChecksChanged();
+            else page.Dispatcher.BeginInvoke(page.OnChecksChanged);
+        };
+        _relay = relay;
+        checks.Changed += relay;
+    }
+
+    private void StopListening()
+    {
+        if (_relay == null) return;
+        Checks.Changed -= _relay;
+        _relay = null;
+    }
+
+    private void OnLoaded()
+    {
+        if (_name != null) StartListening();
+        ShowCheckRecord(); // what happened while the page was away
+        // Closing the window stops a running check, as the old window's did; once per window.
+        if (Window.GetWindow(this) is { } w && !HookedWindows.TryGetValue(w, out _))
+        {
+            HookedWindows.Add(w, new object());
+            var checks = Checks;
+            w.Closed += (_, _) => checks.Abort();
+        }
     }
 
     // ---------- What's shared? ----------
@@ -120,8 +615,8 @@ internal partial class AccountPage : System.Windows.Controls.UserControl, IShell
         _startDir = _s.Pm.Get(name).StartDir;
         StartDirText.Text = string.IsNullOrEmpty(_startDir) ? "Your user folder" : _startDir;
         // A path is mono in Dark; "Your user folder" is words.
-        if (string.IsNullOrEmpty(_startDir)) StartDirText.ClearValue(System.Windows.Controls.TextBlock.FontFamilyProperty);
-        else StartDirText.SetResourceReference(System.Windows.Controls.TextBlock.FontFamilyProperty, "MonoFont");
+        if (string.IsNullOrEmpty(_startDir)) StartDirText.ClearValue(TextBlock.FontFamilyProperty);
+        else StartDirText.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
         ResetStartDirButton.IsEnabled = !string.IsNullOrEmpty(_startDir);
     }
 
@@ -130,26 +625,54 @@ internal partial class AccountPage : System.Windows.Controls.UserControl, IShell
         if (_name is not { } name) return;
         var picked = PickFolder($"Choose the folder {name}'s sessions start in", _startDir);
         if (picked == null) return;
-        ResultText.Text = "";
+        ClearResult();
         _s.Write(() => _s.Pm.SetStartDir(name, picked));
         LoadStartDir(name);
-        ResultText.Text = $"{name}'s sessions now start in {StartDirText.Text}.";
+        SetResult($"{name}'s sessions now start in {StartDirText.Text}.");
         _s.ProfilesChanged();
     });
 
     private void OnResetStartDir(object sender, RoutedEventArgs e) => Guard(() =>
     {
         if (_name is not { } name) return;
-        ResultText.Text = "";
+        ClearResult();
         _s.Write(() => _s.Pm.SetStartDir(name, null));
         LoadStartDir(name);
-        ResultText.Text = $"{name}'s sessions now start in your user folder.";
+        SetResult($"{name}'s sessions now start in your user folder.");
         _s.ProfilesChanged();
     });
+
+    // ---------- the result line ----------
+
+    /// <summary>
+    /// The result line: <paramref name="lines"/>, then each problem's plain title (never the raw text, which speaks to
+    /// the command line), with Open Problems… when the tray has its Problems window.
+    /// </summary>
+    private void ShowReport(IEnumerable<string> lines, IReadOnlyCollection<string> problems)
+    {
+        var titles = problems.Select(p => ProblemTranslator.Translate(p).Title).Distinct().ToList();
+        SetResult(string.Join(Environment.NewLine, lines.Concat(titles)), bad: titles.Count > 0,
+            link: titles.Count > 0 ? _s.ShowProblems : null);
+    }
+
+    private void SetResult(string text, bool bad = false, Action? link = null)
+    {
+        ResultText.Text = text;
+        ResultText.SetResourceReference(TextBlock.ForegroundProperty, bad ? "Bad" : "Tx");
+        _resultLink = link;
+        ResultLink.Visibility = Vis(link != null);
+    }
+
+    private void ClearResult() => SetResult("");
+
+    private void OnResultLink(object sender, RoutedEventArgs e) => _resultLink?.Invoke();
 
     private void Guard(Action action)
     {
         try { action(); }
         catch (Exception e) { ShowError(e.Message); }
     }
+
+    // The themed message box, over the window the page is in.
+    private object? Owner => Window.GetWindow(this);
 }

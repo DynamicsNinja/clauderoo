@@ -469,6 +469,8 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         var name = made.Name;
         var report = _s.Write(() => _pm.Add(name));
         Reload(name);
+        // Another sign-in: its Account tab, with that provider picked, to be filled in and saved (as the old window).
+        if (made.Provider != Providers.Login && SelectTab("account")) (Page as IProviderChooser)?.ChooseProvider(made.Provider);
         ShowResult(report, NewProfileModel.FollowUp(name, made.Provider, canOpenSettings: true));
     }
 
@@ -532,6 +534,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
             if (BlockIfRunning(name, "removed")) return; // force skips Core's session check: check again
             _s.Write(() => _pm.Remove(name, force: true));
         }
+        _s.AfterProfileRemoved?.Invoke(name);
         Current = null;
         Reload(null);
         SetStatus($"Removed {name}.", link: "Undo", run: UndoRemove);
