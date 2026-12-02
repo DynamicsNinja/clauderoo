@@ -203,7 +203,7 @@ internal static class ShellPages
     {
         ["account"] = () => new AccountPage(S),
         ["folders"] = () => new FoldersPage(S),
-        ["env"] = () => new PlaceholderPage("Environment"),
+        ["env"] = () => new EnvironmentPage(S),
         ["sharing"] = () => new SharingPage(S),
     };
 
