@@ -126,15 +126,15 @@ internal static class UiWindows
     /// <summary>The update window (check, download, install).</summary>
     public static void ShowUpdate(string repo, Action restart, bool askFirst, Action<ReleaseInfo?> checkedLatest)
     {
-        if (_update is not { IsDisposed: false } form)
+        if (_update is not { IsClosed: false } form)
         {
             form = new UpdateForm(repo, restart, askFirst, checkedLatest);
             var created = form;
-            form.FormClosed += (_, _) => { if (_update == created) _update = null; created.Dispose(); };
+            form.Closed += (_, _) => { if (_update == created) _update = null; };
             _update = form;
-            form.Show();
+            WpfHost.ShowModeless(form);
         }
-        if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
+        if (form.WindowState == System.Windows.WindowState.Minimized) form.WindowState = System.Windows.WindowState.Normal;
         form.Activate();
     }
 
@@ -183,7 +183,7 @@ internal static class UiWindows
         _conversations?.Dispose();
         _launcher?.Close(); // a WPF window has no Dispose
         _doctor?.Dispose();
-        _update?.Dispose();
+        _update?.Close(); // a WPF window: closing is its disposal
     }
 
     [DllImport("user32.dll")]

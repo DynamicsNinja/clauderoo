@@ -1,4 +1,7 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 using Clauderoo.Core;
 
 namespace Clauderoo.Tray;
@@ -7,21 +10,26 @@ namespace Clauderoo.Tray;
 /// "Update now": finds the latest release, downloads and verifies it, installs it, then asks the tray to restart so
 /// the new version takes over. Every step shows here; nothing opens a terminal.
 /// </summary>
-internal sealed class UpdateForm : Form
+internal sealed partial class UpdateForm : ClauderooWindow
 {
     private readonly string _repo;
     private readonly Action _restart;
-    private readonly Icon _icon;
-    private readonly Label _status = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 8), MaximumSize = new Size(1, 0) };
-    private readonly ProgressBar _bar = new() { Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 30, Dock = DockStyle.Top, Margin = new Padding(0, 0, 0, 8) };
-    private readonly Label _detail = new() { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 0, 0, 8), MaximumSize = new Size(1, 0) };
-    private readonly Button _close = new() { Text = "Cancel", AutoSize = true, Margin = new Padding(0, 8, 0, 0), DialogResult = DialogResult.Cancel };
-    private readonly Button _go = new() { Text = "&Update now", AutoSize = true, Margin = new Padding(0, 8, 8, 0), Visible = false };
     private readonly bool _askFirst;
     private readonly Action<ReleaseInfo?> _checked;
     private TaskCompletionSource<bool>? _confirm;
     private readonly CancellationTokenSource _cts = new();
     private bool _installing;
+    private bool _started;
+
+    /// <summary>Test seam: false keeps the window from checking GitHub when it opens (tests never use the network).</summary>
+    internal bool AutoStart { get; set; } = true;
+
+    /// <summary>True once the window has closed (the tray opens a new one then).</summary>
+    internal bool IsClosed { get; private set; }
+
+    /// <summary>What the window shows now: the step, and under it the detail (for tests).</summary>
+    internal string StatusText => Status.Text;
+    internal string DetailText => Detail.Text;
 
     /// <param name="restart">Runs on the UI thread after a successful install: starts the new tray and exits this one.</param>
     /// <param name="askFirst">"Check for updates now": when a newer version exists, wait for Update now instead of installing.</param>
@@ -32,60 +40,75 @@ internal sealed class UpdateForm : Form
         _restart = restart;
         _askFirst = askFirst;
         _checked = checkedLatest ?? (_ => { });
-        Text = "clauderoo — Update";
-        StartPosition = FormStartPosition.CenterScreen;
-        ShowInTaskbar = true;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        Padding = new Padding(12);
-        _icon = AppIcons.Load(AppIconState.Normal, SystemInformation.HighContrast);
-        Icon = _icon;
-        CancelButton = _close;
-        ClientSize = new Size(LogicalToDeviceUnits(420), LogicalToDeviceUnits(170));
-        _bar.AccessibleName = "Update progress";
-
-        var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
-        for (var i = 0; i < 3; i++) table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        table.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Bottom, Margin = new Padding(0) };
-        buttons.Controls.Add(_close);
-        buttons.Controls.Add(_go);
-        _go.Click += (_, _) => { _go.Visible = false; _confirm?.TrySetResult(true); };
-        table.Controls.Add(_status, 0, 0);
-        table.Controls.Add(_bar, 0, 1);
-        table.Controls.Add(_detail, 0, 2);
-        table.Controls.Add(buttons, 0, 3);
-        Controls.Add(table);
-        // The labels wrap at the window's width. The window can't be resized, so it is set once, here: the labels start
-        // with a 1-pixel limit and would otherwise draw nothing.
-        var wrap = Math.Max(100, ClientSize.Width - Padding.Horizontal - LogicalToDeviceUnits(6));
-        _status.MaximumSize = _detail.MaximumSize = new Size(wrap, 0);
-
-        _close.Click += (_, _) => Close();
-        Shown += (_, _) => _ = RunAsync();
+        InitializeComponent();
+        SetIcon();
+        // Starts once the first frame is up, as the WinForms window did on Shown.
+        ContentRendered += (_, _) =>
+        {
+            if (_started || !AutoStart) return;
+            _started = true;
+            _ = RunAsync();
+        };
     }
 
-    private void Step(string status, string detail = "")
+    // The taskbar icon, as before. The bitmap copies the pixels, so the Icon can go straight away.
+    private void SetIcon()
     {
-        _status.Text = status;
-        _detail.Text = detail;
+        try
+        {
+            using var icon = AppIcons.Load(AppIconState.Normal, System.Windows.SystemParameters.HighContrast);
+            Icon = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, System.Windows.Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+    }
+
+    // Cancel, Not now, Close and Esc: IsCancel only works for ShowDialog, and this window is shown modeless. While the
+    // install runs OnClosing refuses (and the button is disabled).
+    private void OnClose(object sender, System.Windows.RoutedEventArgs e) => Close();
+
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && !e.Handled)
+        {
+            e.Handled = true;
+            Close();
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
+    /// <summary>Test seam: the HTTP handler the update check and download use (default: a real one).</summary>
+    internal Func<HttpMessageHandler>? HandlerFactory { get; set; }
+
+    /// <summary>Cancelled when the window closes (for tests).</summary>
+    internal CancellationToken Token => _cts.Token;
+
+    private void OnGo(object sender, System.Windows.RoutedEventArgs e)
+    {
+        Go.Visibility = System.Windows.Visibility.Collapsed;
+        _confirm?.TrySetResult(true);
+    }
+
+    internal void Step(string status, string detail = "")
+    {
+        Status.Text = status;
+        Detail.Text = detail;
     }
 
     private void Finish(string status, string detail = "", bool ok = false)
     {
         Step(status, detail);
-        _bar.Style = ProgressBarStyle.Continuous;
-        _bar.Value = ok ? 100 : 0;
-        _close.Text = "Close";
-        _close.Enabled = true;
+        Bar.IsIndeterminate = false;
+        Bar.Value = ok ? 100 : 0;
+        CloseButton.Content = "Close";
+        CloseButton.IsEnabled = true;
     }
 
     private async Task RunAsync()
     {
         var current = AppVersion.Parse(AppVersion.Current) ?? new Version(0, 0);
         var tmp = Path.Combine(Path.GetTempPath(), "clauderoo-upgrade-" + Guid.NewGuid().ToString("N"));
-        using var handler = new SocketsHttpHandler();
+        using HttpMessageHandler handler = HandlerFactory?.Invoke() ?? new SocketsHttpHandler();
         var updater = new Updater(handler, _repo);
         try
         {
@@ -108,17 +131,17 @@ internal sealed class UpdateForm : Form
             if (_askFirst)
             {
                 Step($"clauderoo {latest.Version} is available.", $"You have {AppVersion.Current}. clauderoo restarts after updating.");
-                _bar.Style = ProgressBarStyle.Continuous;
-                _bar.Value = 0;
-                _close.Text = "Not now";
-                _go.Visible = true;
-                AcceptButton = _go;
-                _go.Focus();
+                Bar.IsIndeterminate = false;
+                Bar.Value = 0;
+                CloseButton.Content = "Not now";
+                Go.Visibility = System.Windows.Visibility.Visible;
+                Go.IsDefault = true;
+                Go.Focus();
                 _confirm = new TaskCompletionSource<bool>();
                 using (_cts.Token.Register(() => _confirm.TrySetCanceled()))
                     await _confirm.Task;
-                _bar.Style = ProgressBarStyle.Marquee;
-                _close.Text = "Cancel";
+                Bar.IsIndeterminate = true;
+                CloseButton.Content = "Cancel";
             }
 
             Step($"Downloading {latest.Tag}…", $"{AppVersion.Current} → {latest.Version}");
@@ -128,7 +151,7 @@ internal sealed class UpdateForm : Form
 
             // Past this point the install runs to the end: cancelling half way would leave a mix of versions.
             _installing = true;
-            _close.Enabled = false;
+            CloseButton.IsEnabled = false;
             Step($"Installing {latest.Version}…", "Verified. Replacing the installed files.");
             var (code, output) = await Task.Run(() => RunInstall(exe));
             if (code != 0)
@@ -140,10 +163,10 @@ internal sealed class UpdateForm : Form
 
             Finish($"Updated to {latest.Version}. Restarting clauderoo…",
                 "Open a new terminal to use the new 'cr'. Running Claude sessions keep going.", ok: true);
-            _close.Enabled = false;
+            CloseButton.IsEnabled = false;
             await Task.Delay(1500);
             _installing = false;
-            _close.Enabled = true;
+            CloseButton.IsEnabled = true;
             _restart();
         }
         catch (OperationCanceledException) when (_cts.IsCancellationRequested) { /* closed */ }
@@ -182,21 +205,17 @@ internal sealed class UpdateForm : Form
         return (p.ExitCode, text.Split('\n').LastOrDefault()?.Trim() ?? "");
     }
 
-    protected override void OnFormClosing(FormClosingEventArgs e)
+    protected override void OnClosing(CancelEventArgs e)
     {
         if (_installing) { e.Cancel = true; return; }
-        base.OnFormClosing(e);
+        base.OnClosing(e);
     }
 
-    protected override void OnFormClosed(FormClosedEventArgs e)
+    protected override void OnClosed(EventArgs e)
     {
+        IsClosed = true;
         _cts.Cancel();
-        base.OnFormClosed(e);
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing) { _icon.Dispose(); _cts.Dispose(); }
-        base.Dispose(disposing);
+        base.OnClosed(e);
+        _cts.Dispose();
     }
 }
