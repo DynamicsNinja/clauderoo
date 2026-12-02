@@ -26,7 +26,7 @@ internal static class ThemeService
 
     /// <summary>The token keys, all brushes. Each theme dictionary also has Radius, RadiusCorner and MonoFont.</summary>
     public static readonly string[] BrushKeys =
-        ["Bg", "Surf", "Surf2", "Bd", "Bd2", "Tx", "Strong", "Sub", "Mute", "Acc", "AccTx", "Sel", "Track", "Ok", "Warn", "Bad"];
+        ["Bg", "Surf", "Surf2", "Bd", "Bd2", "Tx", "Strong", "Sub", "Mute", "Acc", "AccTx", "Sel", "SelTx", "Track", "Ok", "Warn", "Bad"];
 
     private static ResourceDictionary? _tokens; // the token dictionary currently merged into the application's resources
     private static bool _watching;
@@ -52,6 +52,9 @@ internal static class ThemeService
 
     /// <summary>Raised after the theme was applied (a new setting, or Windows' app mode or high contrast changed).</summary>
     public static event Action? Changed;
+
+    /// <summary>How many handlers <see cref="Changed"/> has (for tests: windows unsubscribe when they go).</summary>
+    internal static int ChangedHandlerCount => Changed?.GetInvocationList().Length ?? 0;
 
     /// <summary>Whether Windows asks apps to be dark. Replaced by tests.</summary>
     internal static Func<bool> SystemPrefersDark { get; set; } = ReadSystemPrefersDark;
@@ -80,6 +83,7 @@ internal static class ThemeService
     /// </summary>
     public static void Apply(AppTheme theme)
     {
+        if (WpfApplication.Current is { } app) VerifyThread(app, nameof(Apply));
         Setting = theme;
         Refresh();
     }
@@ -88,21 +92,16 @@ internal static class ThemeService
     internal static void Refresh()
     {
         if (WpfApplication.Current is not { } app) return;
+        VerifyThread(app, nameof(Refresh));
         WatchSystem();
 
         var highContrast = HighContrast();
-        var dark = Setting switch
-        {
-            AppTheme.Light => false,
-            AppTheme.Dark => true,
-            _ => SystemPrefersDark(),
-        };
+        var dark = ResolveDark();
         var tokens = LoadTokens(dark);
         if (highContrast) UseSystemColors(tokens);
 
         // WPF-UI's own controls first, then our tokens on top (later merged dictionaries win).
-        ApplicationThemeManager.Apply(highContrast ? ApplicationTheme.HighContrast : dark ? ApplicationTheme.Dark : ApplicationTheme.Light,
-            WindowBackdropType.None, updateAccent: false);
+        ApplicationThemeManager.Apply(WpfUiTheme(), WindowBackdropType.None, updateAccent: false);
         if (!highContrast && tokens["Acc"] is SolidColorBrush acc)
             ApplicationAccentColorManager.Apply(acc.Color, dark ? ApplicationTheme.Dark : ApplicationTheme.Light);
 
@@ -116,12 +115,37 @@ internal static class ThemeService
         Changed?.Invoke();
     }
 
+    /// <summary>Whether the setting resolves to dark (System: Windows' app mode).</summary>
+    private static bool ResolveDark() => Setting switch
+    {
+        AppTheme.Light => false,
+        AppTheme.Dark => true,
+        _ => SystemPrefersDark(),
+    };
+
+    /// <summary>WPF-UI's theme for the current setting, high contrast and app mode.</summary>
+    internal static ApplicationTheme WpfUiTheme() =>
+        HighContrast() ? ApplicationTheme.HighContrast : ResolveDark() ? ApplicationTheme.Dark : ApplicationTheme.Light;
+
+    /// <summary>
+    /// The application and its resources belong to the thread that created it (the tray's UI thread): a call from
+    /// any other thread fails here, with a message saying so, instead of somewhere deep in WPF.
+    /// </summary>
+    internal static void VerifyThread(WpfApplication app, string caller)
+    {
+        if (!app.Dispatcher.CheckAccess())
+            throw new InvalidOperationException(
+                $"{caller} was called on thread {Environment.CurrentManagedThreadId}, but the WPF application belongs to "
+                + $"thread {app.Dispatcher.Thread.ManagedThreadId} (the tray's UI thread). Marshal the call with Dispatcher.Invoke.");
+    }
+
     private static ResourceDictionary LoadTokens(bool dark) =>
         new() { Source = new Uri(dark ? DarkUri : LightUri, UriKind.Absolute) };
 
     /// <summary>
     /// High contrast: every token becomes a system colour (the user's high-contrast scheme); the radius and fonts stay.
-    /// No status colours exist there, so ok, warn and bad are the text colour and the words carry the meaning.
+    /// No status colours exist there, so ok, warn and bad are the text colour and the words carry the meaning. A
+    /// selection is the system highlight, with the highlight text colour on it (SelTx).
     /// </summary>
     private static void UseSystemColors(ResourceDictionary tokens)
     {
@@ -138,7 +162,8 @@ internal static class ThemeService
         tokens["Mute"] = SystemColors.GrayTextBrush;
         tokens["Acc"] = SystemColors.HighlightBrush;
         tokens["AccTx"] = SystemColors.HighlightTextBrush;
-        tokens["Sel"] = window;
+        tokens["Sel"] = SystemColors.HighlightBrush;
+        tokens["SelTx"] = SystemColors.HighlightTextBrush;
         tokens["Track"] = SystemColors.GrayTextBrush;
         tokens["Ok"] = text;
         tokens["Warn"] = text;

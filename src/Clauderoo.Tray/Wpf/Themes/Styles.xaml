@@ -1,5 +1,5 @@
 <!-- Shared styles for the WPF windows, in both themes. Colours come only from the theme tokens (Light.xaml, Dark.xaml),
-     always through DynamicResource, so a theme change recolours open windows. -->
+     always through DynamicResource, so a theme change recolours open windows. Text on a Sel background uses SelTx. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:Clauderoo.Tray">
@@ -128,7 +128,8 @@
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="8,1" />
         <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="TextElement.Foreground" Value="{DynamicResource Sub}" />
+        <!-- Text on Sel is SelTx, so it stays readable in high contrast, where Sel is the system highlight. -->
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource SelTx}" />
         <Setter Property="TextElement.FontSize" Value="11" />
     </Style>
 
@@ -189,6 +190,7 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
                             <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Bd2}" />
+                            <Setter Property="Foreground" Value="{DynamicResource SelTx}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Face" Property="Opacity" Value="0.8" />

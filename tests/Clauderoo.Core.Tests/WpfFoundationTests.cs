@@ -20,7 +20,7 @@ public class WpfFoundationTests
     {
         ["Bg"] = "#f3f3f3", ["Surf"] = "#fbfbfb", ["Surf2"] = "#ffffff", ["Bd"] = "#e5e5e5", ["Bd2"] = "#d0d0d0",
         ["Tx"] = "#1b1b1f", ["Strong"] = "#1b1b1f", ["Sub"] = "#5c5c5c", ["Mute"] = "#8a8a8a", ["Acc"] = "#0067c0",
-        ["AccTx"] = "#ffffff", ["Sel"] = "#e6e6e6", ["Track"] = "#e1e1e1", ["Ok"] = "#0f7b0f", ["Warn"] = "#9d5d00",
+        ["AccTx"] = "#ffffff", ["Sel"] = "#e6e6e6", ["SelTx"] = "#1b1b1f", ["Track"] = "#e1e1e1", ["Ok"] = "#0f7b0f", ["Warn"] = "#9d5d00",
         ["Bad"] = "#c42b1c",
     };
 
@@ -28,7 +28,7 @@ public class WpfFoundationTests
     {
         ["Bg"] = "#0f1115", ["Surf"] = "#12151a", ["Surf2"] = "#171a20", ["Bd"] = "#1f232b", ["Bd2"] = "#2a2e37",
         ["Tx"] = "#c9cdd5", ["Strong"] = "#ffffff", ["Sub"] = "#7b818c", ["Mute"] = "#5f6570", ["Acc"] = "#d9734a",
-        ["AccTx"] = "#14100d", ["Sel"] = "#1c2029", ["Track"] = "#1f232b", ["Ok"] = "#3fb950", ["Warn"] = "#d29922",
+        ["AccTx"] = "#14100d", ["Sel"] = "#1c2029", ["SelTx"] = "#c9cdd5", ["Track"] = "#1f232b", ["Ok"] = "#3fb950", ["Warn"] = "#d29922",
         ["Bad"] = "#f85149",
     };
 
@@ -202,6 +202,13 @@ public class WpfFoundationTests
             Assert.Equal(System.Windows.SystemColors.HighlightColor, BrushColor("Acc"));
             Assert.Equal(System.Windows.SystemColors.HighlightTextColor, BrushColor("AccTx"));
             Assert.Equal(System.Windows.SystemColors.GrayTextColor, BrushColor("Mute"));
+            // A selection is the system highlight, and text on it the highlight text: readable in every HC scheme.
+            Assert.Equal(System.Windows.SystemColors.HighlightColor, BrushColor("Sel"));
+            Assert.Equal(System.Windows.SystemColors.HighlightTextColor, BrushColor("SelTx"));
+            var pill = new WpfBorder { Style = (System.Windows.Style)WpfApplication.Current.FindResource("LabelPill") };
+            Assert.Equal(BrushColor("Sel"), Assert.IsType<SolidColorBrush>(pill.Background).Color);
+            Assert.Equal(System.Windows.SystemColors.HighlightTextColor,
+                Assert.IsType<SolidColorBrush>(System.Windows.Documents.TextElement.GetForeground(pill)).Color);
             Assert.Equal(AppTheme.Dark, ThemeService.Setting); // the choice is kept for when high contrast ends
 
             ThemeService.HighContrast = () => false;
@@ -236,6 +243,63 @@ public class WpfFoundationTests
             Assert.True(w.IsVisible);
         }
         finally { w.Close(); }
+    });
+
+    [Fact]
+    public void WpfHost_And_ThemeService_FromAnotherThread_FailClearly()
+    {
+        Sta.RunWpf(() => WpfHost.EnsureStarted()); // the shared application exists, on its own thread
+        Sta.Run(() =>
+        {
+            var start = Assert.Throws<InvalidOperationException>(WpfHost.EnsureStarted);
+            Assert.Contains("EnsureStarted", start.Message);
+            Assert.Contains("UI thread", start.Message);
+            var apply = Assert.Throws<InvalidOperationException>(() => ThemeService.Apply(AppTheme.Dark));
+            Assert.Contains("Apply", apply.Message);
+            Assert.Throws<InvalidOperationException>(ThemeService.Refresh);
+        });
+    }
+
+    [Fact]
+    public void WpfHost_StartFailedPartway_RetryDoesNotMergeTwice() => Sta.RunWpf(() =>
+    {
+        var merged = WpfApplication.Current.Resources.MergedDictionaries;
+        var before = merged.Count;
+        WpfHost.ForgetStartedForTests();
+        WpfHost.AfterWpfUiDictionaries = () => throw new InvalidOperationException("seam");
+        try { Assert.Throws<InvalidOperationException>(WpfHost.EnsureStarted); }
+        finally { WpfHost.AfterWpfUiDictionaries = null; }
+
+        WpfHost.EnsureStarted(); // the retry
+        Assert.True(before == merged.Count, string.Join(" | ", merged.Select(d => d.GetType().Name + " " + d.Source)));
+        Assert.Single(merged, WpfHost.IsWpfUiTheme);
+        Assert.Single(merged.OfType<Wpf.Ui.Markup.ControlsDictionary>());
+        Assert.Single(merged, d => d.Source?.ToString().EndsWith("Styles.xaml") == true);
+        Assert.Single(merged, d => d.Contains("Bg")); // one token dictionary
+    });
+
+    [Fact]
+    public void WpfHost_ThemeHandler_RemovedWhenClosed_AndWhenShowDialogThrows() => Sta.RunWpf(() =>
+    {
+        ThemeService.Apply(AppTheme.Light);
+        var baseline = ThemeService.ChangedHandlerCount;
+
+        var modeless = TestWindow(new WpfBorder());
+        WpfHost.ShowModeless(modeless);
+        Assert.Equal(baseline + 1, ThemeService.ChangedHandlerCount);
+        modeless.Close();
+        Assert.Equal(baseline, ThemeService.ChangedHandlerCount);
+
+        // ShowDialog throws on a window that is already shown: the handler must not stay behind.
+        var shown = TestWindow(new WpfBorder());
+        shown.Show();
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => WpfHost.ShowDialog(shown));
+            Assert.Equal(baseline, ThemeService.ChangedHandlerCount);
+        }
+        finally { shown.Close(); }
+        Assert.Equal(baseline, ThemeService.ChangedHandlerCount);
     });
 
     [Fact]
