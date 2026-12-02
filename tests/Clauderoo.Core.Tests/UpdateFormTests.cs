@@ -13,7 +13,7 @@ public class UpdateFormTests
     public void StatusText_IsVisible_NotSqueezedToNothing() => Sta.RunWpf(() =>
     {
         // Never the network: the window is told not to look for the latest version, and shown at its first step instead.
-        var form = new UpdateForm("nobody-xyz/none-xyz", () => { }) { AutoStart = false };
+        var form = new UpdateForm("nobody-xyz/none-xyz", () => true) { AutoStart = false };
         form.Left = -20000;
         form.Top = -20000;
         form.WindowStartupLocation = System.Windows.WindowStartupLocation.Manual;
@@ -35,7 +35,7 @@ public class UpdateFormTests
     [Fact]
     public void Buttons_CancelIsEscape_UpdateNowStartsHidden() => Sta.RunWpf(() =>
     {
-        var form = new UpdateForm("nobody-xyz/none-xyz", () => { }) { AutoStart = false };
+        var form = new UpdateForm("nobody-xyz/none-xyz", () => true) { AutoStart = false };
         Assert.True(form.CloseButton.IsCancel);
         Assert.Equal("Cancel", form.CloseButton.Content);
         Assert.Equal(System.Windows.Visibility.Collapsed, form.Go.Visibility);
@@ -70,7 +70,7 @@ public class UpdateFormTests
 
     private static UpdateForm Show(Func<HttpMessageHandler> handler, bool askFirst = false, bool autoStart = true)
     {
-        var form = new UpdateForm("me/clauderoo", () => { }, askFirst) { HandlerFactory = handler, AutoStart = autoStart };
+        var form = new UpdateForm("me/clauderoo", () => true, askFirst) { HandlerFactory = handler, AutoStart = autoStart };
         form.Left = -20000;
         form.Top = -20000;
         form.WindowStartupLocation = System.Windows.WindowStartupLocation.Manual;
@@ -161,5 +161,35 @@ public class UpdateFormTests
         installing.SetValue(form, false);
         Press(form);
         Assert.True(form.IsClosed);
+    });
+
+    [Fact]
+    public void AfterTheInstall_TheTrayStays_SaysItRunsTheNewVersionNextTime_AndCloses() => Sta.RunWpf(() =>
+    {
+        // The main window's Cancel kept the old tray (RestartSelf returned false): no "Restarting…" left hanging.
+        var asked = 0;
+        var form = new UpdateForm("nobody-xyz/none-xyz", () => { asked++; return false; }) { AutoStart = false };
+        form.Left = -20000;
+        form.Top = -20000;
+        form.WindowStartupLocation = System.Windows.WindowStartupLocation.Manual;
+        form.ShowActivated = false;
+        WpfHost.ShowModeless(form);
+        form.Step("Updated to 99.0.0. Restarting clauderoo…");
+        form.CloseButton.IsEnabled = false;
+        form.Restart("99.0.0");
+        Assert.Equal(1, asked);
+        Assert.Equal("Updated to 99.0.0.", form.StatusText);
+        Assert.Equal("clauderoo runs the new version the next time it starts.", form.DetailText);
+        Assert.Equal(100, form.Bar.Value);
+        Assert.Equal("Close", form.CloseButton.Content);
+        Assert.True(form.CloseButton.IsEnabled);
+        Press(form);
+        Assert.True(form.IsClosed);
+
+        // Restarted (true): the tray closes this window itself; the text isn't replaced.
+        var restarting = new UpdateForm("nobody-xyz/none-xyz", () => true) { AutoStart = false };
+        restarting.Step("Updated to 99.0.0. Restarting clauderoo…");
+        restarting.Restart("99.0.0");
+        Assert.Equal("Updated to 99.0.0. Restarting clauderoo…", restarting.StatusText);
     });
 }

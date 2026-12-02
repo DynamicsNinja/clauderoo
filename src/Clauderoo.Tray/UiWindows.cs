@@ -189,7 +189,7 @@ internal static class UiWindows
     // ---------- update ----------
 
     /// <summary>The update window (check, download, install).</summary>
-    public static void ShowUpdate(string repo, Action restart, bool askFirst, Action<ReleaseInfo?> checkedLatest)
+    public static void ShowUpdate(string repo, Func<bool> restart, bool askFirst, Action<ReleaseInfo?> checkedLatest)
     {
         if (_update is not { IsClosed: false } form)
         {

@@ -13,7 +13,7 @@ namespace Clauderoo.Tray;
 internal sealed partial class UpdateForm : ClauderooWindow
 {
     private readonly string _repo;
-    private readonly Action _restart;
+    private readonly Func<bool> _restart;
     private readonly bool _askFirst;
     private readonly Action<ReleaseInfo?> _checked;
     private TaskCompletionSource<bool>? _confirm;
@@ -31,10 +31,13 @@ internal sealed partial class UpdateForm : ClauderooWindow
     internal string StatusText => Status.Text;
     internal string DetailText => Detail.Text;
 
-    /// <param name="restart">Runs on the UI thread after a successful install: starts the new tray and exits this one.</param>
+    /// <param name="restart">
+    /// Runs on the UI thread after a successful install: starts the new tray and exits this one (true), or returns false
+    /// when this one stays (the main window's Cancel on unsaved changes).
+    /// </param>
     /// <param name="askFirst">"Check for updates now": when a newer version exists, wait for Update now instead of installing.</param>
     /// <param name="checkedLatest">Runs on the UI thread with what GitHub reported (null: no release with a download).</param>
-    public UpdateForm(string repo, Action restart, bool askFirst = false, Action<ReleaseInfo?>? checkedLatest = null)
+    public UpdateForm(string repo, Func<bool> restart, bool askFirst = false, Action<ReleaseInfo?>? checkedLatest = null)
     {
         _repo = repo;
         _restart = restart;
@@ -104,6 +107,17 @@ internal sealed partial class UpdateForm : ClauderooWindow
         CloseButton.IsEnabled = true;
     }
 
+    /// <summary>
+    /// After the install: the tray restarts on the new version. When it stays instead (Cancel on the main window's
+    /// unsaved changes), the window says so and can be closed.
+    /// </summary>
+    internal void Restart(string version)
+    {
+        CloseButton.IsEnabled = true;
+        if (!_restart())
+            Finish($"Updated to {version}.", "clauderoo runs the new version the next time it starts.", ok: true);
+    }
+
     private async Task RunAsync()
     {
         var current = AppVersion.Parse(AppVersion.Current) ?? new Version(0, 0);
@@ -166,8 +180,7 @@ internal sealed partial class UpdateForm : ClauderooWindow
             CloseButton.IsEnabled = false;
             await Task.Delay(1500);
             _installing = false;
-            CloseButton.IsEnabled = true;
-            _restart();
+            Restart(latest.Version.ToString());
         }
         catch (OperationCanceledException) when (_cts.IsCancellationRequested) { /* closed */ }
         catch (ObjectDisposedException) { /* closed */ }

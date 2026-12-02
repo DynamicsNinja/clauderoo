@@ -164,6 +164,31 @@ public class LauncherWindowTests : IDisposable
     });
 
     [Fact]
+    public void FolderDeletedAfterTheFlyoutChecked_ShowsAsMissing_TheLauncherAsksTheDisk() => Sta.RunWpf(() =>
+    {
+        // The tray gives the launcher Directory.Exists, not the flyout's cached answers: those still say "present"
+        // for a folder deleted since the flyout last looked.
+        var dir = Path.Combine(_home.Dir, "gone");
+        Directory.CreateDirectory(dir);
+        var flyout = new FolderChecks(Directory.Exists);
+        var primed = flyout.Prime([dir]);
+        PumpUntil(() => primed.IsCompleted);
+        Directory.Delete(dir);
+        Assert.True(flyout.Exists(dir)); // stale
+
+        var cfg = Cfg();
+        cfg.Folders[dir] = "work";
+        var f = Make(cfg, exists: Directory.Exists);
+        PumpUntil(() => f.ChecksDoneForTest);
+        f.SearchForTest = "gone";
+        Assert.Equal([$"gone | {dir} · work | (missing)"], f.RowsForTest);
+        f.SelectRowForTest(0);
+        Enter(f, ctrl: false);
+        Assert.Empty(_calls);
+        Assert.Equal("This folder no longer exists.", f.StatusForTest);
+    });
+
+    [Fact]
     public void MissingRow_DoesNotLaunch() => Sta.RunWpf(() =>
     {
         var f = Make(exists: d => d != Billing);

@@ -928,7 +928,7 @@ public class TrayFlyoutTests
                 page.IsDirty = true;
 
                 // Cancel: the old tray keeps running, so no new one may start (it would wait for the lock forever).
-                context.RestartSelf();
+                Assert.False(context.RestartSelf()); // the update window then says the new version runs next time
                 Sta.DoEvents();
                 Assert.Equal(1, asked);
                 Assert.Empty(started);
@@ -937,7 +937,7 @@ public class TrayFlyoutTests
 
                 // Discard: the window closes first, then the new tray starts and this one exits.
                 answer = LeaveAnswer.Discard;
-                context.RestartSelf();
+                Assert.True(context.RestartSelf());
                 Assert.Equal(2, asked);
                 Assert.False(w.IsVisible);
                 Assert.EndsWith("clauderoow.exe", Assert.Single(started));
@@ -951,21 +951,6 @@ public class TrayFlyoutTests
                 UiWindows.Main = null;
             }
         }, withProfile: true);
-    });
-
-    [Fact]
-    public void Launcher_FolderCheck_IsTheTraysCachedOne_NotTheDiskPerKeystroke() => Sta.RunWpf(() =>
-    {
-        WithTray(context =>
-        {
-            var checks = (FolderChecks)Private(context, "_folderChecks");
-            Assert.Same(checks, context.LauncherDirExists.Target); // the flyout's answers
-            var gone = Path.Combine(HomeOf(context).Root, "gone");
-            Assert.True(context.LauncherDirExists(gone)); // not checked yet: present (the disk isn't asked here)
-            var check = checks.CheckAsync(gone);
-            Pump(() => check.IsCompleted);
-            Assert.False(context.LauncherDirExists(gone)); // the background check's answer
-        });
     });
 
     private static object Private(TrayContext c, string field) =>

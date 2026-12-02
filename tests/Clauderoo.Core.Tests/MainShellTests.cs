@@ -328,6 +328,38 @@ public class MainShellTests
     });
 
     [Fact]
+    public void Shell_SessionEndCancelled_ClosingAsksAgain() => Sta.RunWpf(() =>
+    {
+        // Another app refused the shutdown (WM_ENDSESSION with wParam 0): the edits are still there, so ask again.
+        var (pm, home) = Make();
+        using var _h = home;
+        var pages = new Dictionary<string, FakePage>();
+        var w = NewWindow(pm, tab: k => pages[k] = new FakePage(k));
+        var asked = new List<string>();
+        var answer = LeaveAnswer.Cancel;
+        w.AskLeave = q => { asked.Add(q); return answer; };
+        try
+        {
+            Show(w);
+            w.Open("work");
+            Sta.DoEvents();
+            pages["account"].IsDirty = true;
+            w.OnSessionEnding(null, new Microsoft.Win32.SessionEndingEventArgs(Microsoft.Win32.SessionEndReasons.Logoff));
+            SendMessage(new System.Windows.Interop.WindowInteropHelper(w).Handle, 0x16 /* WM_ENDSESSION */, IntPtr.Zero, IntPtr.Zero);
+            w.Close();
+            Sta.DoEvents();
+            Assert.Equal(["Save changes to work?"], asked);
+            Assert.True(w.IsVisible); // Cancel kept it
+            answer = LeaveAnswer.Discard;
+        }
+        finally { w.Close(); }
+        Assert.False(w.IsVisible);
+    });
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [Fact]
     public void Shell_SaveRevert_VisibleOnlyWhenDirty() => Sta.RunWpf(() =>
     {
         var (pm, home) = Make();

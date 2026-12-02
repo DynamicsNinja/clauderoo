@@ -79,6 +79,7 @@ internal partial class MainWindow : ClauderooWindow
         };
         Closing += OnClosing;
         Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
+        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(OnEndSession);
         Closed += (_, _) =>
         {
             Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
@@ -270,6 +271,16 @@ internal partial class MainWindow : ClauderooWindow
     /// leave question, which nobody would be there to answer. Internal: tests raise it.
     /// </summary>
     internal void OnSessionEnding(object? sender, Microsoft.Win32.SessionEndingEventArgs e) => _sessionEnding = true;
+
+    private const int WM_ENDSESSION = 0x16;
+
+    // WM_ENDSESSION with wParam 0: the sign-out or shutdown was cancelled (another app refused), so a later close asks
+    // about unsaved edits again.
+    private IntPtr OnEndSession(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_ENDSESSION && wParam == IntPtr.Zero) _sessionEnding = false;
+        return IntPtr.Zero;
+    }
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {

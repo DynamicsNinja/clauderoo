@@ -193,7 +193,7 @@ sealed class TrayContext : ApplicationContext
             : ManageSignal.Listen(() => Post(() => Guard(ShowProfiles)));
         // `cr upgrade` installed a new version: hand over to it.
         _restartSignal = isolatedHome != null ? new EventWaitHandle(false, EventResetMode.AutoReset)
-            : ManageSignal.ListenRestart(() => Post(() => Guard(RestartSelf)));
+            : ManageSignal.ListenRestart(() => Post(() => Guard(() => RestartSelf())));
         if (openProfiles) Post(() => Guard(ShowProfiles));
 
         // Learn the current problems right away (quietly: icon and tooltip only) instead of waiting for a change.
@@ -649,7 +649,12 @@ sealed class TrayContext : ApplicationContext
     {
         if (string.IsNullOrEmpty(AppVersion.Repo))
             throw new ClauderooException("This build wasn't made from a GitHub release, so it can't update itself.");
-        UiWindows.ShowUpdate(AppVersion.Repo, () => Guard(RestartSelf), askFirst, found => Guard(() => RecordCheck(found)));
+        UiWindows.ShowUpdate(AppVersion.Repo, () =>
+        {
+            var restarting = false;
+            Guard(() => restarting = RestartSelf());
+            return restarting;
+        }, askFirst, found => Guard(() => RecordCheck(found)));
     }
 
     /// <summary>For tests: replaces starting the new tray (given the exe), so no process starts.</summary>
@@ -657,12 +662,12 @@ sealed class TrayContext : ApplicationContext
 
     /// <summary>
     /// Closes the windows first (the main window asks about unsaved changes; Cancel keeps this tray running and starts
-    /// nothing), then starts the installed tray (which waits for this one to let go of the single-instance lock) and
-    /// exits.
+    /// nothing: false), then starts the installed tray (which waits for this one to let go of the single-instance lock)
+    /// and exits (true).
     /// </summary>
-    internal void RestartSelf()
+    internal bool RestartSelf()
     {
-        if (!UiWindows.CloseForExit()) return;
+        if (!UiWindows.CloseForExit()) return false;
         var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "clauderoo", "clauderoow.exe");
         var exe = File.Exists(installed) ? installed : Path.Combine(AppContext.BaseDirectory, "clauderoow.exe");
         AppLog.Info($"Tray: restarting from {exe}");
@@ -670,6 +675,7 @@ sealed class TrayContext : ApplicationContext
         else Process.Start(new ProcessStartInfo(exe, TrayInstance.RestartedArgument) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
         UiWindows.CloseUpdate();
         ExitThread();
+        return true;
     }
 
     /// <summary>
@@ -887,13 +893,9 @@ sealed class TrayContext : ApplicationContext
     /// </summary>
     private void OpenLauncher() =>
         // The readings the tray already holds (seeded from the usage cache): no network, no waiting on its lock.
-        UiWindows.ShowLauncher(RequireConfig, _paths, _usage.Readings, ShortcutLaunch.RunCliHidden, () => DateTimeOffset.Now, LauncherDirExists);
-
-    /// <summary>
-    /// The launcher's folder check: the answers the flyout's search already keeps (checked in the background), so
-    /// typing in the launcher never touches the disk; a folder not checked yet counts as present, as in the flyout.
-    /// </summary>
-    internal Func<string, bool> LauncherDirExists => _folderChecks.Exists;
+        // Directory.Exists, not the flyout's cached answers: the launcher checks each folder once per open, off the UI
+        // thread, so a folder deleted since the flyout last looked still shows as missing.
+        UiWindows.ShowLauncher(RequireConfig, _paths, _usage.Readings, ShortcutLaunch.RunCliHidden, () => DateTimeOffset.Now, Directory.Exists);
 
     private Hotkey? ReadLauncherHotkey()
     {

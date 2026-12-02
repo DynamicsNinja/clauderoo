@@ -329,7 +329,7 @@ static class Renderer
             ("exclusion-picker", () => ExclusionPicker.CreateForTest("skills", ["a", "b", "c"], ["b"])),
             ("hotkey", () => Private<HotkeyDialog>("Ctrl+Alt+C")),
             ("input", () => Private<InputDialog>("Rename profile", "New name for 'work':", null, InputDialog.ProfileNameHint, true)),
-            ("update", () => new UpdateForm("example/clauderoo", () => { }, askFirst: true) { AutoStart = false }),
+            ("update", () => new UpdateForm("example/clauderoo", () => true, askFirst: true) { AutoStart = false }),
             ("flyout", () =>
             {
                 var f = new TrayFlyout();
