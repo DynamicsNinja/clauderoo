@@ -188,9 +188,9 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
+                            <!-- Surf2, not Sel: the text stays Tx, so hover doesn't dim it. -->
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf2}" />
                             <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Bd2}" />
-                            <Setter Property="Foreground" Value="{DynamicResource SelTx}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Face" Property="Opacity" Value="0.8" />

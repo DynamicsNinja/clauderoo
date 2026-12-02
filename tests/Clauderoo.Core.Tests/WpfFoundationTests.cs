@@ -20,7 +20,7 @@ public class WpfFoundationTests
     {
         ["Bg"] = "#f3f3f3", ["Surf"] = "#fbfbfb", ["Surf2"] = "#ffffff", ["Bd"] = "#e5e5e5", ["Bd2"] = "#d0d0d0",
         ["Tx"] = "#1b1b1f", ["Strong"] = "#1b1b1f", ["Sub"] = "#5c5c5c", ["Mute"] = "#8a8a8a", ["Acc"] = "#0067c0",
-        ["AccTx"] = "#ffffff", ["Sel"] = "#e6e6e6", ["SelTx"] = "#1b1b1f", ["Track"] = "#e1e1e1", ["Ok"] = "#0f7b0f", ["Warn"] = "#9d5d00",
+        ["AccTx"] = "#ffffff", ["Sel"] = "#e6e6e6", ["SelTx"] = "#5c5c5c", ["Track"] = "#e1e1e1", ["Ok"] = "#0f7b0f", ["Warn"] = "#9d5d00",
         ["Bad"] = "#c42b1c",
     };
 
@@ -28,7 +28,7 @@ public class WpfFoundationTests
     {
         ["Bg"] = "#0f1115", ["Surf"] = "#12151a", ["Surf2"] = "#171a20", ["Bd"] = "#1f232b", ["Bd2"] = "#2a2e37",
         ["Tx"] = "#c9cdd5", ["Strong"] = "#ffffff", ["Sub"] = "#7b818c", ["Mute"] = "#5f6570", ["Acc"] = "#d9734a",
-        ["AccTx"] = "#14100d", ["Sel"] = "#1c2029", ["SelTx"] = "#c9cdd5", ["Track"] = "#1f232b", ["Ok"] = "#3fb950", ["Warn"] = "#d29922",
+        ["AccTx"] = "#14100d", ["Sel"] = "#1c2029", ["SelTx"] = "#7b818c", ["Track"] = "#1f232b", ["Ok"] = "#3fb950", ["Warn"] = "#d29922",
         ["Bad"] = "#f85149",
     };
 
