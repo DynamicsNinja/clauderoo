@@ -1900,7 +1900,11 @@ sealed class ProfilesForm : Form
             (uri, header, ct) => ImportSource.FetchAsync(uri, header, ct: ct),
             (json, force) => _pm.PreviewImport(json, force),
             (json, force) => Write(() => _pm.Import(json, force)));
-        if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Result is not { } result) return;
+        if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Result is not { } result)
+        {
+            Reload(null); // a write that failed half-way may still have changed the config
+            return;
+        }
         ShowImported(result);
     }
 

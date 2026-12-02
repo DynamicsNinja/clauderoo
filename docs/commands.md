@@ -116,9 +116,9 @@ Folder mappings in the file are added for new and existing profiles alike, even 
 
 An import only ever adds owned items. It never gives a profile's own copies back to home, with or without `--force`. A start folder that doesn't exist on this machine is left out and reported. The summary lists what was created, updated and mapped, the names (never the values) of the environment variables that arrived, and anything skipped.
 
-The manager window has the same two actions under the profile list. **Export…** asks whether to export every profile except home or only the selected one, and whether to include environment variables (with a plain-text warning), then where to save the file (`clauderoo-profiles.json`, or `clauderoo-<name>.json` for one profile). **Import…** opens a file, asks "Update profiles that already exist? Choose No to skip them.", and then shows the same summary.
+The manager window has the same two actions in its **File** menu. **File › Export…** asks whether to export every profile except home or only the selected one, and whether to include environment variables (with a plain-text warning), then where to save the file (`clauderoo-profiles.json`, or `clauderoo-<name>.json` for one profile). **File › Import › From a file…** opens a file, asks "Update profiles that already exist? Choose No to skip them.", and then shows the same summary.
 
-**Importing from a link.** `cr import https://…` downloads a shared export instead of reading a file. Only `https://` links work. A GitHub file page or a gist link is turned into its raw download. The download is capped at 1 MB and 30 seconds. clauderoo shows what the import would do, then asks `Import this? [y/N]`. Only `y` or `yes` (in any case) imports; anything else imports nothing. Without a console, add `--yes`. A command whose input or output is redirected (a script, a pipe or a file) counts as having no console.
+**Importing from a link.** `cr import https://…` downloads a shared export instead of reading a file. Only `https://` links work. A GitHub file page or a gist link is turned into its raw download. The download is capped at 1 MB and 30 seconds. clauderoo shows what the import would do, then asks `Import this? [y/N]`. Only `y` or `yes` (in any case) imports; anything else imports nothing, and declining exits with code 1. Without a console, add `--yes`. A command whose input or output is redirected (a script, a pipe or a file) counts as having no console.
 
 ```
 cr import https://github.com/acme/team-config/blob/main/clauderoo.json
@@ -130,12 +130,12 @@ A key can go in the link (an Azure SAS link, for example) or in one header. Outp
 
 > **Warning:** a key you type in a link is saved in your shell history. Prefer `--header-env` when the server accepts a header.
 
-In the profile manager, **File › Import › From a link…** does the same: paste the link, optionally fill in a header name and its (masked) value, press **Preview**, tick **Update existing profiles** if you want `--force`, then **Import** or **Cancel**.
+In the profile manager, **File › Import › From a link…** does the same: paste the link, optionally fill in a header name and its (masked) value, tick **Update existing profiles** if you want `--force`, press **Preview**, then **Import** or **Cancel**. Changing anything after Preview (the link, the header or the tick) needs a new Preview.
 
 **Onboarding a colleague on Vertex.**
 
 1. Export the Vertex profile with `cr export vertex.json work`, or select it and choose **Export…** › **Only work** in the window.
-2. Your colleague imports it (`cr import vertex.json`, or **Import…** in the window).
+2. Your colleague imports it (`cr import vertex.json`, or **File › Import › From a file…** in the window).
 3. They sign in to gcloud (**Sign in to Google…** in the window, or `gcloud auth application-default login`).
 4. They run **Check setup** (`cr check <name>`) to confirm everything works.
 

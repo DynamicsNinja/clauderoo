@@ -381,7 +381,7 @@ public class ImportSourceTests
     }
 
     [Fact]
-    public async Task Fetch_MalformedLocation_IsAClauderooException()
+    public async Task Fetch_UnparseableLocation_IsTreatedAsNoLocation()
     {
         var fake = new Fake((_, _) =>
         {
@@ -393,6 +393,8 @@ public class ImportSourceTests
             ImportSource.FetchAsync(new Uri("https://x.test/a.json?sig=SECRET123"), Key, fake));
         Assert.DoesNotContain("SECRET123", e.Message);
         Assert.Contains("https://x.test/a.json?…", e.Message);
+        // HttpHeaders.Location is null for an unparseable value, so this is the "without saying where" branch.
+        Assert.Contains("redirected without saying where", e.Message);
         Assert.Null(e.InnerException);
         Assert.Single(fake.Seen);
     }

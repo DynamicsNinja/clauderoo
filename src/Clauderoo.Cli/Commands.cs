@@ -757,6 +757,9 @@ public static partial class Commands
 
         if (!ImportSource.IsUrl(pos[0]))
         {
+            // Never echo it: a link that isn't https:// (no scheme, ftp://) can still carry a token in its query.
+            if (pos[0].Contains("://") || pos[0].Contains('?'))
+                throw new ClauderooException("That isn't a valid https:// link. Only https:// links are supported.");
             if (headerName != null || headerEnv != null) throw new ClauderooException(ImportUsage);
             PrintImportResult(pm.ImportFile(pos[0], force), output);
             return 0;
@@ -813,7 +816,7 @@ public static partial class Commands
         return 0;
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*\z")]
     private static partial System.Text.RegularExpressions.Regex EnvVarName();
 
     /// <summary>Takes `flag value` out of <paramref name="pos"/>; null when the flag isn't there, a usage error without a value.</summary>

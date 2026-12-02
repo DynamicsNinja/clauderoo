@@ -156,6 +156,8 @@ public static class ImportSource
                 if (resp.Headers.Location is not { } location)
                     throw new ClauderooException($"Couldn't download {masked}: it redirected without saying where.");
                 Uri? next;
+                // Headers.Location is null for a value that isn't a URI (handled above), so this catch only guards the rare
+                // relative value that parses but can't be joined to the current link.
                 try { next = location.IsAbsoluteUri ? location : new Uri(current, location); }
                 catch (UriFormatException) { next = null; }
                 if (next is null || !next.IsAbsoluteUri)

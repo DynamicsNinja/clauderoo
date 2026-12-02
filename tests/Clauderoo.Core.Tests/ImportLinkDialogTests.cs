@@ -146,6 +146,75 @@ public class ImportLinkDialogTests
     }
 
     [Fact]
+    public async Task HeaderValue_IsTrimmed_LikeTheCli()
+    {
+        var calls = new Calls();
+        using var dlg = Make(calls);
+        dlg.LinkForTest = Link;
+        dlg.HeaderNameForTest = "Authorization";
+        dlg.HeaderValueForTest = " Bearer TOKEN\r\n ";
+        await dlg.PreviewForTest();
+        Assert.Equal("Bearer TOKEN", calls.FetchedHeader?.Value);
+    }
+
+    [Fact]
+    public async Task HeaderValue_OnlyWhitespace_IsEmpty()
+    {
+        var calls = new Calls();
+        using var dlg = Make(calls);
+        dlg.LinkForTest = Link;
+        dlg.HeaderNameForTest = "Authorization";
+        dlg.HeaderValueForTest = "  \r\n ";
+        await dlg.PreviewForTest();
+        Assert.Equal(0, calls.Fetches);
+        Assert.Contains("Enter the value for header Authorization.", dlg.ErrorForTest);
+
+        dlg.HeaderNameForTest = "";
+        await dlg.PreviewForTest(); // a blank value with no name is no header at all
+        Assert.Equal(1, calls.Fetches);
+        Assert.Null(calls.FetchedHeader);
+    }
+
+    [Fact]
+    public async Task Import_Success_LogsMaskedLink_NeverQueryOrHeader()
+    {
+        var (_, home, _) = CliTerminalTests.Make(); using var _h = home;
+        AppLog.Start(home.Paths, "test");
+        try
+        {
+            using var dlg = Make(new Calls());
+            dlg.LinkForTest = Link;
+            dlg.HeaderNameForTest = "x-api-key";
+            dlg.HeaderValueForTest = "HEADERSECRET";
+            await dlg.PreviewForTest();
+            dlg.ImportForTest();
+        }
+        finally { AppLog.Stop(); }
+        var log = string.Concat(Directory.GetFiles(Path.Combine(home.Paths.Root, "logs")).Select(AtomicFile.ReadAllTextShared));
+        Assert.Contains("Import: imported from https://example.com/cfg/team.json?…", log);
+        Assert.DoesNotContain("SECRET123", log);
+        Assert.DoesNotContain("HEADERSECRET", log);
+    }
+
+    [Fact]
+    public async Task Import_Failure_LogsNothing()
+    {
+        var (_, home, _) = CliTerminalTests.Make(); using var _h = home;
+        AppLog.Start(home.Paths, "test");
+        try
+        {
+            using var dlg = Make(new Calls { ImportError = new ClauderooException("nope") });
+            dlg.LinkForTest = Link;
+            await dlg.PreviewForTest();
+            dlg.ImportForTest();
+        }
+        finally { AppLog.Stop(); }
+        var logs = Path.Combine(home.Paths.Root, "logs");
+        var log = Directory.Exists(logs) ? string.Concat(Directory.GetFiles(logs).Select(AtomicFile.ReadAllTextShared)) : "";
+        Assert.DoesNotContain("imported from", log);
+    }
+
+    [Fact]
     public async Task HeaderNameWithoutValue_ShownInDialog()
     {
         var calls = new Calls();

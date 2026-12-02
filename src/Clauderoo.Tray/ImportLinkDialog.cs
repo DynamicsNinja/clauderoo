@@ -30,6 +30,7 @@ internal sealed class ImportLinkDialog : Form
     private readonly (Label Caption, Control Box)[] _labelled;
     private Font? _mono;
     private CancellationTokenSource? _cts;
+    private string? _maskedLink; // the preview's link with its query and user info hidden: the only form that is ever logged
     private string? _json; // the downloaded text of the last successful Preview, while the inputs still match it
     private bool _busy;
 
@@ -208,10 +209,11 @@ internal sealed class ImportLinkDialog : Form
             if (name.Length > 0)
             {
                 ImportSource.ValidateHeaderName(name);
-                if (_headerValue.Text.Length == 0) throw new ClauderooException($"Enter the value for header {name}.");
-                header = new ImportHeader(name, _headerValue.Text);
+                var value = _headerValue.Text.Trim(); // as the CLI does: a pasted value often has a trailing newline or space
+                if (value.Length == 0) throw new ClauderooException($"Enter the value for header {name}.");
+                header = new ImportHeader(name, value);
             }
-            else if (_headerValue.Text.Length > 0) throw new ClauderooException("Enter a header name, or clear the header value.");
+            else if (_headerValue.Text.Trim().Length > 0) throw new ClauderooException("Enter a header name, or clear the header value.");
 
             _cts?.Dispose();
             cts = _cts = new CancellationTokenSource();
@@ -223,6 +225,7 @@ internal sealed class ImportLinkDialog : Form
             var preview = _preview(json, force);
             var text = ProfileManager.FormatPreview(preview, ImportSource.Mask(url), Encoding.UTF8.GetByteCount(json));
             _json = json;
+            _maskedLink = ImportSource.Mask(url);
             _previewBox.Text = text;
             _status.Show(null, StatusColors.Muted, "");
         }
@@ -250,7 +253,11 @@ internal sealed class ImportLinkDialog : Form
     {
         if (_busy || _json is not { } json) return;
         _status.Show(null, StatusColors.Muted, "");
-        try { Result = _import(json, _update.Checked); }
+        try
+        {
+            Result = _import(json, _update.Checked);
+            AppLog.Info($"Import: imported from {_maskedLink}"); // never the header
+        }
         catch (Exception e)
         {
             // A ClauderooException (busy, bad file) or an IO failure from the config write: shown here, the dialog stays open.

@@ -75,6 +75,15 @@ public class ImportPreviewTests
             Assert.Equal(r.Created, p.Profiles.Where(x => x.Action == PreviewAction.Create).Select(x => x.Name));
             Assert.Equal(r.Updated, p.Profiles.Where(x => x.Action == PreviewAction.Update).Select(x => x.Name));
             Assert.Equal(r.Skipped.Count, p.Profiles.Count(x => x.Action == PreviewAction.Skip));
+            foreach (var (skip, line) in p.Profiles.Where(x => x.Action == PreviewAction.Skip).Zip(r.Skipped))
+            {
+                // Same reason as Import's line for that entry; the preview words "already exists" as its own short form.
+                Assert.StartsWith(skip.Name + ": ", line);
+                var reason = line[(skip.Name.Length + 2)..];
+                if (reason.StartsWith("already exists", StringComparison.Ordinal)) reason = "exists; --force updates it";
+                Assert.Equal(reason, skip.ProviderText);
+            }
+            Assert.Equal(force ? 0 : 1, r.Skipped.Count); // without --force the second "work" is skipped, so the loop ran
         }
     }
 
@@ -198,7 +207,9 @@ public class ImportPreviewTests
         var r = pm.Import(json, force: false);
         Assert.False(p.HasAutoSwitch);
         Assert.NotNull(p.AutoSwitchSkipped);
-        Assert.Contains(r.Skipped, s => s == "auto-switch: " + p.AutoSwitchSkipped);
+        // Every problem Import reports is in the preview, joined.
+        var reported = r.Skipped.Where(s => s.StartsWith("auto-switch: ")).Select(s => s["auto-switch: ".Length..]);
+        Assert.Equal(string.Join("; ", reported), p.AutoSwitchSkipped);
         Assert.Contains($"Auto-switch settings: skipped ({p.AutoSwitchSkipped})", ProfileManager.FormatPreview(p, null, null));
     }
 

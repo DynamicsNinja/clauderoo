@@ -102,6 +102,50 @@ public class CliImportUrlTests
     }
 
     [Theory]
+    [InlineData("acct.blob.core.windows.net/cfg/t.json?sv=1&sig=SECRET123")]
+    [InlineData("ftp://host/x.json?sig=SECRET123")]
+    public void NotAnHttpsLink_RefusedWithoutEcho_NoFileLookup(string arg)
+    {
+        var (pm, home, _) = CliTerminalTests.Make(); using var _h = home;
+        AppLog.Start(home.Paths, "test");
+        var fetch = new Fetch();
+        (int code, string o, string e) r;
+        try { r = Run(pm, fetch, () => null, args: ["import", arg, "--yes"]); }
+        finally { AppLog.Stop(); }
+        Assert.Equal(1, r.code);
+        Assert.Contains("That isn't a valid https:// link. Only https:// links are supported.", r.e);
+        Assert.DoesNotContain("File not found", r.e);
+        Assert.Empty(fetch.Calls);
+        var log = string.Concat(Directory.GetFiles(Path.Combine(home.Paths.Root, "logs")).Select(AtomicFile.ReadAllTextShared));
+        Assert.DoesNotContain("SECRET123", r.o + r.e + log);
+    }
+
+    [Fact]
+    public void LocalFile_StillImports()
+    {
+        var (pm, home, _) = CliTerminalTests.Make(); using var _h = home;
+        var file = Path.Combine(home.Paths.Root, "team.json");
+        File.WriteAllText(file, Export);
+        var fetch = new Fetch();
+        var r = Run(pm, fetch, () => null, args: ["import", file]);
+        Assert.Equal(0, r.code);
+        Assert.Contains("Created: team", r.o);
+        Assert.Empty(fetch.Calls);
+    }
+
+    [Fact]
+    public void HeaderEnv_NameWithTrailingNewline_Refused()
+    {
+        var (pm, home, _) = CliTerminalTests.Make(); using var _h = home;
+        var asked = new List<string>();
+        var r = Run(pm, new Fetch(), () => null, env: n => { asked.Add(n); return "v"; },
+            args: ["import", Link, "--yes", "--header-env", "x-api-key=TEAM_KEY\n"]);
+        Assert.Equal(1, r.code);
+        Assert.Contains("must be an environment variable name", r.e);
+        Assert.Empty(asked);
+    }
+
+    [Theory]
     [InlineData("x-api-key=sk-live-abc123")]
     [InlineData("x-api-key=1SECRET")]
     [InlineData("x-api-key=sk live abc123")]

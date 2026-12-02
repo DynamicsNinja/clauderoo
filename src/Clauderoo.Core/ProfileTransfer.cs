@@ -289,7 +289,7 @@ public partial class ProfileManager
         {
             var autoProblems = new List<string>();
             if (ReadAutoSwitch(auto, cfg, autoProblems, []) != null) hasAuto = true;
-            else autoSkipped = autoProblems.Count > 0 ? autoProblems[0].Replace("auto-switch: ", "") : "not valid";
+            else autoSkipped = autoProblems.Count > 0 ? string.Join("; ", autoProblems.Select(x => x.Replace("auto-switch: ", ""))) : "not valid";
         }
         return new ImportPreview(profiles, added, skippedMaps, hasAuto, autoSkipped);
     }
