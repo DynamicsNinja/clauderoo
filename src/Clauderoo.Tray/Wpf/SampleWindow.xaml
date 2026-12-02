@@ -1,9 +1,10 @@
 <!-- A test fixture for the gate (Task 2): one window that uses every key in Styles.xaml, shown by
      clauderoow's sample-window switch (see GateSwitches) and rendered by tools/Screenshots. Deleted in T18. -->
-<ui:FluentWindow x:Class="Clauderoo.Tray.SampleWindow" x:ClassModifier="internal"
+<local:ClauderooWindow x:Class="Clauderoo.Tray.SampleWindow" x:ClassModifier="internal"
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:local="clr-namespace:Clauderoo.Tray"
                  Title="clauderoo sample" Width="560" Height="600" ResizeMode="CanMinimize"
                  ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterScreen">
     <DockPanel>
@@ -11,8 +12,14 @@
         <StackPanel Margin="20,8,20,20">
             <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock Text="Card" FontWeight="SemiBold" Foreground="{DynamicResource Strong}" />
-                    <TextBlock Text="A panel of related content." Foreground="{DynamicResource Sub}" />
+                    <DockPanel>
+                        <ContentControl Style="{StaticResource Avatar}" local:Avatar.Size="Large" Content="personal"
+                                        DockPanel.Dock="Left" Margin="0,0,12,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Card" FontWeight="SemiBold" Foreground="{DynamicResource Strong}" />
+                            <TextBlock Text="A panel of related content." Foreground="{DynamicResource Sub}" />
+                        </StackPanel>
+                    </DockPanel>
                     <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -27,9 +34,7 @@
 
             <Border Style="{StaticResource ProfileTile}">
                 <DockPanel>
-                    <Border Style="{StaticResource Avatar}" DockPanel.Dock="Left" Margin="0,0,10,0">
-                        <TextBlock Text="WK" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <ContentControl Style="{StaticResource Avatar}" Content="work" DockPanel.Dock="Left" Margin="0,0,10,0" />
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="work" FontWeight="SemiBold" Foreground="{DynamicResource Strong}" Margin="0,0,8,0" />
                         <Border Style="{StaticResource LabelPill}"><TextBlock Text="Default" /></Border>
@@ -62,12 +67,7 @@
                     <TextBlock Text="Theme" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
-            <Border Style="{StaticResource ToggleRow}">
-                <DockPanel>
-                    <CheckBox DockPanel.Dock="Right" IsChecked="True" AutomationProperties.Name="Start with Windows" />
-                    <TextBlock Text="Start with Windows" VerticalAlignment="Center" />
-                </DockPanel>
-            </Border>
+            <ui:ToggleSwitch x:Name="StartWithWindows" Style="{StaticResource ToggleRow}" Content="Start _with Windows" IsChecked="True" />
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
                 <Button Style="{StaticResource SubtleButton}" Content="_Cancel" Margin="0,0,8,0" />
@@ -75,4 +75,4 @@
             </StackPanel>
         </StackPanel>
     </DockPanel>
-</ui:FluentWindow>
+</local:ClauderooWindow>

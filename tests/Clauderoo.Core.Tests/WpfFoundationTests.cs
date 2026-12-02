@@ -352,14 +352,119 @@ public class WpfFoundationTests
                 var card = (WpfBorder)panel.Children[Array.IndexOf(StyleKeys, "Card")];
                 Assert.Equal(BrushColor("Surf"), Assert.IsType<SolidColorBrush>(card.Background).Color);
 
-                // Avatar: a circle in Light, a 10 px rounded square in Dark.
-                var avatar = (WpfBorder)panel.Children[Array.IndexOf(StyleKeys, "Avatar")];
-                var expected = theme == AppTheme.Dark ? 10.0 : avatar.Width / 2;
-                Assert.Equal(expected, avatar.CornerRadius.TopLeft);
+                // Avatar: a circle in Light, a rounded square in Dark (more in Avatar_SizesAndLetter_FollowTheDesign).
+                var avatar = (System.Windows.Controls.ContentControl)panel.Children[Array.IndexOf(StyleKeys, "Avatar")];
+                var expected = theme == AppTheme.Dark ? 3.0 : avatar.Width / 2;
+                Assert.Equal(expected, Avatar.GetCornerRadius(avatar).TopLeft);
+                // ToggleRow: the row is a WPF-UI ToggleSwitch.
+                Assert.IsType<Wpf.Ui.Controls.ToggleSwitch>(panel.Children[Array.IndexOf(StyleKeys, "ToggleRow")]);
             }
             finally { w.Close(); }
         }
     });
+
+    [Theory]
+    [InlineData("work", "W")]
+    [InlineData("personal", "P")]
+    [InlineData("  ci", "C")]
+    [InlineData("2nd", "2")]
+    [InlineData("_lab", "L")]
+    [InlineData("\u00e9lan", "\u00c9")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void Avatar_Initial_IsTheFirstLetter_UpperCase(string? name, string expected)
+    {
+        Assert.Equal(expected, Avatar.Initial(name));
+        Assert.True(new System.Globalization.StringInfo(Avatar.Initial(name)).LengthInTextElements <= 1);
+    }
+
+    [Fact]
+    public void Avatar_SizesAndLetter_FollowTheDesign() => Sta.RunWpf(() =>
+    {
+        // Light: a circle with one letter, 28 px (Small) or 44 px (Large). Dark: a rounded square (radius 3) with no
+        // letter, 10 px or 14 px. Mockup: .av, .hd .av, .tc .av, .tc .hd .av.
+        var cases = new[]
+        {
+            (AppTheme.Light, AvatarSize.Small, 28.0, 14.0, true),
+            (AppTheme.Light, AvatarSize.Large, 44.0, 22.0, true),
+            (AppTheme.Dark, AvatarSize.Small, 10.0, 3.0, false),
+            (AppTheme.Dark, AvatarSize.Large, 14.0, 3.0, false),
+        };
+        foreach (var (theme, size, side, radius, letter) in cases)
+        {
+            ThemeService.Apply(theme);
+            var avatar = new System.Windows.Controls.ContentControl
+            {
+                Style = (System.Windows.Style)WpfApplication.Current.FindResource("Avatar"),
+                Content = "personal",
+            };
+            Avatar.SetSize(avatar, size);
+            var w = TestWindow(avatar);
+            try
+            {
+                w.Show();
+                Sta.DoEvents();
+                var label = $"{theme} {size}";
+                Assert.True(side == avatar.Width, label);
+                Assert.True(side == avatar.Height, label);
+                Assert.True(radius == Avatar.GetCornerRadius(avatar).TopLeft, label);
+                var text = FindVisual<System.Windows.Controls.TextBlock>(avatar);
+                Assert.Equal("P", text.Text);
+                Assert.True(letter == (text.Visibility == System.Windows.Visibility.Visible), label);
+            }
+            finally { w.Close(); }
+        }
+    });
+
+    [Fact]
+    public void ToggleRow_IsAToggleSwitch_WhoseSwitchFollowsIt() => Sta.RunWpf(() =>
+    {
+        ThemeService.Apply(AppTheme.Light);
+        var row = new Wpf.Ui.Controls.ToggleSwitch
+        {
+            Style = (System.Windows.Style)WpfApplication.Current.FindResource("ToggleRow"),
+            Content = "_Start with Windows",
+        };
+        var w = TestWindow(row);
+        try
+        {
+            w.Show();
+            Sta.DoEvents();
+            var inner = FindVisual<Wpf.Ui.Controls.ToggleSwitch>(row);
+            Assert.False(inner.IsHitTestVisible); // clicks go to the row
+            Assert.False(inner.Focusable);
+            Assert.False(inner.IsChecked);
+            row.IsChecked = true;
+            Sta.DoEvents();
+            Assert.True(inner.IsChecked);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void EveryWpfWindow_DerivesFromClauderooWindow()
+    {
+        // ClauderooWindow starts WPF before InitializeComponent; a window that skips it fails on its StaticResources
+        // when it's the first one built.
+        var windows = typeof(ClauderooWindow).Assembly.GetTypes()
+            .Where(t => typeof(WpfWindow).IsAssignableFrom(t) && t != typeof(ClauderooWindow)).ToList();
+        Assert.Contains(typeof(SampleWindow), windows);
+        Assert.All(windows, t => Assert.True(t.IsSubclassOf(typeof(ClauderooWindow)), $"{t.Name} must derive from ClauderooWindow"));
+    }
+
+    private static T FindVisual<T>(System.Windows.DependencyObject root) where T : System.Windows.DependencyObject =>
+        TryFind<T>(root) ?? throw new InvalidOperationException($"No {typeof(T).Name} under {root}.");
+
+    private static T? TryFind<T>(System.Windows.DependencyObject root) where T : System.Windows.DependencyObject
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T found) return found;
+            if (TryFind<T>(child) is { } deeper) return deeper;
+        }
+        return null;
+    }
 
     // ---------- tray ----------
 
@@ -398,6 +503,29 @@ public class WpfFoundationTests
         // The behaviour itself is covered by the existing tests (TrayCoreTests and the window tests), unchanged.
     });
 
+    [Fact]
+    public void TrayContext_DisposedTwice_DoesNotThrow() => Sta.Run(() =>
+    {
+        // As on Quit: Application.Run disposes the context, then a caller may again. On a throwaway home (the
+        // measuring mode's isolation), with the launcher hotkey off and no WPF warm-up.
+        using var home = new TempHome();
+        Directory.CreateDirectory(home.Paths.Root);
+        File.WriteAllText(home.Paths.ConfigFile, System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1, terminal = "wt", launcherHotkey = "", homeDir = home.Paths.DefaultHomeDir,
+            homeJson = home.Paths.DefaultHomeJson, profiles = new { }, folders = new { },
+        }));
+        var delay = TrayContext.WpfWarmUpDelayMs;
+        TrayContext.WpfWarmUpDelayMs = 0;
+        try
+        {
+            var context = new TrayContext(openProfiles: false, isolatedHome: home.Paths);
+            context.Dispose();
+            context.Dispose();
+        }
+        finally { TrayContext.WpfWarmUpDelayMs = delay; }
+    });
+
     // ---------- the gate: the published app ----------
 
     /// <summary>
@@ -415,10 +543,16 @@ public class WpfFoundationTests
         var dir = Path.Combine(Path.GetTempPath(), "clauderoo-publish-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
-            var publish = Run("dotnet", ["publish", Path.Combine(repo, "src", "Clauderoo.Tray"), "-c", "Release", "-r", "win-x64",
-                "-p:PublishSingleFile=true", "--self-contained", "false", "-o", dir], TimeSpan.FromMinutes(5));
+            // Published from a copy of the sources (without their bin and obj), so it never touches the obj and bin
+            // folders the IDE and the test run share. (A global BaseIntermediateOutputPath doesn't work: every project
+            // would share one obj folder, and the real obj folders' generated files would be compiled as sources.)
+            var src = Path.Combine(dir, "repo");
+            CopySources(Path.Combine(repo, "src"), Path.Combine(src, "src"));
+            File.Copy(Path.Combine(repo, "Directory.Build.props"), Path.Combine(src, "Directory.Build.props"));
+            var publish = Run("dotnet", ["publish", Path.Combine(src, "src", "Clauderoo.Tray"), "-c", "Release", "-r", "win-x64",
+                "-p:PublishSingleFile=true", "--self-contained", "false", "-o", Path.Combine(dir, "out")], TimeSpan.FromMinutes(5));
             Assert.True(publish == 0, $"dotnet publish exited {publish}");
-            var exe = Path.Combine(dir, "clauderoow.exe");
+            var exe = Path.Combine(dir, "out", "clauderoow.exe");
             Assert.True(File.Exists(exe));
             foreach (var theme in new[] { "light", "dark" })
                 Assert.Equal(0, Run(exe, [GateSwitches.SampleWindowSwitch, theme], TimeSpan.FromSeconds(15)));
@@ -427,6 +561,14 @@ public class WpfFoundationTests
         {
             try { Directory.Delete(dir, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    private static void CopySources(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        foreach (var sub in Directory.GetDirectories(from))
+            if (Path.GetFileName(sub) is not ("bin" or "obj")) CopySources(sub, Path.Combine(to, Path.GetFileName(sub)));
     }
 
     /// <summary>Runs a process to the end, or kills it (by its own handle) when the time is up and fails.</summary>

@@ -5,7 +5,8 @@ energy saver off, transparency effects on), .NET 10.0.15.
 
 The limits (Global Constraints): a start-time increase over 30%, or a zip-size increase over 5 MB, needs a written reason.
 
-**Result: both are within the limits**, once WPF starts on the first WPF window instead of in `Main` (see Start time).
+**Result: both are within the limits**, once WPF starts after the tray icon is up instead of in `Main` (see Start time).
+After fix round 1: zip +2.51 MB, start +17.2% (main 849 ms, branch 995 ms), with WPF warmed up 1.5 s after the icon.
 
 ## How it was measured
 
@@ -65,6 +66,26 @@ against main's 726 ms in the same session (+11%). So:
 
 ## The first WPF window
 
+**Fix round 1: WPF is warmed up 1.5 s after the tray icon is up** (a one-shot timer in TrayContext calling
+`WpfHost.EnsureStarted`; `TrayContext.WpfWarmUpDelayMs`, 0 turns it off). Measured on the published exe with
+`--measure-start <home> --first-window 3000 [--no-warm-up]`: the real tray on a throwaway home, then, 3 s after the icon,
+SampleWindow is opened off screen, timed from the call to `ContentRendered`, then a second one (5 counted runs each,
+after a warm-up run):
+
+| | first window | second window |
+|---|---|---|
+| with the warm-up | **856 ms** (779 to 916) | about 265 ms |
+| without it | **1390 ms** (1349 to 1431) | about 265 ms |
+
+Start time to the icon, measured again (9 runs, same session): **main 849 ms, branch 995 ms, +17.2%**. The warm-up
+happens after the icon is up, so it doesn't count.
+
+So the warm-up saves about 530 ms, but **the first window still costs about 600 ms more than later ones** (BAML, WPF-UI's
+control templates, JIT, the first render). For an instant flyout, Task 3 could also build (and lay out, off screen) the
+flyout itself during the warm-up, or a throwaway window with the same controls.
+
+The text below is the original measurement, before the warm-up.
+
 From process start to the sample window's `ContentRendered`, with WPF starting lazily: 1717 to 1872 ms over 6 runs (no
 `TrayContext` in this mode). So **the first WPF window pays about 1 s** for WPF and WPF-UI to start. That matters for the
 flyout, which must open "instantly" on the first click. Options for Task 3:
@@ -74,9 +95,9 @@ flyout, which must open "instantly" on the first click. Options for Task 3:
 2. Keep it fully lazy and accept a slow first open.
 
 Also: **a window must not be constructed before WPF has started.** Its `StaticResource` references (Styles.xaml) need the
-application's resources at construction, so `new SampleWindow()` before `EnsureStarted` throws. `ShowModeless` starts
-WPF only after the window exists. Callers (UiWindows) must call `WpfHost.EnsureStarted()` before constructing a window,
-or the windows use `DynamicResource` for the styles. tools/Screenshots and GateSwitches call it first.
+application's resources at construction, so `new SampleWindow()` before `EnsureStarted` threw. Fixed in round 1: every
+window derives from `ClauderooWindow` (a WPF-UI `FluentWindow`), whose constructor calls `WpfHost.EnsureStarted()`
+before the derived InitializeComponent. A reflection test checks that every Window in the Tray assembly derives from it.
 
 ## A real WPF window under the WinForms loop
 
@@ -124,15 +145,20 @@ A later task could avoid it by passing the window's backdrop, or by keeping `App
 `<name>-light@200.png` and the same for dark. It refuses docs/images until T18.
 - `ShootWpf` shows the window on the plain bg token (Backdrop.None), because RenderTargetBitmap can't capture Mica or
   Acrylic. It captures the client area, including a FluentWindow's title bar, but not the DWM frame or shadow.
-- The six sample pictures (560×600, 840×900 and 1120×1200) were looked at. There's no clipping at any scale. The
-  CheckBox's tick uses WPF-UI's accent variant, which is light in Dark (a peach, from our #d9734a). That's WPF-UI's own
-  control template, not one of our styles.
+- The six sample pictures (560×600, 840×900 and 1120×1200) were looked at. There's no clipping at any scale.
+- Fix round 1: the avatar follows the mockup (Light: a circle with one letter, 28 px, or 44 px with
+  `local:Avatar.Size="Large"`; Dark: a 10 or 14 px rounded square with no letter), and "Start with Windows" is a
+  `ToggleRow`, now a WPF-UI ToggleSwitch row. The switch's "on" colour in Dark is WPF-UI's light accent variant (a peach,
+  from our #d9734a): WPF-UI's own control template, not one of our styles.
 
 ## Test
 
 `PublishedTray_StartsAndShowsSampleWindow_InBothThemes` (WpfFoundationTests, `[Trait("Category","Publish")]`) publishes
 the tray single-file to a temp folder and runs `--sample-window light` and `dark`. Each must exit 0 within 15 s, which
 needs the typed text to arrive. It runs only with `CLAUDEROO_PUBLISH_TEST=1`, and passed (18 s). It's skipped otherwise.
+Since fix round 1 it publishes from a copy of `src` (without bin and obj) in its temp folder, so it never touches the
+shared obj folders. A global `BaseIntermediateOutputPath` was tried first and doesn't work: Core and Tray then share one
+obj folder, and the files in the real `obj` folders get compiled as sources (duplicate assembly attributes).
 
 ## Other findings
 
@@ -141,4 +167,15 @@ needs the typed text to arrive. It runs only with `CLAUDEROO_PUBLISH_TEST=1`, an
   already disposed: WinForms disposes the context when its thread exits). The second `Dispose` throws in `UsagePoller.Dispose`
   (`CancellationTokenSource.Cancel` after `Dispose`), so the process ends with an unhandled ObjectDisposedException
   (exit code 0xE0434352, and about 5 s of Windows Error Reporting). The first measuring runs hit it on both builds. The
-  measuring switch no longer disposes twice. The tray's own Quit path wasn't changed here: it isn't part of this task.
+  measuring switch no longer disposes twice. **Fixed in fix round 1** (its own commit, so it can go to main):
+  TrayContext.Dispose and UsagePoller.Dispose are safe to call twice, and Main no longer has the `using` (a test shows
+  Application.Run disposes the context).
+- **The measuring tray doesn't touch the user's environment or credentials** (checked in fix round 1). Of the
+  `IEnvStore` uses, only `SetDefault`, rename and uninstall write, and the measuring tray, with no profiles and no
+  auto-switch, does none of them. The other uses (`Status`, Doctor, init) only read `CLAUDE_CONFIG_DIR`. To be sure, the
+  isolated tray now gets an in-memory `MemoryEnvStore` instead of `WindowsEnvStore`, so it reads and writes nothing in
+  the user's environment. Credentials are files in each profile's folder; the throwaway home has no profiles, and
+  nothing in the tray uses the Windows credential store. The rest was already isolated: paths, the log and the Windows
+  Terminal fragment are in the throwaway home; the named manage and restart events aren't opened; the launcher hotkey
+  is off in its config. The update check (after 60 s) and the running-sessions count (after 15 s) never start, because
+  the measurement exits sooner.

@@ -19,6 +19,9 @@ sealed class TrayContext : ApplicationContext
     private readonly Timer _runningTimer = new() { Interval = 15000 };
     private readonly Timer _clickTimer = new() { Interval = Math.Max(100, SystemInformation.DoubleClickTime) };
     private readonly Timer _noticeTimer = new();
+    private readonly Timer _wpfWarmUp = new();
+    /// <summary>How long after the icon is up WPF is started (see the constructor); 0 leaves it to the first window.</summary>
+    internal static int WpfWarmUpDelayMs { get; set; } = 1500;
     private readonly Timer _updateTimer = new() { Interval = 60_000 }; // first check a minute after start, then hourly
     private readonly UpdateStore _updateStore;
     private UpdateState _updateState;
@@ -64,8 +67,9 @@ sealed class TrayContext : ApplicationContext
 
     /// <param name="isolatedHome">
     /// Only for the start-time measurement (GateSwitches' --measure-start): the tray runs on this throwaway home instead
-    /// of the user's, keeps its Windows Terminal fragment there, and doesn't listen for --manage or `cr upgrade`'s
-    /// restart, which belong to the user's own tray.
+    /// of the user's, keeps its Windows Terminal fragment there, uses an in-memory environment instead of the user's
+    /// (so CLAUDE_CONFIG_DIR is never read or written), and doesn't listen for --manage or `cr upgrade`'s restart,
+    /// which belong to the user's own tray.
     /// </param>
     public TrayContext(bool openProfiles = false, ClauderooPaths? isolatedHome = null)
     {
@@ -75,7 +79,8 @@ sealed class TrayContext : ApplicationContext
         if (SynchronizationContext.Current == null)
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         _ui = SynchronizationContext.Current!;
-        _pm = new ProfileManager(_paths, new WindowsEnvStore(), () => DateTime.Now) {
+        IEnvStore env = isolatedHome == null ? new WindowsEnvStore() : new MemoryEnvStore();
+        _pm = new ProfileManager(_paths, env, () => DateTime.Now) {
             WtFragmentFile = isolatedHome == null ? WtFragment.DefaultFile() : Path.Combine(isolatedHome.Root, "wt-fragment.json"),
         };
         _owner = new OwnerWindow(() => Guard(() => UpdateStatus(forceIcon: true)));
@@ -110,6 +115,20 @@ sealed class TrayContext : ApplicationContext
         _icon = new NotifyIcon { Text = "clauderoo", ContextMenuStrip = _menu };
         UpdateStatus(forceIcon: true);
         _icon.Visible = true;
+
+        // WPF (and WPF-UI) take about a second to start. Started shortly after the icon is up, so the tray's start
+        // isn't slower and the first WPF window (the flyout) still opens at once.
+        if (WpfWarmUpDelayMs > 0)
+        {
+            _wpfWarmUp.Interval = WpfWarmUpDelayMs;
+            _wpfWarmUp.Tick += (_, _) =>
+            {
+                _wpfWarmUp.Stop();
+                try { WpfHost.EnsureStarted(); }
+                catch (Exception e) { AppLog.Warn($"Tray: starting WPF failed: {e.GetType().Name}: {e.Message}"); }
+            };
+            _wpfWarmUp.Start();
+        }
 
         // Single left click opens the menu (shown after the double-click time, so a double-click doesn't flash it);
         // double-click starts the default profile, which is the bold item in the menu. The foreground is taken at
@@ -1092,6 +1111,7 @@ sealed class TrayContext : ApplicationContext
             _clickTimer.Dispose();
             _noticeTimer.Dispose();
             _updateTimer.Dispose();
+            _wpfWarmUp.Dispose();
             _icon.Visible = false;
             _icon.Dispose();
             _menu.Dispose();
@@ -1126,5 +1146,18 @@ sealed class TrayContext : ApplicationContext
             if (m.Msg == WmDpiChanged) _dpiChanged();
             base.WndProc(ref m);
         }
+    }
+}
+
+/// <summary>An environment that lives only in memory: the isolated tray of the start-time measurement uses it.</summary>
+internal sealed class MemoryEnvStore : IEnvStore
+{
+    private readonly Dictionary<string, string> _user = new(StringComparer.OrdinalIgnoreCase);
+    public string? GetProcess(string name) => null;
+    public string? GetUser(string name) => _user.TryGetValue(name, out var v) ? v : null;
+    public void SetUser(string name, string? value)
+    {
+        if (value == null) _user.Remove(name);
+        else _user[name] = value;
     }
 }

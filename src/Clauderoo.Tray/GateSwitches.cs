@@ -15,7 +15,10 @@ namespace Clauderoo.Tray;
 /// <list type="bullet">
 /// <item><c>--measure-start &lt;home&gt;</c>: starts the tray on a throwaway home (a folder in the temp directory) and
 /// exits once the tray icon is up and the message loop is idle. Writes the milliseconds since the process started to
-/// <c>&lt;home&gt;\measure-start.txt</c>.</item>
+/// <c>&lt;home&gt;\measure-start.txt</c>. With <c>--first-window &lt;ms&gt;</c> it then waits that long, opens
+/// SampleWindow (off screen, not activated) and writes how long that took, from the call to ContentRendered, to
+/// <c>&lt;home&gt;\measure-first-window.txt</c>, then the same for a second window (measure-second-window.txt), before
+/// exiting. <c>--no-warm-up</c> turns off the tray's WPF warm-up.</item>
 /// <item><c>--sample-window light|dark [--backdrop mica|acrylic|none] [--hold &lt;ms&gt;] [--report &lt;file&gt;] [--no-interop]</c>: shows SampleWindow
 /// from the WinForms loop (as WpfHost.ShowModeless does, or without the keyboard interop), types "abc", Tab, "x" into
 /// it by posting key messages to its window through the message loop, reads the two text boxes back, and records the
@@ -58,15 +61,37 @@ internal static class GateSwitches
         AppLog.Start(paths, "tray");
         ApplicationConfiguration.Initialize();
         Program.StartWpf(paths);
-        // Not `using`: Application.Run disposes the context when its thread exits, and a second Dispose throws
-        // (UsagePoller.Dispose cancels a disposed token source).
+        var firstWindowAfter = int.TryParse(Option(args, "--first-window"), out var after) ? after : -1;
+        if (args.Any(a => Is(a, "--no-warm-up"))) TrayContext.WpfWarmUpDelayMs = 0;
+        // Not `using`: Application.Run disposes the context when its thread exits.
         var context = new TrayContext(openProfiles: false, isolatedHome: paths);
         EventHandler? idle = null;
-        idle = (_, _) =>
+        idle = async (_, _) =>
         {
             Application.Idle -= idle;
             var ms = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds;
             File.WriteAllText(Path.Combine(home, "measure-start.txt"), ms.ToString("F0", CultureInfo.InvariantCulture));
+            if (firstWindowAfter >= 0)
+            {
+                await Task.Delay(firstWindowAfter);
+                // The first window, then a second one: what a later open costs once everything is loaded.
+                foreach (var file in new[] { "measure-first-window.txt", "measure-second-window.txt" })
+                {
+                    var clock = Stopwatch.StartNew();
+                    var w = new SampleWindow
+                    {
+                        ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000,
+                        WindowStartupLocation = System.Windows.WindowStartupLocation.Manual,
+                    };
+                    var rendered = new TaskCompletionSource();
+                    w.ContentRendered += (_, _) => rendered.TrySetResult();
+                    WpfHost.ShowModeless(w);
+                    await rendered.Task;
+                    File.WriteAllText(Path.Combine(home, file), clock.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture));
+                    w.Close();
+                    await Task.Delay(300);
+                }
+            }
             context.ExitThread();
         };
         Application.Idle += idle;
