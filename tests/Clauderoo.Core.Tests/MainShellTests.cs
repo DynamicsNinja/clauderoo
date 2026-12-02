@@ -39,6 +39,38 @@ internal sealed class FakePage(string title) : IShellPage
     }
 }
 
+/// <summary>The shell's dialogs, answered by the test.</summary>
+internal sealed class FakePrompts : IShellPrompts
+{
+    public readonly Queue<string?> Names = new();
+    public readonly List<(string Title, string Prompt, string? Initial, Func<string, string?> Rule)> NameAsks = [];
+    public bool ConfirmAnswer = true;
+    public readonly List<string> Confirms = [];
+    public readonly List<string> Infos = [];
+    public NewProfileResult? NewResult;
+    public readonly List<IReadOnlyList<string>> NewAsks = [];
+
+    public string? AskName(string title, string prompt, string? initial, Func<string, string?> rule)
+    {
+        NameAsks.Add((title, prompt, initial, rule));
+        return Names.Count > 0 ? Names.Dequeue() : null;
+    }
+
+    public bool Confirm(string text)
+    {
+        Confirms.Add(text);
+        return ConfirmAnswer;
+    }
+
+    public void Inform(string text) => Infos.Add(text);
+
+    public NewProfileResult? AskNewProfile(IReadOnlyList<string> existing)
+    {
+        NewAsks.Add(existing);
+        return NewResult;
+    }
+}
+
 // The main window: the sidebar and header (MainShellModel), the dirty-page guard, keys, usage and the Account page.
 // Replaces ProfilesLayoutTests' and ProfilesFormMinorTests' assertions about the list, the header and the home tab.
 [Collection(WpfCollection.Name)]
@@ -67,9 +99,14 @@ public class MainShellTests
         public readonly Dictionary<string, FakePage> Pages = new();
         public readonly MainShellModel Model;
 
-        public Rig(ProfileManager pm, UsageView? usage = null)
+        public readonly FakePrompts Prompts = new();
+        public readonly ShellServices Services;
+        public readonly List<string> Started = [];
+
+        public Rig(ProfileManager pm, UsageView? usage = null, WriteGate? gate = null)
         {
-            Model = new MainShellModel(pm, q => { Asked.Add(q); return Answer; }, usage,
+            Services = new ShellServices(pm) { Usage = usage, Gate = gate, StartSession = Started.Add };
+            Model = new MainShellModel(Services, q => { Asked.Add(q); return Answer; }, Prompts,
                 tab: k => Pages[k] = new FakePage(k), app: k => Pages[k] = new FakePage(k));
         }
 
@@ -380,7 +417,7 @@ public class MainShellTests
             Show(w);
             w.Open("work");
             Sta.DoEvents();
-            Assert.True(w.StartButton.IsDefault); // Enter
+            Assert.False(w.StartButton.IsDefault); // Enter is the window's: see Enter_OnListOrHeader_Starts_InAPageField_Saves
             Assert.Equal("Start session", AutomationProperties(w.StartButton));
             Invoke(w.StartButton);
             Assert.Equal(["work"], started);
@@ -401,15 +438,41 @@ public class MainShellTests
     {
         var (pm, home) = Make();
         using var _h = home;
-        var asked = 0;
-        var w = NewWindow(pm, newProfile: () => asked++);
+        var prompts = new FakePrompts { NewResult = new NewProfileResult("client-x", Providers.Login) };
+        var pages = new Dictionary<string, FakePage>();
+        var w = NewWindow(pm, prompts: prompts, tab: k => pages[k] = new FakePage(k));
+        var asked = new List<string>();
+        w.AskLeave = q => { asked.Add(q); return LeaveAnswer.Cancel; };
         try
         {
             Show(w);
+            w.Open("work");
+            Sta.DoEvents();
+
+            // Unsaved edits: the question first; Cancel and nothing is asked or made.
+            pages["account"].IsDirty = true;
             Binding(w, Key.N, ModifierKeys.Control).Command.Execute(null);
-            Assert.Equal(1, asked);
+            Assert.Equal(["Save changes to work?"], asked);
+            Assert.Empty(prompts.NewAsks);
+            pages["account"].IsDirty = false;
+
+            // The dialog gets the names that exist; the profile is made, shown, and the old message says what's next.
+            Binding(w, Key.N, ModifierKeys.Control).Command.Execute(null);
+            Assert.Equal(["personal", "work"], Assert.Single(prompts.NewAsks));
+            Assert.True(pm.Config.Profiles.ContainsKey("client-x"));
+            Assert.Equal("client-x", w.Model.SelectedProfile);
+            Assert.StartsWith("Profile 'client-x' created. Start a session in it to sign in.", w.Model.Status);
+
+            // Another sign-in: the old window's words for it.
+            prompts.NewResult = new NewProfileResult("api", Providers.ApiKey);
             Invoke(w.NewProfileButton); // the sidebar's New profile
-            Assert.Equal(2, asked);
+            Assert.Equal(2, prompts.NewAsks.Count);
+            Assert.StartsWith("Profile 'api' created. Enter its API key details, then save.", w.Model.Status);
+
+            // Cancelled: nothing.
+            prompts.NewResult = null;
+            Binding(w, Key.N, ModifierKeys.Control).Command.Execute(null);
+            Assert.Equal(4, pm.Config.Profiles.Count); // personal, work, client-x, api
         }
         finally { w.Close(); }
     });
@@ -594,17 +657,43 @@ public class MainShellTests
 
     // ---------- helpers ----------
 
-    internal static MainWindow NewWindow(ProfileManager pm, Action<string>? startSession = null, Action? newProfile = null,
-        UsageView? usage = null, Func<string, IShellPage>? tab = null)
+    internal static MainWindow NewWindow(ProfileManager pm, Action<string>? startSession = null, FakePrompts? prompts = null,
+        UsageView? usage = null, Func<string, IShellPage>? tab = null, WriteGate? gate = null,
+        Func<IReadOnlyList<string>, (int, string)>? runCli = null)
     {
         var services = new ShellServices(pm)
         {
             StartSession = startSession ?? (_ => { }),
-            NewProfile = newProfile ?? (() => { }),
             Usage = usage,
-            RunCli = _ => (0, ""),
+            Gate = gate,
+            RunCli = runCli ?? (_ => (0, "")),
         };
-        return new MainWindow(services, tab: tab);
+        return new MainWindow(services, prompts ?? new FakePrompts(), tab: tab);
+    }
+
+    /// <summary>
+    /// A key as the keyboard sends it: through the input manager to the focused element (PreviewKeyDown, then KeyDown,
+    /// key bindings and access keys), on the shown, active window.
+    /// </summary>
+    internal static void Press(Key key)
+    {
+        var focused = Keyboard.FocusedElement as Visual ?? throw new InvalidOperationException("Nothing has keyboard focus.");
+        var source = PresentationSource.FromVisual(focused)!;
+        InputManager.Current.ProcessInput(new System.Windows.Input.KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key)
+        {
+            RoutedEvent = Keyboard.PreviewKeyDownEvent,
+        });
+        Sta.DoEvents();
+    }
+
+    /// <summary>Activates the off-screen window (keyboard focus needs it) and focuses <paramref name="e"/>.</summary>
+    internal static void FocusIn(Window w, IInputElement e)
+    {
+        w.Activate();
+        Sta.DoEvents();
+        Keyboard.Focus(e);
+        Sta.DoEvents();
+        Assert.Same(e, Keyboard.FocusedElement);
     }
 
     internal static void Show(Window w)

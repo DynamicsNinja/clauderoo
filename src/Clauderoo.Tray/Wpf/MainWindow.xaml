@@ -7,7 +7,7 @@
                        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                        xmlns:local="clr-namespace:Clauderoo.Tray"
-                       Title="clauderoo" Width="960" Height="640" MinWidth="760" MinHeight="520"
+                       Title="{Binding WindowTitle}" Width="960" Height="640" MinWidth="760" MinHeight="520"
                        ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterScreen">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Vis" />
@@ -260,12 +260,19 @@
             <Setter Property="Padding" Value="6,2" />
         </Style>
 
+
         <DataTemplate x:Key="ProfileRow" DataType="{x:Type local:ShellProfileItem}">
             <DockPanel>
-                <ContentControl Style="{StaticResource Avatar}" Content="{Binding Name}" DockPanel.Dock="Left" Margin="0,0,10,0" />
+                <ContentControl Style="{StaticResource Avatar}" Content="{Binding Name}" DockPanel.Dock="Left" Margin="0,0,10,0"
+                                Background="{Binding Name, Converter={x:Static local:ProfileColors.Converter}}" />
                 <Ellipse DockPanel.Dock="Right" Width="7" Height="7" Margin="6,0,0,0" VerticalAlignment="Center"
                          Fill="{DynamicResource Ok}" Visibility="{Binding IsRunning, Converter={StaticResource Vis}}"
                          ToolTip="{Binding Running, StringFormat='{}{0} running'}" />
+                <!-- The last setup check (T10 supplies it): a glyph, and the time of an OK check. -->
+                <TextBlock x:Name="CheckBadge" DockPanel.Dock="Right" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
+                           Style="{StaticResource MonoText}" Foreground="{DynamicResource Sub}" Visibility="Collapsed">
+                    <Run x:Name="CheckGlyph" Text="•" /><Run Text=" " /><Run Text="{Binding Check.Text, Mode=OneWay}" />
+                </TextBlock>
                 <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
@@ -275,6 +282,23 @@
                     <TextBlock Text="{Binding Subline}" FontSize="11.5" Foreground="{DynamicResource Sub}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </DockPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Check.Status}" Value="Ok">
+                    <Setter TargetName="CheckBadge" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="CheckGlyph" Property="Text" Value="✓" />
+                    <Setter TargetName="CheckGlyph" Property="Foreground" Value="{DynamicResource Ok}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Check.Status}" Value="Warn">
+                    <Setter TargetName="CheckBadge" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="CheckGlyph" Property="Text" Value="!" />
+                    <Setter TargetName="CheckGlyph" Property="Foreground" Value="{DynamicResource Warn}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Check.Status}" Value="Fail">
+                    <Setter TargetName="CheckBadge" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="CheckGlyph" Property="Text" Value="✕" />
+                    <Setter TargetName="CheckGlyph" Property="Foreground" Value="{DynamicResource Bad}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
 
         <DataTemplate x:Key="AppRow" DataType="{x:Type local:ShellAppItem}">
@@ -288,331 +312,368 @@
         </DataTemplate>
     </Window.Resources>
 
-    <Grid>
-        <DockPanel>
-            <ui:TitleBar DockPanel.Dock="Top" Title="clauderoo">
-                <ui:TitleBar.CenterContent>
-                    <Button x:Name="CommandBarButton" Style="{StaticResource CmdkButton}" Width="400" Margin="24,0,0,0" HorizontalAlignment="Center" Click="OnCommandBarButton"
-                            AutomationProperties.Name="Start, switch, open a folder (Ctrl+K)">
-                        <DockPanel>
-                            <Border Style="{StaticResource Kbd}" DockPanel.Dock="Right"><TextBlock Text="Ctrl K" /></Border>
-                            <ui:SymbolIcon Symbol="Search24" FontSize="13" Margin="0,0,8,0" Foreground="{DynamicResource Mute}" />
-                            <TextBlock Text="Start, switch, open a folder…" VerticalAlignment="Center" FontSize="12.5" />
-                        </DockPanel>
-                    </Button>
-                </ui:TitleBar.CenterContent>
-            </ui:TitleBar>
+    <DockPanel>
+        <ui:TitleBar x:Name="AppTitleBar" DockPanel.Dock="Top" Title="{Binding WindowTitle}">
+            <ui:TitleBar.CenterContent>
+                <Button x:Name="CommandBarButton" Style="{StaticResource CmdkButton}" Width="400" Margin="24,0,0,0" HorizontalAlignment="Center"
+                        Click="OnCommandBarButton" WindowChrome.IsHitTestVisibleInChrome="True"
+                        AutomationProperties.Name="Start, switch, open a folder (Ctrl+K)">
+                    <DockPanel>
+                        <Border Style="{StaticResource Kbd}" DockPanel.Dock="Right"><TextBlock Text="Ctrl K" /></Border>
+                        <ui:SymbolIcon Symbol="Search24" FontSize="13" Margin="0,0,8,0" Foreground="{DynamicResource Mute}" />
+                        <TextBlock Text="Start, switch, open a folder…" VerticalAlignment="Center" FontSize="12.5" />
+                    </DockPanel>
+                </Button>
+            </ui:TitleBar.CenterContent>
+        </ui:TitleBar>
 
-            <!-- Sidebar: Profiles, then App; New profile at the bottom. -->
-            <Border x:Name="Sidebar" DockPanel.Dock="Left" Width="232" BorderBrush="{DynamicResource Bd}">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Setter Property="BorderThickness" Value="0" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
-                                <Setter Property="BorderThickness" Value="0,1,1,0" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <DockPanel Margin="8,6,8,8">
-                    <Button x:Name="NewProfileButton" DockPanel.Dock="Bottom" Style="{StaticResource SideButton}" Margin="0,6,0,0"
-                            Click="OnNewProfile" AutomationProperties.Name="New profile (Ctrl+N)">
-                        <DockPanel>
-                            <ui:SymbolIcon Symbol="Add24" DockPanel.Dock="Left" Width="28" FontSize="16" Margin="0,0,10,0"
-                                           Foreground="{DynamicResource Sub}" />
-                            <Border Style="{StaticResource Kbd}" DockPanel.Dock="Right"><TextBlock Text="Ctrl N" /></Border>
-                            <AccessText Text="_New profile" VerticalAlignment="Center" />
-                        </DockPanel>
-                    </Button>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-                        <StackPanel>
-                            <TextBlock Text="Profiles" Style="{StaticResource SideSection}" />
-                            <ListBox x:Name="ProfileList" Style="{StaticResource PlainList}"
-                                     ItemTemplate="{StaticResource ProfileRow}" AutomationProperties.Name="Profiles"
-                                     ScrollViewer.VerticalScrollBarVisibility="Disabled" SelectionChanged="OnProfilePicked">
-                                <ListBox.ItemContainerStyle>
-                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource SideItem}">
-                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
-                                    </Style>
-                                </ListBox.ItemContainerStyle>
-                            </ListBox>
-                            <TextBlock Text="App" Style="{StaticResource SideSection}" />
-                            <ListBox x:Name="AppList" Style="{StaticResource PlainList}" ItemTemplate="{StaticResource AppRow}"
-                                     AutomationProperties.Name="App pages" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                                     SelectionChanged="OnAppPicked">
-                                <ListBox.ItemContainerStyle>
-                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource SideItem}">
-                                        <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
-                                    </Style>
-                                </ListBox.ItemContainerStyle>
-                            </ListBox>
+        <!-- Below the title bar: the window's body, and the command bar over it (never over the caption buttons). -->
+        <Grid>
+            <DockPanel x:Name="Body">
+                <!-- Sidebar: Profiles, then App; New profile at the bottom (and after them in the tab order). -->
+                <Border x:Name="Sidebar" DockPanel.Dock="Left" Width="232" BorderBrush="{DynamicResource Bd}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
+                                    <Setter Property="BorderThickness" Value="0,1,1,0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid Margin="8,6,8,8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <StackPanel>
+                                <TextBlock Text="Profiles" Style="{StaticResource SideSection}" />
+                                <ListBox x:Name="ProfileList" Style="{StaticResource PlainList}"
+                                         ItemTemplate="{StaticResource ProfileRow}" AutomationProperties.Name="Profiles"
+                                         ScrollViewer.VerticalScrollBarVisibility="Disabled" SelectionChanged="OnProfilePicked"
+                                         PreviewMouseRightButtonDown="OnProfileRightClick" KeyDown="OnProfileListKey">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource SideItem}">
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                </ListBox>
+                                <TextBlock Text="App" Style="{StaticResource SideSection}" />
+                                <ListBox x:Name="AppList" Style="{StaticResource PlainList}" ItemTemplate="{StaticResource AppRow}"
+                                         AutomationProperties.Name="App pages" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                         SelectionChanged="OnAppPicked">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource SideItem}">
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                </ListBox>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <Button x:Name="NewProfileButton" Grid.Row="1" Style="{StaticResource SideButton}" Margin="0,6,0,0"
+                                Click="OnNewProfile" AutomationProperties.Name="New profile (Ctrl+N)">
+                            <DockPanel>
+                                <ui:SymbolIcon Symbol="Add24" DockPanel.Dock="Left" Width="28" FontSize="16" Margin="0,0,10,0"
+                                               Foreground="{DynamicResource Sub}" />
+                                <Border Style="{StaticResource Kbd}" DockPanel.Dock="Right"><TextBlock Text="Ctrl N" /></Border>
+                                <AccessText Text="_New profile" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- The profile or page shown. -->
+                <Grid x:Name="MainArea" Margin="22,8,22,16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Header: avatar, name and labels, provider · account; Set as default, Start session and ⋯. -->
+                    <Grid x:Name="HeaderPanel" Grid.Row="0" Margin="0,4,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ContentControl Style="{StaticResource Avatar}" local:Avatar.Size="Large" Content="{Binding HeaderName}"
+                                        Background="{Binding SelectedProfile, Converter={x:Static local:ProfileColors.Converter}}"
+                                        Margin="0,0,12,0" Visibility="{Binding IsProfileView, Converter={StaticResource Vis}}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="HeaderTitle" Text="{Binding HeaderName}" FontWeight="SemiBold" Foreground="{DynamicResource Strong}"
+                                           VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="FontSize" Value="22" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
+                                                    <Setter Property="FontSize" Value="19" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ItemsControl ItemsSource="{Binding Labels}" VerticalAlignment="Center" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource LabelPill}" Margin="6,0,0,0"><TextBlock Text="{Binding}" /></Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <TextBlock x:Name="HeaderSub" Text="{Binding HeaderSubline}" Style="{StaticResource MonoText}" FontSize="12.5"
+                                       Foreground="{DynamicResource Sub}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
-                    </ScrollViewer>
-                </DockPanel>
-            </Border>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
+                                    Visibility="{Binding IsProfileView, Converter={StaticResource Vis}}">
+                            <Button x:Name="DefaultButton" Style="{StaticResource SubtleButton}" Click="OnSetDefault"
+                                    IsEnabled="{Binding CanSetDefault}" AutomationProperties.Name="{Binding DefaultName}">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Star24" Filled="{Binding IsDefault}" FontSize="14" Margin="0,0,6,0" />
+                                    <AccessText Text="{Binding DefaultText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
+                                    Click="OnStart" IsEnabled="{Binding CanStart}" AutomationProperties.Name="Start session">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Play24" FontSize="14" Margin="0,0,6,0" />
+                                    <AccessText Text="S_tart session" VerticalAlignment="Center" />
+                                    <Border BorderBrush="{DynamicResource AccTx}" BorderThickness="1" CornerRadius="4" Padding="5,0"
+                                            Margin="8,0,0,0" Opacity="0.7" VerticalAlignment="Center">
+                                        <TextBlock Text="↵" FontSize="11" />
+                                    </Border>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="MoreButton" Style="{StaticResource SubtleButton}" Margin="8,0,0,0" Padding="10,6"
+                                    Click="OnMore" AutomationProperties.Name="More profile actions" ToolTip="Rename, duplicate or remove">
+                                <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="16" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
 
-            <!-- The profile or page shown. -->
-            <Grid x:Name="MainArea" Margin="22,8,22,16">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+                    <!-- Usage: a line with the plan and when it was read, then bars (Light) or tiles (Dark). -->
+                    <StackPanel x:Name="UsagePanel" Grid.Row="1" Margin="0,0,0,12"
+                                Visibility="{Binding UsageVisible, Converter={StaticResource Vis}}">
+                        <DockPanel Margin="0,0,0,6">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="UsageRefreshButton" Style="{StaticResource LinkButton}" Content="Re_fresh" Click="OnRefreshUsage"
+                                        IsEnabled="{Binding UsageRefreshEnabled}"
+                                        Visibility="{Binding UsageRefreshVisible, Converter={StaticResource Vis}}" />
+                                <Button x:Name="UsageRenewButton" Style="{StaticResource SubtleButton}" Content="Start session to renew"
+                                        Click="OnStart" Visibility="{Binding UsageRenewVisible, Converter={StaticResource Vis}}" />
+                            </StackPanel>
+                            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                <Run Text="Usage" FontWeight="SemiBold" Foreground="{DynamicResource Strong}" />
+                                <Run Text="  ·  " Foreground="{DynamicResource Sub}" />
+                                <Run Text="{Binding UsageInfo, Mode=OneWay}" Foreground="{DynamicResource Sub}" />
+                            </TextBlock>
+                        </DockPanel>
 
-                <!-- Header: avatar, name and labels, provider · account; Set as default and Start session. -->
-                <DockPanel Grid.Row="0" Margin="0,4,0,12">
-                    <ContentControl Style="{StaticResource Avatar}" local:Avatar.Size="Large" Content="{Binding HeaderName}"
-                                    DockPanel.Dock="Left" Margin="0,0,12,0"
-                                    Visibility="{Binding IsProfileView, Converter={StaticResource Vis}}" />
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
-                                Visibility="{Binding IsProfileView, Converter={StaticResource Vis}}">
-                        <Button x:Name="DefaultButton" Style="{StaticResource SubtleButton}" Click="OnSetDefault"
-                                IsEnabled="{Binding CanSetDefault}" AutomationProperties.Name="Set as default">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="Star24" Filled="{Binding IsDefault}" FontSize="14" Margin="0,0,6,0" />
-                                <AccessText Text="{Binding DefaultText}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" IsDefault="True" Margin="8,0,0,0"
-                                Click="OnStart" IsEnabled="{Binding CanStart}" AutomationProperties.Name="Start session">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="Play24" FontSize="14" Margin="0,0,6,0" />
-                                <AccessText Text="S_tart session" VerticalAlignment="Center" />
-                                <Border BorderBrush="{DynamicResource AccTx}" BorderThickness="1" CornerRadius="4" Padding="5,0"
-                                        Margin="8,0,0,0" Opacity="0.7" VerticalAlignment="Center">
-                                    <TextBlock Text="↵" FontSize="11" />
-                                </Border>
-                            </StackPanel>
-                        </Button>
+                        <Border x:Name="UsageBars" Padding="15,8">
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding UsageRows.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <ItemsControl ItemsSource="{Binding UsageRows}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:UsageBarRow}">
+                                        <Grid Margin="0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="64" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="170" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontSize="12.5" />
+                                            <ProgressBar Grid.Column="1" Style="{StaticResource UsageBar}" Value="{Binding Percent, Mode=OneWay}"
+                                                         VerticalAlignment="Center" AutomationProperties.Name="{Binding AccessibleName}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Value}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                       FontSize="12" Foreground="{DynamicResource Sub}" Style="{StaticResource MonoText}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+
+                        <!-- Each tile has a 10 px gap on its right; the list reaches 10 px past the edge so the last fills it. -->
+                        <ItemsControl x:Name="UsageTiles" ItemsSource="{Binding UsageRows}" Focusable="False" Margin="0,0,-10,0">
+                            <ItemsControl.Style>
+                                <Style TargetType="ItemsControl" BasedOn="{StaticResource DarkOnly}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding UsageRows.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ItemsControl.Style>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:UsageBarRow}">
+                                    <Border Style="{StaticResource StatTile}" Margin="0,0,10,0" Background="{DynamicResource Surf}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="{DynamicResource Sub}" />
+                                            <TextBlock Text="{Binding Big}" Style="{StaticResource MonoText}" FontSize="22" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Strong}" Margin="0,3,0,7" />
+                                            <ProgressBar Style="{StaticResource UsageBar}" Value="{Binding Percent, Mode=OneWay}"
+                                                         AutomationProperties.Name="{Binding AccessibleName}" />
+                                            <TextBlock Text="{Binding Reset}" Style="{StaticResource MonoText}" FontSize="11"
+                                                       Foreground="{DynamicResource Mute}" Margin="0,6,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{Binding UsageStatus}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" Margin="0,6,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding UsageStatus}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </StackPanel>
-                    <StackPanel VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="HeaderTitle" Text="{Binding HeaderName}" FontWeight="SemiBold" Foreground="{DynamicResource Strong}"
-                                       VerticalAlignment="Center">
+
+                    <!-- The profile's tabs. -->
+                    <Border Grid.Row="2" Margin="0,4,0,12" BorderBrush="{DynamicResource Bd}"
+                            Visibility="{Binding IsProfileView, Converter={StaticResource Vis}}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
+                                        <Setter Property="BorderThickness" Value="0" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <ListBox x:Name="TabList" Style="{StaticResource PlainList}" ItemContainerStyle="{StaticResource TabItem}"
+                                 DisplayMemberPath="Caption" AutomationProperties.Name="Profile tabs" SelectionChanged="OnTabPicked"
+                                 ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                        </ListBox>
+                    </Border>
+
+                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <ContentControl x:Name="PageHost" Content="{Binding Page}" Focusable="False" IsTabStop="False" />
+                    </ScrollViewer>
+
+                    <!-- Footer: the result line and its link; Revert and Save while the page has unsaved edits. -->
+                    <Grid Grid.Row="4" Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="StatusText" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="FontSize" Value="22" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Tx}" />
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
-                                                <Setter Property="FontSize" Value="19" />
+                                            <DataTrigger Binding="{Binding StatusHasProblems}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Status}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
-                            <ItemsControl ItemsSource="{Binding Labels}" VerticalAlignment="Center" Focusable="False">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Style="{StaticResource LabelPill}" Margin="6,0,0,0"><TextBlock Text="{Binding}" /></Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <TextBlock x:Name="RestartNoteText" Text="{Binding RestartNote}" Foreground="{DynamicResource Sub}"
+                                       TextWrapping="Wrap" Margin="0,4,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding RestartNote}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </StackPanel>
-                        <TextBlock x:Name="HeaderSub" Text="{Binding HeaderSubline}" Style="{StaticResource MonoText}" FontSize="12.5"
-                                   Foreground="{DynamicResource Sub}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </DockPanel>
-
-                <!-- Usage: a line with the plan and when it was read, then bars (Light) or tiles (Dark). -->
-                <StackPanel x:Name="UsagePanel" Grid.Row="1" Margin="0,0,0,12"
-                            Visibility="{Binding UsageVisible, Converter={StaticResource Vis}}">
-                    <DockPanel Margin="0,0,0,6">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button x:Name="UsageRefreshButton" Style="{StaticResource LinkButton}" Content="Re_fresh" Click="OnRefreshUsage"
-                                    IsEnabled="{Binding UsageRefreshEnabled}"
-                                    Visibility="{Binding UsageRefreshVisible, Converter={StaticResource Vis}}" />
-                            <Button x:Name="UsageRenewButton" Style="{StaticResource SubtleButton}" Content="Start session to renew"
-                                    Click="OnStart" Visibility="{Binding UsageRenewVisible, Converter={StaticResource Vis}}" />
-                        </StackPanel>
-                        <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-                            <Run Text="Usage" FontWeight="SemiBold" Foreground="{DynamicResource Strong}" />
-                            <Run Text="  ·  " Foreground="{DynamicResource Sub}" />
-                            <Run Text="{Binding UsageInfo, Mode=OneWay}" Foreground="{DynamicResource Sub}" />
-                        </TextBlock>
-                    </DockPanel>
-
-                    <Border x:Name="UsageBars" Padding="15,8">
-                        <Border.Style>
-                            <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding UsageRows.Count}" Value="0">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <ItemsControl ItemsSource="{Binding UsageRows}" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type local:UsageBarRow}">
-                                    <Grid Margin="0,5">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="64" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="170" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontSize="12.5" />
-                                        <ProgressBar Grid.Column="1" Style="{StaticResource UsageBar}" Value="{Binding Percent, Mode=OneWay}"
-                                                     VerticalAlignment="Center" AutomationProperties.Name="{Binding AccessibleName}" />
-                                        <TextBlock Grid.Column="2" Text="{Binding Value}" Margin="12,0,0,0" VerticalAlignment="Center"
-                                                   FontSize="12" Foreground="{DynamicResource Sub}" Style="{StaticResource MonoText}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Border>
-
-                    <ItemsControl x:Name="UsageTiles" ItemsSource="{Binding UsageRows}" Focusable="False">
-                        <ItemsControl.Style>
-                            <Style TargetType="ItemsControl" BasedOn="{StaticResource DarkOnly}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding UsageRows.Count}" Value="0">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ItemsControl.Style>
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type local:UsageBarRow}">
-                                <Border Style="{StaticResource StatTile}" Margin="0,0,10,0" Background="{DynamicResource Surf}">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="{DynamicResource Sub}" />
-                                        <TextBlock Text="{Binding Big}" Style="{StaticResource MonoText}" FontSize="22" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Strong}" Margin="0,3,0,7" />
-                                        <ProgressBar Style="{StaticResource UsageBar}" Value="{Binding Percent, Mode=OneWay}"
-                                                     AutomationProperties.Name="{Binding AccessibleName}" />
-                                        <TextBlock Text="{Binding Reset}" Style="{StaticResource MonoText}" FontSize="11"
-                                                   Foreground="{DynamicResource Mute}" Margin="0,6,0,0" />
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <TextBlock Text="{Binding UsageStatus}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" Margin="0,6,0,0">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding UsageStatus}" Value="">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </StackPanel>
-
-                <!-- The profile's tabs. -->
-                <Border Grid.Row="2" Margin="0,4,0,12" BorderBrush="{DynamicResource Bd}"
-                        Visibility="{Binding IsProfileView, Converter={StaticResource Vis}}">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="BorderThickness" Value="0,0,0,1" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
-                                    <Setter Property="BorderThickness" Value="0" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <ListBox x:Name="TabList" Style="{StaticResource PlainList}" ItemContainerStyle="{StaticResource TabItem}"
-                             DisplayMemberPath="Caption" AutomationProperties.Name="Profile tabs" SelectionChanged="OnTabPicked"
-                             ScrollViewer.VerticalScrollBarVisibility="Disabled">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                    </ListBox>
-                </Border>
-
-                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Focusable="False">
-                    <ContentControl x:Name="PageHost" Content="{Binding Page}" Focusable="False" IsTabStop="False" />
-                </ScrollViewer>
-
-                <!-- Footer: the result line; Revert and Save while the page has unsaved edits. -->
-                <DockPanel Grid.Row="4" Margin="0,10,0,0">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
-                        <Button x:Name="RevertButton" Style="{StaticResource SubtleButton}" Content="Revert" Click="OnRevert"
-                                ToolTip="Throw away the unsaved changes on this page."
+                        <Button x:Name="StatusLinkButton" Grid.Column="1" Style="{StaticResource LinkButton}" Content="{Binding StatusLink}"
+                                Click="OnStatusLink" VerticalAlignment="Bottom" Margin="8,0,0,0">
+                            <Button.Visibility>
+                                <Binding Path="StatusLink" Converter="{x:Static local:MainWindow.NonEmptyToVisible}" />
+                            </Button.Visibility>
+                        </Button>
+                        <Button x:Name="RevertButton" Grid.Column="2" Style="{StaticResource SubtleButton}" Content="Revert" Click="OnRevert"
+                                ToolTip="Throw away the unsaved changes on this page." Margin="8,0,0,0" VerticalAlignment="Bottom"
                                 Visibility="{Binding SaveRevertVisible, Converter={StaticResource Vis}}" />
-                        <Button x:Name="SaveButton" Style="{StaticResource PrimaryButton}" Content="_Save" Margin="8,0,0,0"
-                                Click="OnSave" Visibility="{Binding SaveRevertVisible, Converter={StaticResource Vis}}" />
-                    </StackPanel>
-                    <Button x:Name="OpenProblemsButton" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Open Problems…"
-                            Click="OnOpenProblems" Visibility="Collapsed" VerticalAlignment="Bottom" />
-                    <TextBlock x:Name="RestartNoteText" DockPanel.Dock="Bottom" Text="{Binding RestartNote}" Foreground="{DynamicResource Sub}"
-                               TextWrapping="Wrap" Margin="0,4,0,0">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding RestartNote}" Value="">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock x:Name="StatusText" Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center"
-                               AutomationProperties.LiveSetting="Polite">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{DynamicResource Tx}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding StatusHasProblems}" Value="True">
-                                        <Setter Property="Foreground" Value="{DynamicResource Bad}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </DockPanel>
-            </Grid>
-        </DockPanel>
+                        <Button x:Name="SaveButton" Grid.Column="3" Style="{StaticResource PrimaryButton}" Content="_Save" Margin="8,0,0,0"
+                                Click="OnSave" VerticalAlignment="Bottom"
+                                Visibility="{Binding SaveRevertVisible, Converter={StaticResource Vis}}" />
+                    </Grid>
+                </Grid>
+            </DockPanel>
 
-        <!-- The command bar (Ctrl+K): over everything; a click outside it closes it. -->
-        <Grid x:Name="CommandBarPanel" Visibility="Collapsed">
-            <Border Background="Transparent" MouseDown="OnCommandBarBackdrop" />
-            <Border Width="560" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,40,0,0"
-                    Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Bd2}" BorderThickness="1"
-                    CornerRadius="{DynamicResource RadiusCorner}">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="12,8">
-                        <Border Style="{StaticResource Kbd}" DockPanel.Dock="Right" Margin="8,0,0,0"><TextBlock Text="Esc" /></Border>
-                        <ui:TextBox x:Name="CommandBarSearch" PlaceholderText="Start, switch, open a folder…" Icon="{ui:SymbolIcon Search24}"
-                                    TextChanged="OnCommandBarText" PreviewKeyDown="OnCommandBarKey"
-                                    AutomationProperties.Name="Start, switch, open a folder" />
+            <!-- The command bar (Ctrl+K): over the body; a click outside it closes it. Its keys are handled at the panel,
+                 wherever the focus is inside it, and Tab cycles inside it. -->
+            <Grid x:Name="CommandBarPanel" Visibility="Collapsed" PreviewKeyDown="OnCommandBarKey"
+                  KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle"
+                  KeyboardNavigation.DirectionalNavigation="Contained">
+                <Border Background="Transparent" MouseDown="OnCommandBarBackdrop" />
+                <Border x:Name="CommandBarBox" Width="560" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,4,0,0"
+                        Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Bd2}" BorderThickness="1"
+                        CornerRadius="{DynamicResource RadiusCorner}">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.3" />
+                    </Border.Effect>
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="12,8">
+                            <Border Style="{StaticResource Kbd}" DockPanel.Dock="Right" Margin="8,0,0,0"><TextBlock Text="Esc" /></Border>
+                            <ui:TextBox x:Name="CommandBarSearch" PlaceholderText="Start, switch, open a folder…" Icon="{ui:SymbolIcon Search24}"
+                                        TextChanged="OnCommandBarText" AutomationProperties.Name="Start, switch, open a folder" />
+                        </DockPanel>
+                        <ListBox x:Name="CommandBarResults" Style="{StaticResource PlainList}" MaxHeight="360" Margin="6,0,6,6"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Commands"
+                                 MouseDoubleClick="OnCommandBarDoubleClick">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource SideItem}">
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                                    <Setter Property="AutomationProperties.HelpText" Value="{Binding Detail}" />
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:Command}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" />
+                                        <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource Sub}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                     </DockPanel>
-                    <ListBox x:Name="CommandBarResults" Style="{StaticResource PlainList}" MaxHeight="360" Margin="6,0,6,6"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Commands"
-                             MouseDoubleClick="OnCommandBarDoubleClick">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource SideItem}">
-                                <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
-                                <Setter Property="AutomationProperties.HelpText" Value="{Binding Detail}" />
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate DataType="{x:Type local:Command}">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Title}" />
-                                    <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource Sub}"
-                                               TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </DockPanel>
-            </Border>
+                </Border>
+            </Grid>
         </Grid>
-    </Grid>
+    </DockPanel>
 </local:ClauderooWindow>

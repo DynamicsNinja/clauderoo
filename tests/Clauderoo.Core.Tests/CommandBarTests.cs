@@ -128,4 +128,110 @@ public class CommandBarTests
         }
         finally { ThemeService.Apply(AppTheme.Light); }
     });
+
+    [Fact]
+    public async Task CommandBar_Typing_ReadsNoDisk_FoldersCheckedInTheBackground()
+    {
+        var (pm, home, api, web) = Make();
+        using var _h = home;
+        var calls = 0;
+        var bar = new CommandBarModel(pm, () => DateTimeOffset.Now, d => { Interlocked.Increment(ref calls); return d != web; });
+        bar.Reload();
+        bar.Search("a");
+        bar.Search("ap");
+        bar.Search("api");
+        Assert.Equal(0, calls); // typing checks nothing
+        Assert.DoesNotContain(bar.Search(""), c => c.Missing); // not checked yet: counts as there
+
+        await bar.RefreshFolders();
+        Assert.Equal(2, calls);
+        var website = bar.Search("websi");
+        Assert.All(website, c => Assert.True(c.Missing));
+        Assert.EndsWith("· " + LauncherModel.MissingLabel, website[0].Detail);
+        Assert.All(bar.Search("api"), c => Assert.False(c.Missing));
+
+        // Profiles and folders are read when the bar opens (Reload), not per key.
+        pm.Add("later");
+        Assert.DoesNotContain(bar.Search(""), c => c.Profile == "later");
+        bar.Reload();
+        Assert.Contains(bar.Search(""), c => c.Profile == "later");
+    }
+
+    [Fact]
+    public void CommandBar_Keys_WorkAnywhereInTheBar() => Sta.RunWpf(() =>
+    {
+        var (pm, home, _, _) = Make();
+        using var _h = home;
+        var started = new List<string>();
+        var prompts = new FakePrompts();
+        var pages = new Dictionary<string, FakePage>();
+        var w = MainShellTests.NewWindow(pm, startSession: started.Add, prompts: prompts, tab: k => pages[k] = new FakePage(k));
+        var asked = new List<string>();
+        w.AskLeave = q => { asked.Add(q); return LeaveAnswer.Cancel; };
+        try
+        {
+            MainShellTests.Show(w);
+            w.Open("work");
+            Sta.DoEvents();
+            var row = (IInputElement)w.ProfileList.ItemContainerGenerator.ContainerFromItem(w.ProfileList.SelectedItem);
+            MainShellTests.FocusIn(w, row);
+
+            MainShellTests.Binding(w, Key.K, ModifierKeys.Control).Command.Execute(null);
+            Sta.DoEvents();
+            Assert.True(w.IsCommandBarOpen);
+            Assert.True(MainWindow.IsInside(Keyboard.FocusedElement as DependencyObject, w.CommandBarSearch));
+
+            // Arrows from the search box, and from the results list.
+            MainShellTests.Press(Key.Down);
+            Assert.Equal(1, w.CommandBarResults.SelectedIndex);
+            Keyboard.Focus((IInputElement)w.CommandBarResults.ItemContainerGenerator.ContainerFromIndex(1));
+            Sta.DoEvents();
+            MainShellTests.Press(Key.Up);
+            Assert.Equal(0, w.CommandBarResults.SelectedIndex);
+
+            // Tab stays inside the bar.
+            for (var i = 0; i < 6; i++)
+            {
+                ((UIElement)Keyboard.FocusedElement).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                Sta.DoEvents();
+                Assert.True(MainWindow.IsInside(Keyboard.FocusedElement as DependencyObject, w.CommandBarPanel),
+                    $"Tab left the bar for {Keyboard.FocusedElement}");
+            }
+
+            // While it's open, Ctrl+N and Ctrl+S do nothing.
+            Assert.False(MainShellTests.Binding(w, Key.N, ModifierKeys.Control).Command.CanExecute(null));
+            MainShellTests.Binding(w, Key.N, ModifierKeys.Control).Command.Execute(null);
+            Assert.Empty(prompts.NewAsks);
+            pages["account"].IsDirty = true;
+            MainShellTests.Binding(w, Key.S, ModifierKeys.Control).Command.Execute(null);
+            Assert.Equal(0, pages["account"].Saves);
+            pages["account"].IsDirty = false;
+
+            // Esc, from anywhere in it: closed, and the focus is back on the list.
+            MainShellTests.Press(Key.Escape);
+            Assert.False(w.IsCommandBarOpen);
+            Assert.Same(row, Keyboard.FocusedElement);
+
+            // Enter runs the command picked, and only it (not the window's Enter as well).
+            w.OpenCommandBar();
+            w.CommandBarSearch.Text = "personal";
+            Sta.DoEvents();
+            MainShellTests.Press(Key.Enter);
+            Assert.False(w.IsCommandBarOpen);
+            Assert.Equal(["personal"], started);
+
+            // "Start work" while work's page has unsaved edits: through the question.
+            pages["account"].IsDirty = true;
+            w.OpenCommandBar();
+            w.CommandBarSearch.Text = "start work";
+            Sta.DoEvents();
+            w.CommandBarSearch.Text = "work";
+            Sta.DoEvents();
+            MainShellTests.Press(Key.Enter);
+            Assert.Equal(["Save changes to work?"], asked);
+            Assert.Equal(["personal"], started);
+            pages["account"].IsDirty = false;
+        }
+        finally { w.Close(); }
+    });
 }

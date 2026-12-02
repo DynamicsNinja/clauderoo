@@ -82,7 +82,7 @@
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Start session opens in" Style="{StaticResource RowTitle}" />
-                    <TextBlock x:Name="StartDirText" Style="{StaticResource RowNote}" FontFamily="{DynamicResource MonoFont}" />
+                    <TextBlock x:Name="StartDirText" Style="{StaticResource RowNote}" />
                 </StackPanel>
             </DockPanel>
         </Border>

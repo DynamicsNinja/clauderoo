@@ -1,10 +1,17 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Clauderoo.Core;
 using WpfMessageBox = System.Windows.MessageBox;
+using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
+using WpfMenuItem = System.Windows.Controls.MenuItem;
+using WpfContextMenu = System.Windows.Controls.ContextMenu;
 
 namespace Clauderoo.Tray;
 
@@ -12,49 +19,68 @@ namespace Clauderoo.Tray;
 /// The main window: profiles and app pages in a sidebar, the profile's header, usage, tabs and page, and the Ctrl+K
 /// command bar. One per tray; <see cref="Open"/> shows it (or brings it to the front) on a profile, tab or page.
 /// The state and the rules are <see cref="MainShellModel"/>'s and <see cref="CommandBarModel"/>'s.
-/// <para>Keys: Enter starts a session of the profile shown (Ctrl+Enter too, as before), Ctrl+S saves the page,
-/// Ctrl+N is the tray's New profile…, Ctrl+K opens the command bar.</para>
+/// <para>Keys: Enter starts a session when the focus is on the profile list or the header, and saves the page when the
+/// focus is in one of its fields (as the old window's Save); Ctrl+Enter starts a session, Ctrl+S saves, Ctrl+N is New
+/// profile, Ctrl+K opens the command bar. F2 renames and Delete removes the profile picked in the list.</para>
 /// </summary>
 internal partial class MainWindow : ClauderooWindow
 {
     private readonly ShellServices _s;
     private readonly CommandBarModel _bar;
     private readonly DispatcherTimer _runningTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly DispatcherTimer _folderCheckTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private bool _syncing;
     private bool _runningBusy; // a background read of the running sessions is in flight
+    private IInputElement? _beforeBar;
 
+    /// <param name="prompts">The actions' dialogs (tests); default: the real ones, owned by this window.</param>
     /// <param name="tab">Makes a profile tab by key (tests); default <see cref="ShellPages.ProfileTab"/>.</param>
     /// <param name="app">Makes an app page by key (tests); default <see cref="ShellPages.AppPage"/>.</param>
-    public MainWindow(ShellServices services, Func<string, IShellPage>? tab = null, Func<string, IShellPage>? app = null)
+    public MainWindow(ShellServices services, IShellPrompts? prompts = null,
+        Func<string, IShellPage>? tab = null, Func<string, IShellPage>? app = null)
     {
         _s = services;
         ShellPages.Services = services;
         AskLeave = question => ToLeaveAnswer(WpfMessageBox.Show(this, question, MainShellModel.LeaveCaption,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question));
-        Model = new MainShellModel(services.Pm, q => AskLeave(q), services.Usage, tab, app, services.StartSession, services.Gate)
+        Model = new MainShellModel(services, q => AskLeave(q), prompts ?? new WindowPrompts(this), tab, app)
         {
             ShowError = ShowError,
+        };
+        // Pages that saved something right away: the sidebar, header and tab counts follow (the page stays).
+        services.ProfilesChanged = () =>
+        {
+            if (Dispatcher.CheckAccess()) Model.ProfilesChanged();
+            else Dispatcher.BeginInvoke(Model.ProfilesChanged);
         };
         _bar = new CommandBarModel(services.Pm, services.Now, services.DirExists);
         InitializeComponent();
         DataContext = Model;
 
-        InputBindings.Add(new KeyBinding(new Relay(NewProfile), Key.N, ModifierKeys.Control));
+        InputBindings.Add(new KeyBinding(new Relay(() => Guard(Model.NewProfile), () => !IsCommandBarOpen), Key.N, ModifierKeys.Control));
         InputBindings.Add(new KeyBinding(new Relay(OpenCommandBar), Key.K, ModifierKeys.Control));
-        InputBindings.Add(new KeyBinding(new Relay(() => Guard(() => { if (Model.SaveRevertVisible) Model.Save(); })), Key.S, ModifierKeys.Control));
-        InputBindings.Add(new KeyBinding(new Relay(StartSession), Key.Enter, ModifierKeys.Control));
+        InputBindings.Add(new KeyBinding(new Relay(() => Guard(() => { if (Model.SaveRevertVisible) Model.Save(); }), () => !IsCommandBarOpen),
+            Key.S, ModifierKeys.Control));
+        InputBindings.Add(new KeyBinding(new Relay(StartSession, () => !IsCommandBarOpen), Key.Enter, ModifierKeys.Control));
+        KeyDown += OnWindowKey;
 
+        ProfileList.ContextMenu = ProfileMenu();
         Model.PropertyChanged += OnModelChanged;
         _runningTimer.Tick += (_, _) => RefreshRunning();
+        _folderCheckTimer.Tick += (_, _) => _ = _bar.RefreshFolders();
         Loaded += (_, _) =>
         {
             RefreshRunning();
             _runningTimer.Start();
+            _bar.Reload();
+            _ = _bar.RefreshFolders();
+            _folderCheckTimer.Start();
         };
         Closing += OnClosing;
         Closed += (_, _) =>
         {
             _runningTimer.Stop();
+            _folderCheckTimer.Stop();
             Model.PropertyChanged -= OnModelChanged;
             Model.Detach();
         };
@@ -72,6 +98,9 @@ internal partial class MainWindow : ClauderooWindow
         MessageBoxResult.No => LeaveAnswer.Discard,
         _ => LeaveAnswer.Cancel,
     };
+
+    /// <summary>Collapsed for an empty string (the result line's link).</summary>
+    public static IValueConverter NonEmptyToVisible { get; } = new NonEmptyConverter();
 
     /// <summary>
     /// Shows the window (Mica) or brings it to the front, on <paramref name="profile"/> and <paramref name="page"/>: a
@@ -103,6 +132,7 @@ internal partial class MainWindow : ClauderooWindow
     }
 
     // The sidebar and the tabs follow the model; done here, after the model changed, so a refused move snaps back.
+    // A list is replaced only when the model made a new one (profiles came or went), so focus stays on its row.
     private void SyncLists()
     {
         _syncing = true;
@@ -111,10 +141,12 @@ internal partial class MainWindow : ClauderooWindow
             if (!ReferenceEquals(ProfileList.ItemsSource, Model.Profiles)) ProfileList.ItemsSource = Model.Profiles;
             if (!ReferenceEquals(AppList.ItemsSource, Model.AppItems)) AppList.ItemsSource = Model.AppItems;
             if (!ReferenceEquals(TabList.ItemsSource, Model.Tabs)) TabList.ItemsSource = Model.Tabs;
-            ProfileList.SelectedItem = Model.Profiles.FirstOrDefault(p => p.Name == Model.SelectedProfile);
-            AppList.SelectedItem = Model.AppItems.FirstOrDefault(a => a.Key == Model.PageKey);
-            TabList.SelectedItem = Model.Tabs.FirstOrDefault(t => t.Key == Model.TabKey);
-            OpenProblemsButton.Visibility = Model.StatusHasProblems && _s.ShowProblems != null ? Visibility.Visible : Visibility.Collapsed;
+            var p = Model.Profiles.FirstOrDefault(x => x.Name == Model.SelectedProfile);
+            if (!ReferenceEquals(ProfileList.SelectedItem, p)) ProfileList.SelectedItem = p;
+            var a = Model.AppItems.FirstOrDefault(x => x.Key == Model.PageKey);
+            if (!Equals(AppList.SelectedItem, a)) AppList.SelectedItem = a;
+            var t = Model.Tabs.FirstOrDefault(x => x.Key == Model.TabKey);
+            if (!Equals(TabList.SelectedItem, t)) TabList.SelectedItem = t;
         }
         finally { _syncing = false; }
     }
@@ -140,6 +172,49 @@ internal partial class MainWindow : ClauderooWindow
         SyncLists();
     }
 
+    // ---------- keys ----------
+
+    // Enter, after the focused control had its turn (buttons click, grids move): on the profile list or the header it
+    // starts a session; in a page's field it saves the page when it has unsaved edits, as the old window's Save did.
+    private void OnWindowKey(object sender, WpfKeyEventArgs e)
+    {
+        if (e.Handled || e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || IsCommandBarOpen) return;
+        var focus = e.OriginalSource as DependencyObject ?? Keyboard.FocusedElement as DependencyObject;
+        if (IsInside(focus, ProfileList) || IsInside(focus, HeaderPanel))
+        {
+            StartSession();
+            e.Handled = true;
+        }
+        else if (IsInside(focus, PageHost))
+        {
+            if (Model.SaveRevertVisible) Guard(() => Model.Save());
+            e.Handled = true;
+        }
+    }
+
+    private void OnProfileListKey(object sender, WpfKeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.None) return;
+        switch (e.Key)
+        {
+            case Key.F2:
+                if (Model.CanRename) Guard(Model.Rename);
+                e.Handled = true;
+                break;
+            case Key.Delete:
+                if (Model.CanRemove) Guard(Model.Remove);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    internal static bool IsInside(DependencyObject? element, DependencyObject owner)
+    {
+        for (var d = element; d != null; d = d is Visual ? VisualTreeHelper.GetParent(d) ?? LogicalTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (ReferenceEquals(d, owner)) return true;
+        return false;
+    }
+
     // ---------- actions ----------
 
     private void OnStart(object sender, RoutedEventArgs e) => StartSession();
@@ -154,12 +229,9 @@ internal partial class MainWindow : ClauderooWindow
 
     private void OnRevert(object sender, RoutedEventArgs e) => Guard(Model.Revert);
 
-    private void OnNewProfile(object sender, RoutedEventArgs e) => NewProfile();
+    private void OnNewProfile(object sender, RoutedEventArgs e) => Guard(Model.NewProfile);
 
-    // The tray's own New profile… (the same entry point as its menu); the tray refreshes this window afterwards.
-    private void NewProfile() => Guard(_s.NewProfile);
-
-    private void OnOpenProblems(object sender, RoutedEventArgs e) => Guard(() => _s.ShowProblems?.Invoke());
+    private void OnStatusLink(object sender, RoutedEventArgs e) => Guard(Model.RunStatusLink);
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
@@ -167,6 +239,65 @@ internal partial class MainWindow : ClauderooWindow
         Guard(() => close = Model.CanClose());
         if (!close) e.Cancel = true;
     }
+
+    // ---------- the profile menu: ⋯ in the header, and a right click on a profile in the list ----------
+
+    internal WpfContextMenu ProfileMenu()
+    {
+        var rename = new WpfMenuItem { Header = "Rena_me…", InputGestureText = "F2" };
+        var duplicate = new WpfMenuItem { Header = "_Duplicate…" };
+        var remove = new WpfMenuItem { Header = "Remo_ve", InputGestureText = "Del" };
+        ToolTipService.SetShowOnDisabled(remove, true);
+        rename.Click += (_, _) => Guard(Model.Rename);
+        duplicate.Click += (_, _) => Guard(Model.Duplicate);
+        remove.Click += (_, _) => Guard(Model.Remove);
+        var menu = new WpfContextMenu { Items = { rename, duplicate, new Separator(), remove } };
+        // Enabled as the old buttons were; a disabled Remove says why.
+        menu.Opened += (_, _) => UpdateMenu(menu);
+        UpdateMenu(menu);
+        return menu;
+    }
+
+    internal void UpdateMenu(WpfContextMenu menu)
+    {
+        var items = menu.Items.OfType<WpfMenuItem>().ToList();
+        items[0].IsEnabled = Model.CanRename;
+        items[1].IsEnabled = Model.CanDuplicate;
+        items[2].IsEnabled = Model.CanRemove;
+        items[2].ToolTip = Model.RemoveWhy;
+        System.Windows.Automation.AutomationProperties.SetHelpText(items[2], Model.RemoveWhy ?? "");
+    }
+
+    private void OnMore(object sender, RoutedEventArgs e)
+    {
+        var menu = MoreMenu ??= ProfileMenu();
+        menu.PlacementTarget = MoreButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>The ⋯ button's menu (made on first use).</summary>
+    internal WpfContextMenu? MoreMenu { get; private set; }
+
+    // A right click picks the profile first (through the question when the page has unsaved edits); when that is
+    // refused, no menu opens.
+    private void OnProfileRightClick(object sender, MouseButtonEventArgs e)
+    {
+        var item = ItemsControl.ContainerFromElement(ProfileList, e.OriginalSource as DependencyObject) as ListBoxItem;
+        if (item?.DataContext is not ShellProfileItem p) return;
+        e.Handled = !PickForMenu(p.Name);
+    }
+
+    /// <summary>Picks <paramref name="name"/> for the right-click menu; false when the question was cancelled.</summary>
+    internal bool PickForMenu(string name)
+    {
+        var ok = false;
+        Guard(() => ok = Model.SelectProfile(name));
+        SyncLists();
+        return ok;
+    }
+
+    // ---------- running sessions ----------
 
     // Re-reads, off the UI thread, which profiles have clauderoo-started sessions running. The sessions file is read
     // under a machine-wide lock that can take seconds; when it can't tell, the last shown counts stay.
@@ -190,11 +321,15 @@ internal partial class MainWindow : ClauderooWindow
 
     // ---------- the command bar ----------
 
+    internal bool IsCommandBarOpen => CommandBarPanel.Visibility == Visibility.Visible;
+
     private void OnCommandBarButton(object sender, RoutedEventArgs e) => OpenCommandBar();
 
-    /// <summary>Opens the command bar (Ctrl+K), empty, with the search box focused.</summary>
+    /// <summary>Opens the command bar (Ctrl+K), empty, with the search box focused; the focus comes back when it closes.</summary>
     internal void OpenCommandBar()
     {
+        if (!IsCommandBarOpen) _beforeBar = Keyboard.FocusedElement;
+        Guard(_bar.Reload); // once per opening; typing reads nothing from disk
         CommandBarSearch.Text = "";
         FillCommands();
         CommandBarPanel.Visibility = Visibility.Visible;
@@ -202,7 +337,14 @@ internal partial class MainWindow : ClauderooWindow
         Keyboard.Focus(CommandBarSearch);
     }
 
-    internal void CloseCommandBar() => CommandBarPanel.Visibility = Visibility.Collapsed;
+    /// <summary>Closes the bar and puts the focus back where it was.</summary>
+    internal void CloseCommandBar()
+    {
+        if (!IsCommandBarOpen) return;
+        CommandBarPanel.Visibility = Visibility.Collapsed;
+        if (_beforeBar is UIElement { IsVisible: true } back) Keyboard.Focus(back);
+        _beforeBar = null;
+    }
 
     private void FillCommands()
     {
@@ -218,7 +360,8 @@ internal partial class MainWindow : ClauderooWindow
 
     private void OnCommandBarDoubleClick(object sender, MouseButtonEventArgs e) => RunSelectedCommand();
 
-    private void OnCommandBarKey(object sender, System.Windows.Input.KeyEventArgs e)
+    // At the panel, before any control in it: the same keys wherever the focus is inside the bar.
+    private void OnCommandBarKey(object sender, WpfKeyEventArgs e)
     {
         var n = CommandBarResults.Items.Count;
         switch (e.Key)
@@ -235,7 +378,7 @@ internal partial class MainWindow : ClauderooWindow
                 break;
             case Key.Enter:
                 RunSelectedCommand();
-                e.Handled = true; // not Start session as well
+                e.Handled = true; // never the window's Enter as well
                 break;
             case Key.Escape:
                 CloseCommandBar();
@@ -254,7 +397,7 @@ internal partial class MainWindow : ClauderooWindow
             switch (c.Kind)
             {
                 case CommandKind.StartProfile:
-                    _s.StartSession(c.Profile!);
+                    Model.StartProfile(c.Profile!);
                     break;
                 case CommandKind.OpenProfile:
                     Model.Open(c.Profile, null);
@@ -300,10 +443,41 @@ internal partial class MainWindow : ClauderooWindow
     private void ShowError(string message) =>
         WpfMessageBox.Show(this, message, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
 
-    private sealed class Relay(Action run) : ICommand
+    private sealed class Relay(Action run, Func<bool>? can = null) : ICommand
     {
         public event EventHandler? CanExecuteChanged { add { } remove { } }
-        public bool CanExecute(object? parameter) => true;
-        public void Execute(object? parameter) => run();
+        public bool CanExecute(object? parameter) => can?.Invoke() ?? true;
+        public void Execute(object? parameter)
+        {
+            if (CanExecute(parameter)) run();
+        }
+    }
+
+    private sealed class NonEmptyConverter : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+            value is string { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
+    }
+
+    /// <summary>The real dialogs, owned by the window: InputDialog, message boxes and the New profile dialog.</summary>
+    private sealed class WindowPrompts(MainWindow w) : IShellPrompts
+    {
+        public string? AskName(string title, string prompt, string? initial, Func<string, string?> rule) =>
+            InputDialog.Ask(title, prompt, new Owner(new WindowInteropHelper(w).Handle), initial, rule, InputDialog.ProfileNameHint, lowercase: true);
+
+        public bool Confirm(string text) =>
+            WpfMessageBox.Show(w, text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+
+        public void Inform(string text) =>
+            WpfMessageBox.Show(w, text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Information);
+
+        public NewProfileResult? AskNewProfile(IReadOnlyList<string> existing) =>
+            NewProfileDialog.Ask(existing, new WindowInteropHelper(w).Handle);
+
+        private sealed class Owner(IntPtr handle) : System.Windows.Forms.IWin32Window
+        {
+            public IntPtr Handle { get; } = handle;
+        }
     }
 }

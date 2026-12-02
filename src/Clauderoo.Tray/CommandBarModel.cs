@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Clauderoo.Core;
 
 namespace Clauderoo.Tray;
@@ -18,43 +19,82 @@ internal enum CommandKind
 }
 
 /// <summary>A command-bar entry: its title and the line under it, and what it acts on.</summary>
-internal sealed record Command(CommandKind Kind, string Title, string Detail, string? Profile = null, string? Dir = null, string? Page = null);
+internal sealed record Command(CommandKind Kind, string Title, string Detail, string? Profile = null, string? Dir = null, string? Page = null,
+    bool Missing = false);
 
 /// <summary>
 /// The Ctrl+K bar, with no UI: profiles (start, open), mapped folders (open in a terminal or VS Code) and the app
 /// pages that match what was typed. Folders are found as the folder launcher finds them (<see cref="LauncherModel.Rows"/>:
 /// the path or the profile's name, most recently used first); profiles and pages by their names, the same way.
+/// <para>Typing never touches the disk: the profiles, config and launcher state are read by <see cref="Reload"/> (when
+/// the bar opens), and whether each folder exists is checked off the UI thread by <see cref="RefreshFolders"/>; a
+/// folder not checked yet counts as there.</para>
 /// </summary>
 internal sealed class CommandBarModel(ProfileManager pm, Func<DateTimeOffset> now, Func<string, bool> dirExists)
 {
+    private readonly ConcurrentDictionary<string, bool> _exists = new(StringComparer.OrdinalIgnoreCase);
+    private ClauderooConfig? _cfg;
+    private IReadOnlyList<ProfileInfo> _profiles = [];
+    private LauncherState _state = new();
+    private bool _loaded;
+    private int _checking;
+
+    /// <summary>Reads the profiles, the config and the launcher state (once, when the bar opens).</summary>
+    public void Reload()
+    {
+        try
+        {
+            _cfg = pm.Config;
+            _profiles = pm.List();
+        }
+        catch (Exception) { (_cfg, _profiles) = (null, []); } // a broken config: only the pages are offered
+        try { _state = LauncherState.Load(pm.Paths); }
+        catch (Exception) { _state = new LauncherState(); }
+        _loaded = true;
+    }
+
+    /// <summary>Checks, on a worker thread, which mapped folders exist (one pass at a time).</summary>
+    public Task RefreshFolders()
+    {
+        if (!_loaded) Reload();
+        var dirs = _cfg?.Folders?.Keys.ToList() ?? [];
+        if (Interlocked.Exchange(ref _checking, 1) == 1) return Task.CompletedTask;
+        return Task.Run(() =>
+        {
+            try
+            {
+                foreach (var d in dirs)
+                {
+                    bool there;
+                    try { there = dirExists(d); }
+                    catch (Exception) { there = true; }
+                    _exists[d] = there;
+                }
+            }
+            finally { Interlocked.Exchange(ref _checking, 0); }
+        });
+    }
+
     /// <summary>The matching commands: profiles first, then folders, then the app pages. Empty text: all of them.</summary>
     public IReadOnlyList<Command> Search(string q)
     {
+        if (!_loaded) Reload();
         q = (q ?? "").Trim();
         var list = new List<Command>();
-        ClauderooConfig? cfg;
-        IReadOnlyList<ProfileInfo> profiles;
-        try
-        {
-            cfg = pm.Config;
-            profiles = pm.List();
-        }
-        catch (Exception) { cfg = null; profiles = []; } // a broken config: only the pages are offered
-
-        foreach (var p in profiles.Where(p => Matches(p.Name, q)))
+        foreach (var p in _profiles.Where(p => Matches(p.Name, q)))
         {
             var what = TrayText.Describe(p);
             list.Add(new Command(CommandKind.StartProfile, $"Start {p.Name}", $"Start a session · {what}", Profile: p.Name));
             list.Add(new Command(CommandKind.OpenProfile, $"Open {p.Name}", $"Show its settings · {what}", Profile: p.Name));
         }
 
-        if (cfg != null)
+        if (_cfg != null)
         {
-            var state = LauncherState.Load(pm.Paths);
-            foreach (var row in LauncherModel.Rows(cfg, state, null, q, now(), dirExists))
+            foreach (var row in LauncherModel.Rows(_cfg, _state, null, q, now(), d => !_exists.TryGetValue(d, out var there) || there))
             {
-                list.Add(new Command(CommandKind.FolderTerminal, row.Name, $"Open in a terminal · {row.Detail}", row.Profile, row.Dir));
-                list.Add(new Command(CommandKind.FolderCode, row.Name, $"Open in VS Code · {row.Detail}", row.Profile, row.Dir));
+                var missing = row.Missing ? " · " + LauncherModel.MissingLabel : "";
+                list.Add(new Command(CommandKind.FolderTerminal, row.Name, $"Open in a terminal · {row.Detail}{missing}", row.Profile, row.Dir, Missing: row.Missing));
+                list.Add(new Command(CommandKind.FolderCode, row.Name, $"Open in VS Code · {row.Detail}{missing}", row.Profile, row.Dir, Missing: row.Missing));
             }
         }
 
@@ -67,11 +107,7 @@ internal sealed class CommandBarModel(ProfileManager pm, Func<DateTimeOffset> no
     }
 
     /// <summary>The saved Previous choice of the folder launcher ("last", "ask" or "new"), which folder commands use too.</summary>
-    public string Previous()
-    {
-        try { return LauncherState.Load(pm.Paths).Previous; }
-        catch (Exception) { return "last"; }
-    }
+    public string Previous() => _state.Previous;
 
     /// <summary>The CLI a folder command runs: the folder launcher's, with its Previous choice.</summary>
     public static IReadOnlyList<string> CliArgs(Command c, string previous) => c.Kind switch

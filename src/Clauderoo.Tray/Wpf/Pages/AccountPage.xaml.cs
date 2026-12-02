@@ -119,6 +119,9 @@ internal partial class AccountPage : System.Windows.Controls.UserControl, IShell
     {
         _startDir = _s.Pm.Get(name).StartDir;
         StartDirText.Text = string.IsNullOrEmpty(_startDir) ? "Your user folder" : _startDir;
+        // A path is mono in Dark; "Your user folder" is words.
+        if (string.IsNullOrEmpty(_startDir)) StartDirText.ClearValue(System.Windows.Controls.TextBlock.FontFamilyProperty);
+        else StartDirText.SetResourceReference(System.Windows.Controls.TextBlock.FontFamilyProperty, "MonoFont");
         ResetStartDirButton.IsEnabled = !string.IsNullOrEmpty(_startDir);
     }
 
@@ -131,6 +134,7 @@ internal partial class AccountPage : System.Windows.Controls.UserControl, IShell
         _s.Write(() => _s.Pm.SetStartDir(name, picked));
         LoadStartDir(name);
         ResultText.Text = $"{name}'s sessions now start in {StartDirText.Text}.";
+        _s.ProfilesChanged();
     });
 
     private void OnResetStartDir(object sender, RoutedEventArgs e) => Guard(() =>
@@ -140,6 +144,7 @@ internal partial class AccountPage : System.Windows.Controls.UserControl, IShell
         _s.Write(() => _s.Pm.SetStartDir(name, null));
         LoadStartDir(name);
         ResultText.Text = $"{name}'s sessions now start in your user folder.";
+        _s.ProfilesChanged();
     });
 
     private void Guard(Action action)

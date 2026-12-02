@@ -52,8 +52,23 @@ internal sealed class ShellServices(ProfileManager pm)
     /// <summary>Starts a session of the profile (the tray's Start; throws plain words when it fails).</summary>
     public Action<string> StartSession { get; init; } = _ => { };
 
-    /// <summary>The tray's New profile… (the same entry point as its menu item).</summary>
-    public Action NewProfile { get; init; } = () => { };
+    /// <summary>
+    /// Pages call this after they saved something right away (a folder added, sharing changed, a start folder): the
+    /// window reads the profiles again and updates the sidebar, the header and the tab captions and counts. The page
+    /// shown, and any unsaved edits on it, stay. The main window sets it; it's a no-op for a page on its own.
+    /// </summary>
+    public Action ProfilesChanged { get; set; } = () => { };
+
+    /// <summary>
+    /// A profile's last setup check for the sidebar's badge (null: none). T10 supplies it; until then there is none.
+    /// </summary>
+    public Func<ProfileInfo, ShellCheck?>? LastCheck { get; set; }
+
+    /// <summary>
+    /// Called before a profile's folder moves (Rename, Remove), with its name: T10 stops a setup check running in it,
+    /// as the old window did (StopCheckAndWait).
+    /// </summary>
+    public Action<string>? BeforeProfileMoves { get; set; }
 
     /// <summary>Opens the tray's Problems window; null: a result lists problem titles only.</summary>
     public Action? ShowProblems { get; init; }
