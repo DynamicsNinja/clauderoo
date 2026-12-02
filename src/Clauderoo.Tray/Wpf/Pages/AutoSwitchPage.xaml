@@ -1,0 +1,58 @@
+<!-- The Auto-switch page (mockup S.auto): an on/off switch row, the threshold, and the order as a list of profiles with
+     a tick each and Move up / Move down. Replaces the old Auto-switch dialog; its OK and Cancel became the shell's Save
+     and Revert. -->
+<UserControl x:Class="Clauderoo.Tray.AutoSwitchPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:local="clr-namespace:Clauderoo.Tray"
+             Focusable="False">
+    <StackPanel>
+        <TextBlock Text="Move the default to the next profile before you hit a limit" Foreground="{DynamicResource Sub}"
+                   TextWrapping="Wrap" Margin="2,0,0,10" />
+
+        <ui:ToggleSwitch x:Name="EnabledSwitch" Style="{StaticResource ToggleRow}"
+                         Content="Switch the default profile _automatically"
+                         Checked="OnEdited" Unchecked="OnEdited"
+                         AutomationProperties.Name="Switch the default profile automatically" />
+
+        <Border Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="% of the 5-hour or 7-day limit" Foreground="{DynamicResource Sub}"
+                           VerticalAlignment="Center" Margin="8,0,0,0" />
+                <TextBox x:Name="ThresholdBox" DockPanel.Dock="Right" Width="64" MaxLength="3" VerticalAlignment="Center"
+                         FontFamily="{DynamicResource MonoFont}" TextChanged="OnThresholdChanged" LostFocus="OnThresholdLostFocus"
+                         AutomationProperties.Name="Switch at, percent of a limit" />
+                <Label x:Name="ThresholdLabel" Content="Switch _at:" Target="{Binding ElementName=ThresholdBox}"
+                       Foreground="{DynamicResource Strong}" VerticalAlignment="Center" Padding="0,0,8,0" />
+            </DockPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Margin="0,8,0,0">
+            <StackPanel>
+                <Label x:Name="OrderLabel" Content="_Order" Foreground="{DynamicResource Strong}" FontWeight="SemiBold" Padding="0" />
+                <TextBlock Text="{x:Static local:AutoSwitchModel.OrderHint}"
+                           Foreground="{DynamicResource Sub}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,10" />
+                <!-- The list first, so Tab visits the rows before Move up and Move down. -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel x:Name="OrderPanel" AutomationProperties.Name="Order" />
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Top">
+                        <Button x:Name="UpButton" Style="{StaticResource SubtleButton}" Content="Move _up" MinWidth="88"
+                                Click="OnMoveUp" AutomationProperties.Name="Move up" />
+                        <Button x:Name="DownButton" Style="{StaticResource SubtleButton}" Content="Move _down" MinWidth="88"
+                                Margin="0,6,0,0" Click="OnMoveDown" AutomationProperties.Name="Move down" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="LastSwitchText" Margin="2,10,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"
+                   FontSize="11.5" Visibility="Collapsed" />
+        <TextBlock x:Name="ResultText" Margin="2,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
+                   AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+</UserControl>

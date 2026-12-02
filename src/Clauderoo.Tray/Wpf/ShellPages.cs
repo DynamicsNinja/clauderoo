@@ -150,7 +150,7 @@ internal static class ShellPages
     {
         ["folders-launcher"] = () => new PlaceholderPage("Folders & launcher"),
         ["conversations"] = () => new PlaceholderPage("Conversations"),
-        ["auto-switch"] = () => new PlaceholderPage("Auto-switch"),
+        ["auto-switch"] = () => new AutoSwitchPage(S),
         ["settings"] = () => new PlaceholderPage("Settings"),
     };
 

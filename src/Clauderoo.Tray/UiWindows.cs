@@ -100,6 +100,25 @@ internal static class UiWindows
         _ = form.ShowAndActivate();
     }
 
+    // ---------- Auto-switch ----------
+
+    private static MainWindow? _main;
+
+    /// <summary>
+    /// The Auto-switch page of the main window: opened on first use, brought to the front afterwards (asking first when
+    /// the page shown has unsaved edits). <paramref name="services"/> is asked only when the window isn't open.
+    /// </summary>
+    public static void ShowAutoSwitch(Func<ShellServices> services)
+    {
+        if (_main == null)
+        {
+            var window = new MainWindow(services());
+            window.Closed += (_, _) => { if (_main == window) _main = null; };
+            _main = window;
+        }
+        _main!.Open(page: "auto-switch");
+    }
+
     // ---------- folder launcher ----------
 
     /// <summary>

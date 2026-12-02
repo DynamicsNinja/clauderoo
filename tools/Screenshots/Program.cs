@@ -157,7 +157,6 @@ static class Renderer
             All<CheckListView>(w).Single().UserScrollBy(-100_000);
         });
         ShortcutShots(world.Pm.Paths);
-        AutoSwitchWindow(world);
         ConversationsWindow(world);
         LauncherShot(world);
         TrayMenuImage(world);
@@ -202,14 +201,6 @@ static class Renderer
                 ShootWpf(d, $"shortcut-dialog-{suffix}.png", () => { }, scale);
             }
         }
-    }
-
-    static void AutoSwitchWindow(World world)
-    {
-        var profiles = world.Pm.List().Select(p => (p.Name, p.IsHome ? Providers.Login : p.Provider)).ToList();
-        var ctor = typeof(AutoSwitchDialog).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
-        using var d = (Form)ctor.Invoke([world.Pm.Config.AutoSwitch!, (IReadOnlyList<(string, string)>)profiles]);
-        Shoot(d, "auto-switch.png", () => { }, focus: All<CheckedListBox>(d).Single());
     }
 
     static void ConversationsWindow(World world)
