@@ -20,13 +20,17 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <TextBlock Grid.Row="0" Text="Pick one to continue, in any profile" Foreground="{DynamicResource Sub}" FontSize="12.5"
+                   Margin="0,0,0,10" />
+
         <!-- Search and the profile filter. -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
             <Label Content="_Search" Target="{Binding ElementName=SearchBox}" Style="{StaticResource FieldLabel}" />
             <TextBox x:Name="SearchBox" Width="240" Margin="0,0,16,0" VerticalContentAlignment="Center"
                      AutomationProperties.Name="Search conversations" TextChanged="OnSearchChanged" KeyDown="OnEnterContinues" />
@@ -35,7 +39,7 @@
                       SelectionChanged="OnFilterChanged" />
         </StackPanel>
 
-        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="4">
+        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="4">
             <ListView x:Name="List" SelectionMode="Single" AutomationProperties.Name="Conversations"
                       Style="{StaticResource TableList}" SizeChanged="OnListSizeChanged"
                       SelectionChanged="OnSelectionChanged" MouseDoubleClick="OnDoubleClick" KeyDown="OnEnterContinues">
@@ -76,10 +80,10 @@
         </Border>
 
         <!-- The count, or what is happening; green or red after a Continue. -->
-        <TextBlock x:Name="StatusText" Grid.Row="2" Margin="2,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"
+        <TextBlock x:Name="StatusText" Grid.Row="3" Margin="2,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"
                    AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Status" />
 
-        <DockPanel Grid.Row="3" Margin="0,12,0,0" LastChildFill="False">
+        <DockPanel Grid.Row="4" Margin="0,12,0,0" LastChildFill="False">
             <Label DockPanel.Dock="Left" Content="Continue _as" Target="{Binding ElementName=AsBox}" Style="{StaticResource FieldLabel}" />
             <ComboBox x:Name="AsBox" DockPanel.Dock="Left" Width="200" DisplayMemberPath="Label" Margin="0,0,12,0"
                       AutomationProperties.Name="Continue as" SelectionChanged="OnAsChanged" />

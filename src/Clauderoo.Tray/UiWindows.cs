@@ -98,6 +98,8 @@ internal static class UiWindows
             services.LoadConversations = load;
             services.ContinueConversation = continueAsync;
         }
+        // Already showing: read the list again, as the old window did when brought to the front.
+        if (window.Model.PageKey == "conversations" && window.Model.Page is ConversationsPage p) _ = p.ReloadAsync();
         window.Open(page: "conversations");
     }
 

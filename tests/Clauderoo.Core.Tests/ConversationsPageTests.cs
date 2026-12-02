@@ -492,10 +492,11 @@ public class ConversationsPageTests
         var w = new MainWindow(new ShellServices(pm) { TryRunning = _ => [] }, new FakePrompts());
         var readyAsked = 0;
         var continued = 0;
+        var loads = 0;
         try
         {
             UiWindows.Main = w;
-            UiWindows.ShowConversations(() => Task.FromResult<IReadOnlyList<Conversation>>(Sample()), () => pm.List(),
+            UiWindows.ShowConversations(() => { loads++; return Task.FromResult<IReadOnlyList<Conversation>>(Sample()); }, () => pm.List(),
                 (_, _) => { continued++; return Task.FromResult(CopyOutcome.Copied); }, () => { readyAsked++; return true; });
             Sta.DoEvents();
             Assert.Equal(1, readyAsked); // not open yet: the config check runs
@@ -506,15 +507,40 @@ public class ConversationsPageTests
             Sta.DoEvents();
             Assert.Equal(1, continued);
             // Open already: it just comes to the front, without the check.
-            UiWindows.ShowConversations(() => Task.FromResult<IReadOnlyList<Conversation>>(Sample()), () => pm.List(),
+            UiWindows.ShowConversations(() => { loads++; return Task.FromResult<IReadOnlyList<Conversation>>(Sample()); }, () => pm.List(),
                 (_, _) => Task.FromResult(CopyOutcome.Copied), () => { readyAsked++; return true; });
+            Sta.DoEvents();
             Assert.Equal(1, readyAsked);
+            Assert.Equal(2, loads); // showing it again re-read the list
         }
         finally
         {
             w.Close();
             UiWindows.Main = null;
         }
+    });
+
+    [Fact]
+    public void Conversations_NavigatedAwayMidLoad_DoesNotUpdateTheDeadPage() => Sta.RunWpf(() =>
+    {
+        var gate = new TaskCompletionSource<IReadOnlyList<Conversation>>();
+        using var r = new Rig(() => gate.Task);
+        r.Page.Load(null);
+        Assert.Equal("Looking for conversations…", r.Page.Status);
+        r.Host.Content = null; // the shell drops the page: Unloaded
+        Sta.DoEvents();
+        gate.SetResult(Sample());
+        Sta.DoEvents();
+        Assert.Empty(r.Page.Rows);
+        Assert.Equal("Looking for conversations…", r.Page.Status);
+    });
+
+    [Fact]
+    public void Conversations_ShowsTheSubtitle() => Sta.RunWpf(() =>
+    {
+        using var r = new Rig();
+        r.Loaded();
+        Assert.Contains("Pick one to continue, in any profile", Descendants<TextBlock>(r.Page).Select(t => t.Text));
     });
 
     [Fact]

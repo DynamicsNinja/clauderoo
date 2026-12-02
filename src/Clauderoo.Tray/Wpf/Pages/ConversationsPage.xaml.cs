@@ -180,7 +180,7 @@ internal partial class ConversationsPage : System.Windows.Controls.UserControl, 
             _busy = false;
             if (!_gone)
             {
-                Cursor = null;
+                ClearValue(CursorProperty);
                 OnSelection();
             }
         }
@@ -200,7 +200,7 @@ internal partial class ConversationsPage : System.Windows.Controls.UserControl, 
         if (List.View is not GridView { Columns.Count: 4 } grid) return;
         var others = grid.Columns[0].Width + grid.Columns[1].Width + grid.Columns[2].Width;
         // The card's padding and the scroll bar: a little room, so no horizontal scroll bar appears.
-        grid.Columns[3].Width = Math.Max(160, List.ActualWidth - others - 36);
+        grid.Columns[3].Width = Math.Max(160, List.ActualWidth - others - 24);
     }
 
     // ---------- events ----------
