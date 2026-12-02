@@ -205,6 +205,7 @@ public class TrayFlyoutTests
     {
         var m = TrayFlyoutModel.From(new TrayMenuState([], [], new Dictionary<string, int>(), false));
         Assert.True(m.ShowsSetupCard);
+        Assert.Equal("clauderoo · no profiles yet", m.Status);
         Assert.Null(m.Banner);
         Assert.Empty(m.Tiles);
 
@@ -411,7 +412,7 @@ public class TrayFlyoutTests
                 Assert.NotNull(shown);
                 var flyout = Flyout(context);
                 Assert.True(flyout.IsVisible);
-                Assert.Equal("clauderoo · all good", flyout.StatusText.Text);
+                Assert.Equal("clauderoo · no profiles yet", flyout.StatusText.Text);
 
                 // A right click isn't the flyout's: the NotifyIcon shows the short menu.
                 flyout.HideFlyout();
@@ -430,17 +431,227 @@ public class TrayFlyoutTests
     {
         WithTray(context =>
         {
-            var icon = Icon(context);
-            // Nothing listens to a double-click.
-            var key = typeof(NotifyIcon).GetFields(BindingFlags.Static | BindingFlags.NonPublic)
-                .Single(f => f.Name.Contains("DoubleClick", StringComparison.OrdinalIgnoreCase) && f.Name.Contains("Mouse", StringComparison.OrdinalIgnoreCase))
-                .GetValue(null)!;
-            var events = (System.ComponentModel.EventHandlerList)typeof(System.ComponentModel.Component)
-                .GetProperty("Events", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(icon)!;
-            Assert.Null(events[key]);
-            Assert.Null(typeof(TrayContext).GetMethod("StartDefault", BindingFlags.Instance | BindingFlags.NonPublic));
-            Assert.NotNull(icon.ContextMenuStrip); // the right click's short menu
-        });
+            var started = new List<string>();
+            TrayContext.StartSessionForTests = (name, _, _) => started.Add(name);
+            try
+            {
+                // A double-click: the first click opens the flyout, the second's mouse-down takes its activation
+                // (it hides), then Windows sends the double-click in place of a second click.
+                RaiseIconClick(context, "OnMouseClick", MouseButtons.Left);
+                var flyout = Flyout(context);
+                Assert.True(flyout.IsVisible);
+                flyout.HideFlyout();
+                Assert.True(flyout.JustHidden);
+                RaiseIconClick(context, "OnMouseDoubleClick", MouseButtons.Left);
+                Sta.DoEvents();
+                Assert.True(flyout.IsVisible); // ends shown, not flashed and closed
+                Assert.Empty(started);         // and the default (personal) didn't start
+                Assert.Null(typeof(TrayContext).GetMethod("StartDefault", BindingFlags.Instance | BindingFlags.NonPublic));
+                Assert.NotNull(Icon(context).ContextMenuStrip); // the right click's short menu
+            }
+            finally { TrayContext.StartSessionForTests = null; }
+        }, withProfile: true);
+    });
+
+    [Fact]
+    public void OpenFlyout_ShowsNewRunningCountAndUsage() => Sta.RunWpf(() =>
+    {
+        WithTray(context =>
+        {
+            RaiseIconClick(context, "OnMouseClick", MouseButtons.Left);
+            Sta.DoEvents();
+            var flyout = Flyout(context);
+            Assert.Equal(0, flyout.Model!.Tiles.Single().Running);
+            Assert.Null(flyout.Model.Tiles.Single().FiveHour);
+
+            // A session starts while the flyout is open: the 15 s count finds it.
+            new SessionTracker(HomeOf(context)).Record("personal", System.Diagnostics.Process.GetCurrentProcess());
+            var count = (Task)typeof(TrayContext).GetMethod("RefreshRunningInBackground", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(context, null)!;
+            Pump(() => count.IsCompleted);
+            Assert.Equal(1, flyout.Model!.Tiles.Single().Running);
+
+            // New readings arrive (the poller's Updated, raised on a worker thread).
+            var poller = typeof(TrayContext).GetField("_poller", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(context)!;
+            var updated = (Action<IReadOnlyDictionary<string, UsageResult>>)poller.GetType()
+                .GetField("Updated", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(poller)!;
+            var results = new Dictionary<string, UsageResult> { ["personal"] = new UsageResult.Ok(FlyoutSamples.Reading("personal", 42, 63)) };
+            Task.Run(() => updated(results)).Wait();
+            Pump(() => flyout.Model!.Tiles.Single().FiveHour != null);
+            Assert.Equal(42, flyout.Model!.Tiles.Single().FiveHour);
+
+            // Not while a tile's ⋯ menu is open: the menu would lose its tile.
+            var before = flyout.Model;
+            typeof(TrayFlyout).GetProperty(nameof(TrayFlyout.IsTileMenuOpen))!.SetValue(flyout, true);
+            results = new Dictionary<string, UsageResult> { ["personal"] = new UsageResult.Ok(FlyoutSamples.Reading("personal", 50, 63)) };
+            Task.Run(() => updated(results)).Wait();
+            Pump(() => false, 300);
+            Assert.Same(before, flyout.Model);
+        }, withProfile: true);
+    });
+
+    [Fact]
+    public void Flyout_FolderFromSearch_UsesTheLauncherPath_AndReportsAFailure() => Sta.RunWpf(() =>
+    {
+        WithTray(context =>
+        {
+            var dir = Path.Combine(HomeOf(context).Root, "proj");
+            Directory.CreateDirectory(dir);
+            var cli = new List<string>();
+            var balloons = new List<string>();
+            var cliBefore = TrayContext.FolderCli;
+            TrayContext.FolderCli = args => { cli.Add(string.Join(" ", args)); return (0, ""); };
+            TrayContext.BalloonForTests = balloons.Add;
+            try
+            {
+                RaiseIconClick(context, "OnMouseClick", MouseButtons.Left);
+                var flyout = Flyout(context);
+                flyout.Model!.Actions.StartFolder("personal", dir);
+                Pump(() => cli.Count > 0);
+                Assert.Equal($"run personal {dir} --tab --previous last", cli.Single());
+                Pump(() => LauncherState.Load(HomeOf(context)).LastUsed.Count > 0);
+
+                // A folder that's gone: no CLI, a balloon.
+                Directory.Delete(dir);
+                flyout.Model.Actions.StartFolder("personal", dir);
+                Pump(() => balloons.Count > 0);
+                Assert.Equal(LauncherWindow.MissingText, balloons.Single());
+                Assert.Single(cli);
+            }
+            finally
+            {
+                TrayContext.FolderCli = cliBefore;
+                TrayContext.BalloonForTests = null;
+            }
+        }, withProfile: true);
+    });
+
+    [Fact]
+    public void FolderStart_RunsTheLaunchersCli_WithSavedPrevious_AndMarksUsed()
+    {
+        using var home = new TempHome();
+        Directory.CreateDirectory(home.Paths.Root);
+        new LauncherState { Previous = "ask" }.Save(home.Paths);
+        var dir = @"C:\src\api";
+        IReadOnlyList<string>? ran = null;
+        var now = FlyoutSamples.Now;
+        var error = FolderStart.RunAsync("work", dir, new FolderChecks(_ => true), home.Paths,
+            args => { ran = args; return (0, ""); }, () => now).GetAwaiter().GetResult();
+        Assert.Null(error);
+        Assert.Equal(["run", "work", dir, "--tab", "--previous", "ask"], ran);
+        var state = LauncherState.Load(home.Paths);
+        Assert.Equal(now, state.LastUsed[LauncherModel.Key(dir)]);
+        Assert.Equal("ask", state.Previous); // kept
+    }
+
+    [Fact]
+    public void FolderStart_MissingFolder_NoCli_SaysSo()
+    {
+        using var home = new TempHome();
+        var ran = false;
+        var error = FolderStart.RunAsync("work", @"C:\gone", new FolderChecks(_ => false), home.Paths,
+            _ => { ran = true; return (0, ""); }, () => FlyoutSamples.Now).GetAwaiter().GetResult();
+        Assert.Equal(LauncherWindow.MissingText, error);
+        Assert.False(ran);
+        Assert.Empty(LauncherState.Load(home.Paths).LastUsed);
+    }
+
+    [Fact]
+    public void FolderStart_CliFails_ReturnsItsError_NotMarked()
+    {
+        using var home = new TempHome();
+        var error = FolderStart.RunAsync("work", @"C:\src\api", new FolderChecks(_ => true), home.Paths,
+            _ => (1, "  Unknown profile 'work'.  "), () => FlyoutSamples.Now).GetAwaiter().GetResult();
+        Assert.Equal("Unknown profile 'work'.", error);
+        Assert.Empty(LauncherState.Load(home.Paths).LastUsed);
+        Assert.Equal("Claude couldn't be started.", FolderStart.RunAsync("work", @"C:\src\api", new FolderChecks(_ => true),
+            home.Paths, _ => (1, ""), () => FlyoutSamples.Now).GetAwaiter().GetResult());
+    }
+
+    [Fact]
+    public void Flyout_Search_ListsOnlyFoldersThatExist()
+    {
+        var checks = new FolderChecks(d => !d.EndsWith("api", StringComparison.Ordinal));
+        checks.Prime([@"C:\src\api", @"C:\src\web"]).GetAwaiter().GetResult();
+        Assert.False(checks.Exists(@"C:\src\api"));
+        Assert.True(checks.Exists(@"C:\src\web"));
+        Assert.True(checks.Exists(@"C:\not\checked")); // unknown counts as present, as in the launcher
+        var m = TrayFlyoutModel.From(FlyoutSamples.Four(cfg: FlyoutSamples.Config()), dirExists: checks.Exists);
+        Assert.DoesNotContain(m.Search("src"), h => h.Dir == @"C:\src\api");
+        Assert.Contains(m.Search("src"), h => h.Dir == @"C:\src\web");
+
+        // A check that doesn't answer in time counts as present.
+        var slow = new FolderChecks(_ => { Thread.Sleep(2000); return false; }, TimeSpan.FromMilliseconds(50));
+        Assert.True(slow.CheckAsync(@"\\dead\share").GetAwaiter().GetResult());
+    }
+
+    [Fact]
+    public void Flyout_TabOrder_FollowsWhatIsDrawn() => Sta.RunWpf(() =>
+    {
+        var w = Shown(TrayFlyoutModel.From(FlyoutSamples.Four() with { RecentCount = 1, Profiles = [.. FlyoutSamples.Four().Profiles.Take(2)] }));
+        try
+        {
+            w.SearchBox.Focus();
+            var names = new List<string>();
+            var start = (DependencyObject)System.Windows.Input.FocusManager.GetFocusedElement(w)!;
+            var current = start;
+            for (var i = 0; i < 30; i++)
+            {
+                ((UIElement)current).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                var next = (DependencyObject)System.Windows.Input.FocusManager.GetFocusedElement(w)!;
+                if (next == current || IsWithin(next, w.SearchBox)) break;
+                current = next;
+                names.Add(System.Windows.Automation.AutomationProperties.GetName(next) is { Length: > 0 } n ? n
+                    : next is FrameworkElement { Name.Length: > 0 } fe ? fe.Name : next.GetType().Name);
+            }
+            Assert.Equal(["More for work", "Start work", "More for personal", "Start personal",
+                "Open a folder", "Continue a conversation", "Manage profiles",
+                "RecentButton", "Refresh usage", "Settings"], names);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void ClauderooWindow_StartsWpf_BeforeItsBaseConstructors() => Sta.RunWpf(() =>
+    {
+        // WPF is already started in the test host, so the order is checked through a seam: when StartedToken runs,
+        // the window isn't in Application.Windows yet (Window's constructor adds it there).
+        var app = System.Windows.Application.Current;
+        var before = app.Windows.Count;
+        int? seen = null;
+        WpfHost.StartedTokenRan = () => seen ??= app.Windows.Count;
+        TrayFlyout? w = null;
+        try
+        {
+            w = new TrayFlyout();
+            Assert.Equal(before, seen);
+            Assert.Equal(before + 1, app.Windows.Count);
+            Assert.Contains(w, app.Windows.Cast<Window>());
+            Assert.NotNull(w.Template); // FluentWindow's, found in the app's resources
+            Assert.True(w.ApplyTemplate() || w.Template != null);
+        }
+        finally
+        {
+            WpfHost.StartedTokenRan = null;
+            w?.Close();
+        }
+    });
+
+    [Fact]
+    public void Flyout_NoDefault_EnterInAnEmptyBox_StartsNothing() => Sta.RunWpf(() =>
+    {
+        var started = new List<string>();
+        var m = TrayFlyoutModel.From(new TrayMenuState([FlyoutSamples.Login("a"), FlyoutSamples.Login("b")], [],
+            new Dictionary<string, int>(), false), new TrayMenuActions { Start = started.Add });
+        Assert.Null(m.TopMatch(""));
+        var w = Shown(m);
+        try
+        {
+            Press(w.SearchBox, Key.Enter);
+            Assert.Empty(started);
+            Assert.True(w.IsVisible);
+        }
+        finally { w.Close(); }
     });
 
     [Fact]
@@ -571,15 +782,24 @@ public class TrayFlyoutTests
     }
 
     /// <summary>A tray on a throwaway home (as the start-time measurement runs it), its flyout off screen.</summary>
-    private static void WithTray(Action<TrayContext> body)
+    private static void WithTray(Action<TrayContext> body, bool withProfile = false)
     {
         using var home = new TempHome();
         Directory.CreateDirectory(home.Paths.Root);
-        File.WriteAllText(home.Paths.ConfigFile, System.Text.Json.JsonSerializer.Serialize(new
-        {
-            schemaVersion = 1, terminal = "wt", launcherHotkey = "", homeDir = home.Paths.DefaultHomeDir,
-            homeJson = home.Paths.DefaultHomeJson, profiles = new { }, folders = new { },
-        }));
+        if (withProfile) // signed in, so its usage shows
+            File.WriteAllText(home.Paths.DefaultHomeJson, "{\"oauthAccount\":{\"emailAddress\":\"someone@example.com\"}}");
+        File.WriteAllText(home.Paths.ConfigFile, withProfile
+            ? System.Text.Json.JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1, terminal = "wt", launcherHotkey = "", homeDir = home.Paths.DefaultHomeDir,
+                homeJson = home.Paths.DefaultHomeJson, defaultProfile = "personal",
+                profiles = new { personal = new { home = true } }, folders = new { },
+            })
+            : System.Text.Json.JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1, terminal = "wt", launcherHotkey = "", homeDir = home.Paths.DefaultHomeDir,
+                homeJson = home.Paths.DefaultHomeJson, profiles = new { }, folders = new { },
+            }));
         var delay = TrayContext.WpfWarmUpDelayMs;
         TrayContext.WpfWarmUpDelayMs = 0;
         TrayFlyout.OffScreenForTests = true;
@@ -590,6 +810,27 @@ public class TrayFlyoutTests
             context.Dispose();
             TrayContext.WpfWarmUpDelayMs = delay;
         }
+    }
+
+    private static ClauderooPaths HomeOf(TrayContext c) =>
+        (ClauderooPaths)typeof(TrayContext).GetField("_paths", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c)!;
+
+    /// <summary>Runs the WPF thread's queue until <paramref name="done"/>, or the time is up.</summary>
+    private static void Pump(Func<bool> done, int ms = 5000)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!done() && clock.ElapsedMilliseconds < ms)
+        {
+            Sta.DoEvents();
+            Thread.Sleep(10);
+        }
+    }
+
+    private static bool IsWithin(DependencyObject d, DependencyObject ancestor)
+    {
+        for (var x = d; x != null; x = System.Windows.Media.VisualTreeHelper.GetParent(x))
+            if (x == ancestor) return true;
+        return false;
     }
 
     private static NotifyIcon Icon(TrayContext c) =>

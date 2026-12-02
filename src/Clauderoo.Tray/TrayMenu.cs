@@ -200,7 +200,7 @@ internal static class TrayMenu
         if (s.UpdateChecksAvailable)
         {
             var checks = Toggle("Check for &updates automatically", s.UpdateChecksOn, a.SetUpdateChecks);
-            checks.ToolTipText = "Every few hours; a new version shows as Update to vX in this menu.";
+            checks.ToolTipText = "Every few hours; a new version shows as Update to vX in the flyout and the right-click menu.";
             items.Add(checks);
             items.Add(Item("Check for updates &now…", Neutral(Glyph.Download, dpi), a.CheckUpdatesNow));
         }

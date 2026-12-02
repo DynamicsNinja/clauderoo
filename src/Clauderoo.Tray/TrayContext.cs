@@ -19,6 +19,10 @@ sealed class TrayContext : ApplicationContext
     private readonly Timer _runningTimer = new() { Interval = 15000 };
     private readonly ContextMenuStrip _settingsMenu = new(); // the flyout's gear
     private TrayFlyout? _flyout; // built once (at the warm-up, or at the first click) and reused
+    private string? _flyoutKey;  // the state the open flyout shows (FlyoutKey), to bind again only on a change
+    private readonly FolderChecks _folderChecks = new(Directory.Exists); // the flyout's search lists only folders that exist
+    /// <summary>For tests: replaces starting a terminal (profile, folder, isolated), so no window opens.</summary>
+    internal static Action<string, string?, bool>? StartSessionForTests { get; set; }
     /// <summary>For tests and the start-time check: how long a left click took to show the flyout.</summary>
     internal static Action<TimeSpan>? FlyoutShown { get; set; }
     private readonly Timer _noticeTimer = new();
@@ -95,6 +99,7 @@ sealed class TrayContext : ApplicationContext
         _poller.Updated += results => Post(() => Guard(() =>
         {
             _usage.Apply(results);
+            RebindOpenFlyout();
             _ = AutoSwitchAsync();
         }));
         _usage.Refresh = _poller.RefreshNowAsync;
@@ -143,7 +148,16 @@ sealed class TrayContext : ApplicationContext
         {
             if (e.Button != MouseButtons.Left) return;
             SetForegroundWindow(_owner.Handle);
-            Guard(ShowFlyout);
+            Guard(() => ShowFlyout());
+        };
+        // A double-click is two clicks: the first opens the flyout, the second's mouse-down takes its activation (it
+        // hides), and Windows sends the double-click instead of a second click. Show it again, so a double-click
+        // ends with the flyout open rather than flashing it. It starts nothing.
+        _icon.MouseDoubleClick += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            SetForegroundWindow(_owner.Handle);
+            Guard(() => ShowFlyout(evenIfJustHidden: true));
         };
         _icon.BalloonTipClicked += (_, _) => { if (_balloonClick is { } click) Guard(click); };
 
@@ -306,6 +320,7 @@ sealed class TrayContext : ApplicationContext
             _running = await Task.Run(() => TrayMenuState.CountRunning(_pm)); // resumes on the UI thread
             UpdateUsageTargets();
             UpdateStatus();
+            RebindOpenFlyout();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* keep the last known counts */ }
         catch (Exception) { /* never take the tray down from a timer */ }
@@ -341,29 +356,55 @@ sealed class TrayContext : ApplicationContext
     /// probing) and shows it next to the icon; then does what opening the menu did (<see cref="SyncOnOpen"/>) and
     /// binds again if that changed anything.
     /// </summary>
-    private void ShowFlyout()
+    private void ShowFlyout(bool evenIfJustHidden = false)
     {
         var clock = Stopwatch.StartNew();
-        if (_flyout is { JustHidden: true }) return; // this click took the open flyout's activation: it stays closed
+        // This click took the open flyout's activation: it stays closed (a second click closes it).
+        if (_flyout is { JustHidden: true } && !evenIfJustHidden) return;
         var flyout = EnsureFlyout();
-        flyout.Bind(FlyoutModel(LoadConfig()));
+        var cfg = LoadConfig();
+        BindFlyout(flyout, cfg);
+        if (cfg?.Folders is { Count: > 0 } folders) _ = _folderChecks.Prime(folders.Keys); // for the search, in the background
         var icon = TrayAnchor.IconRect(_icon) ?? new Rectangle(Cursor.Position, new Size(1, 1));
         var work = Screen.FromPoint(new Point(icon.Left + icon.Width / 2, icon.Top + icon.Height / 2)).WorkingArea;
         flyout.ShowAt(icon, work);
         FlyoutShown?.Invoke(clock.Elapsed);
         Post(() => Guard(() =>
         {
-            if (_flyout is not { IsVisible: true } open) return;
-            var before = FlyoutKey();
-            var cfg = LoadConfig();
-            if (cfg != null) SyncOnOpen(cfg);
-            if (FlyoutKey() != before) open.Bind(FlyoutModel(cfg)); // only when something changed: no flicker, focus kept
+            if (_flyout is not { IsVisible: true }) return;
+            if (LoadConfig() is { } now) SyncOnOpen(now);
+            RebindOpenFlyout();
         }));
     }
 
-    /// <summary>What the refresh after a click can change: profiles (and the default), sessions running, the hotkey.</summary>
+    private void BindFlyout(TrayFlyout flyout, ClauderooConfig? cfg)
+    {
+        flyout.Bind(FlyoutModel(cfg));
+        _flyoutKey = FlyoutKey();
+    }
+
+    /// <summary>
+    /// The open flyout shows the tray's state as it changes (new usage readings, sessions starting or ending, an
+    /// automatic switch): bound again when <see cref="FlyoutKey"/> changed, so nothing flickers or loses focus
+    /// otherwise. Not while a tile's ⋯ menu is open, which would lose its tile.
+    /// </summary>
+    private void RebindOpenFlyout()
+    {
+        if (_flyout is not { IsVisible: true, IsTileMenuOpen: false } open) return;
+        if (FlyoutKey() == _flyoutKey) return;
+        BindFlyout(open, LoadConfig());
+    }
+
+    /// <summary>
+    /// What the flyout shows that can change while it's open: profiles (and the default), sessions running, usage,
+    /// problems, the settings' state and the hotkey.
+    /// </summary>
     private string FlyoutKey() =>
         string.Join("|", _profiles.Select(p => $"{p}")) + "#" + string.Join(",", _running.OrderBy(r => r.Key).Select(r => $"{r.Key}={r.Value}"))
+        + "#" + string.Join(",", _usage.Readings.OrderBy(r => r.Key).Select(r =>
+            $"{r.Key}@{r.Value.FetchedAt.Ticks}:" + string.Join("/", r.Value.Windows.Select(w => $"{w.Name}={w.Percent}"))))
+        + "#" + string.Join(",", _usage.Results.OrderBy(r => r.Key).Select(r => $"{r.Key}={r.Value.GetType().Name}"))
+        + "#" + string.Join("|", _problems.Select(TrayText.Key)) + "#" + _recent.Count
         + "#" + _configError?.Issue + "#" + _launcherHotkey.Registered;
 
     private TrayFlyout EnsureFlyout()
@@ -382,7 +423,7 @@ sealed class TrayContext : ApplicationContext
     {
         if (_flyout != null) return;
         var flyout = EnsureFlyout();
-        flyout.Bind(FlyoutModel(_configError == null ? TryConfig() : null));
+        BindFlyout(flyout, _configError == null ? TryConfig() : null);
         flyout.Prebuild();
         _ = Screen.FromPoint((TrayAnchor.IconRect(_icon) ?? Rectangle.Empty).Location); // the click's other first-time costs
     }
@@ -395,7 +436,7 @@ sealed class TrayContext : ApplicationContext
     }
 
     private TrayFlyoutModel FlyoutModel(ClauderooConfig? cfg) =>
-        TrayFlyoutModel.From(MenuState(cfg), MenuActions(), () => LauncherState.Load(_paths));
+        TrayFlyoutModel.From(MenuState(cfg), MenuActions(), () => LauncherState.Load(_paths), _folderChecks.Exists);
 
     /// <summary>The flyout's gear: the Settings menu, at the gear (until the Settings page replaces it).</summary>
     private void ShowSettingsMenu(Point at)
@@ -421,7 +462,7 @@ sealed class TrayContext : ApplicationContext
     private void RedrawOpenMenu()
     {
         // The flyout stays open for the same actions (Refresh usage, Set as default): it shows the result too.
-        if (_flyout is { IsVisible: true } flyout) flyout.Bind(FlyoutModel(LoadConfig()));
+        if (_flyout is { IsVisible: true } flyout) BindFlyout(flyout, LoadConfig());
         if (!_menu.Visible || _menu.IsDisposed) return;
         // Rebuilt with painting off, then shown in one go: no flash of an empty or half-built menu.
         SendMessage(_menu.Handle, WmSetRedraw, IntPtr.Zero, IntPtr.Zero);
@@ -501,8 +542,9 @@ sealed class TrayContext : ApplicationContext
             OpenLauncher = () => Guard(OpenLauncher),
             ChooseLauncherHotkey = () => _ = ChooseLauncherHotkeyAsync(),
             SetTheme = t => _ = SetThemeAsync(t),
-            StartFolder = (name, dir) => Guard(() => StartSession(name, dir)),
-            ProfileSettings = _ => Guard(ShowProfiles), // the profile manager can't open on one profile yet
+            StartFolder = (name, dir) => _ = StartFolderAsync(name, dir),
+            // TODO(T17): open the profile manager on this profile; it can't open on one profile yet.
+            ProfileSettings = _ => Guard(ShowProfiles),
         };
 
     /// <summary>The state the menus and the flyout show: what the tray holds, plus the settings' problem if any.</summary>
@@ -741,8 +783,27 @@ sealed class TrayContext : ApplicationContext
 
     // The new terminal runs `clauderoo run [--isolated]`, which records the session (and prepares an isolated folder)
     // itself; the running count follows within 15 s.
+    /// <summary>
+    /// The flyout's search started a mapped folder: the launcher's way (<see cref="FolderStart"/>). A missing folder or
+    /// a failed start is a balloon.
+    /// </summary>
+    private async Task StartFolderAsync(string name, string dir)
+    {
+        try
+        {
+            if (RequireConfig() is null) return;
+            var error = await FolderStart.RunAsync(name, dir, _folderChecks, _paths, FolderCli, () => DateTimeOffset.Now);
+            if (error != null) Balloon(error, ToolTipIcon.Warning);
+        }
+        catch (Exception e) { ReportError(e); }
+    }
+
+    /// <summary>The hidden CLI the folder launcher runs; replaced in tests.</summary>
+    internal static Func<IReadOnlyList<string>, (int Code, string Err)> FolderCli { get; set; } = ShortcutLaunch.RunCliHidden;
+
     private void StartSession(string name, string? dir, bool isolated = false)
     {
+        if (StartSessionForTests is { } fake) { fake(name, dir, isolated); return; }
         if (RequireConfig() is not { } cfg) return;
         dir ??= _pm.Get(name).StartDir
                 ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -927,7 +988,11 @@ sealed class TrayContext : ApplicationContext
             } while (_autoSwitchAgain);
         }
         catch (Exception) { /* never take the tray down from a background pass */ }
-        finally { _autoSwitching = false; }
+        finally
+        {
+            _autoSwitching = false;
+            Guard(RebindOpenFlyout); // the default may have moved
+        }
     }
 
     /// <summary>
@@ -1148,12 +1213,16 @@ sealed class TrayContext : ApplicationContext
     }
 
     // Every balloon decides for itself what clicking it does: open the Problems window, run onClick, or nothing.
+    /// <summary>For tests: sees each balloon's text.</summary>
+    internal static Action<string>? BalloonForTests { get; set; }
+
     private void Balloon(string text, ToolTipIcon kind, bool opensProblems = false, Action? onClick = null)
     {
         try
         {
             _balloonClick = onClick ?? (opensProblems ? new Action(ShowProblems) : null);
             _lastBalloon = DateTime.UtcNow;
+            BalloonForTests?.Invoke(text);
             _icon.ShowBalloonTip(5000, "clauderoo", TrayText.Cut(text, 250), kind);
         }
         catch (Exception) { }

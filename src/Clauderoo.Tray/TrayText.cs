@@ -402,7 +402,7 @@ internal static class TrayText
 
     /// <summary>The once-per-release balloon about a newer version.</summary>
     public static string UpdateBalloon(string version) =>
-        $"clauderoo v{version} is available. Open the tray menu and choose Update to v{version}.";
+        $"clauderoo v{version} is available. Click the clauderoo icon and choose Update to v{version}.";
 
     /// <summary>
     /// The message after an import in the window: what was created, updated and mapped, which variables arrived (names only),

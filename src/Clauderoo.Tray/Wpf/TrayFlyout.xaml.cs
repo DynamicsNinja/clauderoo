@@ -52,8 +52,13 @@ internal sealed partial class TrayFlyout : ClauderooWindow
             e.Handled = true;
             HideFlyout();
         };
+        // Placed again when its size changes while it shows (another monitor's DPI, a bind with more or fewer tiles).
+        SizeChanged += (_, _) => PlaceAgain();
         Bind(TrayFlyoutModel.From(new TrayMenuState([], [], new Dictionary<string, int>(), false)));
     }
+
+    /// <summary>A tile's ⋯ menu is open: the tray doesn't bind the flyout again under it.</summary>
+    public bool IsTileMenuOpen { get; private set; }
 
     /// <summary>The model on show; null before the first bind.</summary>
     internal TrayFlyoutModel? Model => _model;
@@ -81,7 +86,7 @@ internal sealed partial class TrayFlyout : ClauderooWindow
         AsOfText.Visibility = Show(m.UsageAsOf != null);
         RecentButton.Visibility = Show(m.ShowsRecentMessages);
         UpdateButton.Visibility = Show(m.UpdateText != null);
-        UpdateButton.Content = m.UpdateText is { } u ? new AccessText { Text = ToWpf(u) } : null;
+        UpdateText.Text = m.UpdateText is { } u ? ToWpf(u) : "";
 
         BannerCard.Visibility = Show(m.Banner != null);
         BannerActions.Children.Clear();
@@ -143,25 +148,28 @@ internal sealed partial class TrayFlyout : ClauderooWindow
         Measure(new System.Windows.Size(Width, double.PositiveInfinity));
         var size = new DrawingSize((int)Math.Ceiling(Width * scale), (int)Math.Ceiling(DesiredSize.Height * scale));
         var at = offScreen ? new DrawingPoint(-32000, -32000) : TrayAnchor.Place(iconRect, workArea, size);
+        _anchor = offScreen ? null : (iconRect, workArea);
         MoveTo(hwnd, at);
         WpfHost.ShowModeless(this, Backdrop.Acrylic);
         SearchBox.Focus();
         if (offScreen) return;
-        // The size after showing (another monitor's DPI, the final layout) can differ: place it again if it moved out.
-        if (GetWindowRect(hwnd, out var r))
-        {
-            var actual = new DrawingSize(r.Right - r.Left, r.Bottom - r.Top);
-            if (actual != size)
-            {
-                var again = TrayAnchor.Place(iconRect, workArea, actual);
-                if (again != at) MoveTo(hwnd, again);
-            }
-        }
+        PlaceAgain(); // the size after showing (another monitor's DPI, the final layout) can differ
         Activate();
         Keyboard.Focus(SearchBox);
     }
 
     private bool _prebuilding;
+    private (DrawingRectangle Icon, DrawingRectangle WorkArea)? _anchor;
+
+    /// <summary>While it shows next to the icon: placed again from its actual size on screen, if that moved it.</summary>
+    private void PlaceAgain()
+    {
+        if (!IsVisible || _anchor is not var (icon, work)) return;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r)) return;
+        var at = TrayAnchor.Place(icon, work, new DrawingSize(r.Right - r.Left, r.Bottom - r.Top));
+        if (at.X != r.Left || at.Y != r.Top) MoveTo(hwnd, at);
+    }
 
     /// <summary>
     /// The warm-up: shows the flyout once off screen without activating it, through the same steps as a click, so its
@@ -189,6 +197,7 @@ internal sealed partial class TrayFlyout : ClauderooWindow
     public void HideFlyout()
     {
         if (!IsVisible) return;
+        _anchor = null;
         Hide();
         _sinceHidden.Restart();
         if (SearchBox.Text.Length > 0) SearchBox.Text = "";
@@ -247,6 +256,8 @@ internal sealed partial class TrayFlyout : ClauderooWindow
     {
         if (sender is not Button { DataContext: TileView t } button || _model is not { } m) return;
         var menu = BuildTileMenu(m, t.Tile);
+        menu.Opened += (_, _) => IsTileMenuOpen = true;
+        menu.Closed += (_, _) => IsTileMenuOpen = false;
         menu.PlacementTarget = button;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
@@ -303,7 +314,7 @@ internal sealed partial class TrayFlyout : ClauderooWindow
         public string Subline => Tile.Subline;
         public bool IsDefault => Tile.IsDefault;
         public string? Details => Tile.Details;
-        public Brush Colour { get; } = ParseColour(tile.Colour);
+        public Brush Colour => ProfileColors.Brush(Tile.Name);
         public Visibility DefaultVisibility => Show(Tile.IsDefault);
         public Visibility BarsVisibility => Show(Tile.FiveHour != null || Tile.SevenDay != null);
         public double FiveWidth => Width(Tile.FiveHour);
@@ -314,18 +325,6 @@ internal sealed partial class TrayFlyout : ClauderooWindow
         public string MoreName => $"More for {Tile.Name}";
 
         private static double Width(double? pct) => pct is { } p ? Math.Clamp(p, 0, 100) / 100 * BarWidth : 0;
-
-        /// <summary>The profile's own colour (data, like its Windows Terminal tab), not a theme colour.</summary>
-        private static Brush ParseColour(string hex)
-        {
-            try
-            {
-                var b = new SolidColorBrush((System.Windows.Media.Color)ColorConverter.ConvertFromString(hex));
-                b.Freeze();
-                return b;
-            }
-            catch (FormatException) { return Brushes.Transparent; } // never: the colours are fixed hex values
-        }
     }
 
     /// <summary>A search result as the template binds it; <see cref="IsTop"/> is what Enter starts.</summary>

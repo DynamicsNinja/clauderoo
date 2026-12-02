@@ -41,11 +41,13 @@ internal sealed class TrayFlyoutModel
     private readonly TrayMenuState _s;
     private readonly TrayMenuActions _a;
     private readonly Lazy<LauncherState> _launcher;
+    private readonly Func<string, bool> _dirExists;
 
-    private TrayFlyoutModel(TrayMenuState s, TrayMenuActions a, Func<LauncherState>? launcher)
+    private TrayFlyoutModel(TrayMenuState s, TrayMenuActions a, Func<LauncherState>? launcher, Func<string, bool>? dirExists)
     {
         _s = s;
         _a = a;
+        _dirExists = dirExists ?? (_ => true);
         _launcher = new Lazy<LauncherState>(launcher ?? (() => new LauncherState()));
         Tiles = s.Fallback != null ? [] : MakeTiles(s);
         Banner = MakeBanner(s, a);
@@ -60,6 +62,7 @@ internal sealed class TrayFlyoutModel
     /// <summary>The status line: "clauderoo · all good", "clauderoo · 2 problems", or "clauderoo" (the banner says what's wrong).</summary>
     public string Status => _s.Fallback != null ? "clauderoo"
         : _s.Problems.Count > 0 ? "clauderoo · " + TrayText.Problems(_s.Problems.Count)
+        : ShowsSetupCard ? "clauderoo · no profiles yet"
         : "clauderoo · all good";
 
     /// <summary>The status dot: Ok, Warn (problems the tray can fix) or Bad (one it can't, or no settings).</summary>
@@ -90,8 +93,11 @@ internal sealed class TrayFlyoutModel
     /// <summary>The settings are fine: the footer and the search work.</summary>
     public bool Ready => _s.Fallback == null;
 
-    public static TrayFlyoutModel From(TrayMenuState s, TrayMenuActions? a = null, Func<LauncherState>? launcher = null) =>
-        new(s, a ?? new TrayMenuActions(), launcher);
+    /// <param name="launcher">The launcher's state (last-used times), loaded on the first search.</param>
+    /// <param name="dirExists">Whether a mapped folder exists (<see cref="FolderChecks.Exists"/>); missing ones aren't listed.</param>
+    public static TrayFlyoutModel From(TrayMenuState s, TrayMenuActions? a = null, Func<LauncherState>? launcher = null,
+        Func<string, bool>? dirExists = null) =>
+        new(s, a ?? new TrayMenuActions(), launcher, dirExists);
 
     private static IReadOnlyList<Tile> MakeTiles(TrayMenuState s)
     {
@@ -151,21 +157,21 @@ internal sealed class TrayFlyoutModel
             .Select(t => new SearchHit(SearchHitKind.Profile, t.Name, t.Subline, t.Name, null)));
         if (_s.Config is { } cfg)
         {
-            // dirExists: the flyout doesn't probe folders (a network drive could stall it); starting checks.
-            foreach (var row in LauncherModel.Rows(cfg, _launcher.Value, null, q, Now(_s), _ => true))
-                hits.Add(new SearchHit(SearchHitKind.Folder, row.Name, row.Detail, row.Profile, row.Dir));
+            // The cached answers (FolderChecks): the flyout never waits on a folder (a dead share could stall it).
+            foreach (var row in LauncherModel.Rows(cfg, _launcher.Value, null, q, Now(_s), _dirExists))
+                if (!row.Missing) hits.Add(new SearchHit(SearchHitKind.Folder, row.Name, row.Detail, row.Profile, row.Dir));
         }
         return hits;
     }
 
     /// <summary>
-    /// What Enter in the search box starts: the top search hit, or the default profile's tile when the box is empty.
-    /// Null when there's nothing to start.
+    /// What Enter in the search box starts: the top search hit, or the default profile when the box is empty. Null
+    /// when there's nothing to start (an empty box and no default).
     /// </summary>
     public SearchHit? TopMatch(string query)
     {
         if ((query ?? "").Trim().Length == 0)
-            return Tiles.FirstOrDefault() is { } t ? new SearchHit(SearchHitKind.Profile, t.Name, t.Subline, t.Name, null) : null;
+            return Tiles.FirstOrDefault(t => t.IsDefault) is { } t ? new SearchHit(SearchHitKind.Profile, t.Name, t.Subline, t.Name, null) : null;
         return Search(query!).FirstOrDefault();
     }
 
