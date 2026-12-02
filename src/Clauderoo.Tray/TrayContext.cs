@@ -922,9 +922,7 @@ sealed class TrayContext : ApplicationContext
             var report = await _gate.RunAsync(() => _pm.Add(name));
             UiWindows.RefreshProfilesList();
             RefreshProfiles();
-            var created = made.Provider == Providers.Login
-                ? $"Profile '{name}' created. Start a session in it to sign in."
-                : $"Profile '{name}' created. Open Profiles to set up {TrayText.ProviderName(made.Provider)} for it.";
+            var created = NewProfileModel.FollowUp(name, made.Provider, canOpenSettings: false);
             QueueNotices([created, .. report.Notices], now: true);
             Kick();
         }

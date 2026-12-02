@@ -31,21 +31,52 @@ internal partial class NewProfileDialog : ClauderooWindow
             };
             AutomationProperties.SetName(radio, c.Name);
             AutomationProperties.SetHelpText(radio, c.Description);
-            radio.Checked += (_, _) => Model.Provider = (string)radio.Tag;
+            radio.Checked += (_, _) => { Model.Provider = (string)radio.Tag; Update(); };
             Choices.Children.Add(radio);
         }
         NameBox.TextChanged += (_, _) => Update();
         CreateButton.Click += (_, _) =>
         {
             // Belt and braces: Create is disabled while the name is invalid; never close with a bad one.
-            if (Model.CanCreate) DialogResult = true;
+            if (Model.CanCreate) Finish(true);
         };
-        CancelButton.Click += (_, _) => DialogResult = false; // also Esc: IsCancel clicks it
+        CancelButton.Click += (_, _) => Finish(false); // also Esc: IsCancel clicks it
         Loaded += (_, _) => NameBox.Focus();
         Update();
     }
 
+    private bool _shownAsDialog; // set when the window opens modally: only then can DialogResult be set
+
+    protected override void OnContentRendered(EventArgs e)
+    {
+        base.OnContentRendered(e);
+        _shownAsDialog = System.Windows.Interop.ComponentDispatcher.IsThreadModal; // ShowDialog has pushed its modal state
+    }
+
+    // Esc cancels from anywhere in the window (the Cancel button's IsCancel does the same); handled here so it runs once.
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && !e.Handled)
+        {
+            e.Handled = true;
+            Finish(false);
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
+    private bool _finished;
+
+    private void Finish(bool ok)
+    {
+        if (_finished) return;
+        _finished = true;
+        if (_shownAsDialog) DialogResult = ok; // closes a window shown with ShowDialog
+        else Close(); // not shown as a dialog (a test)
+    }
+
     internal NewProfileModel Model { get; }
+    internal TextBlock ProviderNoteText => ProviderNote;
     internal TextBox NameField => NameBox;
     internal Button CreateAction => CreateButton;
     internal Button CancelAction => CancelButton;
@@ -59,6 +90,9 @@ internal partial class NewProfileDialog : ClauderooWindow
         Message.Text = string.IsNullOrEmpty(error) ? Model.Hint : error;
         Message.SetResourceReference(TextBlock.ForegroundProperty, string.IsNullOrEmpty(error) ? "Sub" : "Bad");
         CreateButton.IsEnabled = Model.CanCreate;
+        if (ProviderNote == null) return; // during InitializeComponent
+        ProviderNote.Text = Model.ProviderNote ?? "";
+        ProviderNote.Visibility = Model.ProviderNote == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>

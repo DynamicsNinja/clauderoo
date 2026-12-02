@@ -63,29 +63,75 @@ public class NewProfileDialogTests
     }
 
     [Fact]
-    public void EachProvider_CreatesSameConfigAsToday()
+    public void FollowUp_Login_StartASession_ForBothCallers()
     {
+        const string today = "Profile 'client-x' created. Start a session in it to sign in.";
+        Assert.Equal(today, NewProfileModel.FollowUp("client-x", Providers.Login, canOpenSettings: true));
+        Assert.Equal(today, NewProfileModel.FollowUp("client-x", Providers.Login, canOpenSettings: false));
+    }
+
+    [Theory]
+    [InlineData(Providers.Vertex, "Google Vertex AI")]
+    [InlineData(Providers.ApiKey, "API key")]
+    [InlineData(Providers.Token, "Claude token")]
+    public void FollowUp_OtherProviders_OpenSettingsInProfiles_PointToProfilesInTheTray(string provider, string shown)
+    {
+        Assert.Equal($"Profile 'client-x' created. Enter its {shown} details, then save.",
+            NewProfileModel.FollowUp("client-x", provider, canOpenSettings: true));
+        Assert.Equal($"Profile 'client-x' created. Open Profiles to set up {shown} for it.",
+            NewProfileModel.FollowUp("client-x", provider, canOpenSettings: false));
+    }
+
+    [Fact]
+    public void ChosenProvider_DoesNotChangeWhatIsCreated()
+    {
+        // The dialog only chooses; what is created is today's plain login profile (_pm.Add(name)) whatever was chosen.
+        var configs = new List<string>();
         foreach (var choice in NewProfileModel.Choices)
         {
             using var home = new TempHome();
             var pm = new ProfileManager(home.Paths, new FakeEnv(), () => new DateTime(2026, 11, 16, 10, 0, 0));
             pm.Init();
-            var m = new NewProfileModel(pm.Config.Profiles.Keys) { Name = "client-x", Provider = choice.Provider };
-            var made = m.Result!;
+            var made = new NewProfileModel(pm.Config.Profiles.Keys) { Name = "client-x", Provider = choice.Provider }.Result!;
             Assert.Equal(choice.Provider, made.Provider);
-
-            // The dialog only chooses; what is created is today's: _pm.Add(name), a plain login profile. The other
-            // sign-ins are set up afterwards in the Profiles window, where their secrets are entered.
             pm.Add(made.Name);
-            var entry = pm.Config.Profiles["client-x"];
-            Assert.False(entry.Home);
-            Assert.Null(entry.Provider);
-            Assert.Null(entry.Vertex);
-            Assert.Empty(entry.Env);
-            Assert.Empty(entry.Overrides);
-            Assert.Null(entry.StartDir);
+            var e = pm.Config.Profiles["client-x"];
+            Assert.False(e.Home);
+            Assert.Null(e.Provider);
+            Assert.Null(e.Vertex);
+            Assert.Empty(e.Env);
+            Assert.Empty(e.Overrides);
+            Assert.Null(e.StartDir);
+            configs.Add(System.Text.Json.JsonSerializer.Serialize(e));
         }
+        Assert.Single(configs.Distinct());
     }
+
+    [Fact]
+    public void ProviderNote_OnlyForNonLogin()
+    {
+        var m = new NewProfileModel([]);
+        Assert.Null(m.ProviderNote);
+        m.Provider = Providers.Vertex;
+        Assert.Equal("You'll enter the Google Vertex AI details after the profile is created.", m.ProviderNote);
+    }
+
+    [Fact]
+    public void ProviderNote_ShownInWindowForNonLogin() => Sta.RunWpf(() =>
+    {
+        var w = Shown();
+        try
+        {
+            var radios = w.ChoicePanel.Children.OfType<RadioButton>().ToList();
+            Assert.Equal(Visibility.Collapsed, w.ProviderNoteText.Visibility);
+            radios[3].IsChecked = true;
+            Assert.Equal(Visibility.Visible, w.ProviderNoteText.Visibility);
+            Assert.Equal("You'll enter the Claude token details after the profile is created.", w.ProviderNoteText.Text);
+            radios[0].IsChecked = true;
+            Assert.Equal(Visibility.Collapsed, w.ProviderNoteText.Visibility);
+        }
+        finally { w.Close(); }
+    });
 
     // ---------- window ----------
 
@@ -177,12 +223,24 @@ public class NewProfileDialogTests
     public void Esc_Cancels_NothingCreated() => Sta.RunWpf(() =>
     {
         var dlg = new NewProfileDialog(["personal"]) { Left = -20000, Top = -20000, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false };
+        var closedByEsc = false;
+        var keySent = false;
+        var esc_did_nothing = false;
+        dlg.Closed += (_, _) => closedByEsc = keySent;
         Dispatcher.CurrentDispatcher.BeginInvoke(() =>
         {
             dlg.NameField.Text = "client-x"; // even with a valid name typed
-            // Esc is the cancel button's key (IsCancel): clicking it is what the key does.
-            dlg.CancelAction.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            dlg.NameField.Focus();
+            var esc = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(dlg), 0, System.Windows.Input.Key.Escape)
+            { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+            keySent = true;
+            dlg.NameField.RaiseEvent(esc);
+            // If Esc did nothing the dialog is still open: close it so the test ends (and fails below).
+            Dispatcher.CurrentDispatcher.BeginInvoke(() => { if (dlg.IsVisible) { esc_did_nothing = true; dlg.Close(); } }, DispatcherPriority.Background);
         }, DispatcherPriority.Background);
         Assert.NotEqual(true, WpfHost.ShowDialog(dlg));
+        Assert.False(esc_did_nothing, "Esc closed the dialog");
+        Assert.True(closedByEsc);
     });
 }

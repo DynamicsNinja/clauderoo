@@ -53,6 +53,23 @@ internal sealed class NewProfileModel
         }
     }
 
+    /// <summary>The muted line under the choices: only a non-login choice needs details entered afterwards.</summary>
+    public string? ProviderNote => Provider == Providers.Login || string.IsNullOrEmpty(Provider)
+        ? null
+        : $"You'll enter the {TrayText.ProviderName(Provider)} details after the profile is created.";
+
+    /// <summary>
+    /// The message after a profile is created. A Claude login is signed in by starting a session (as today). Another
+    /// sign-in needs its details entered: where <paramref name="canOpenSettings"/> (the Profiles window) they are
+    /// opened on the new profile, otherwise (the tray) the person is pointed to Profiles.
+    /// </summary>
+    public static string FollowUp(string name, string provider, bool canOpenSettings) =>
+        provider == Providers.Login || string.IsNullOrEmpty(provider)
+            ? $"Profile '{name}' created. Start a session in it to sign in."
+            : canOpenSettings
+                ? $"Profile '{name}' created. Enter its {TrayText.ProviderName(provider)} details, then save."
+                : $"Profile '{name}' created. Open Profiles to set up {TrayText.ProviderName(provider)} for it.";
+
     public bool CanCreate => Error == null;
 
     /// <summary>The name and provider to create, or null while <see cref="CanCreate"/> is false.</summary>

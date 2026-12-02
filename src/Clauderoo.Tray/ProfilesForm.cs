@@ -1815,14 +1815,9 @@ sealed class ProfilesForm : Form
         var name = made.Name;
         var report = Write(() => _pm.Add(name));
         Reload(name);
-        if (made.Provider == Providers.Login)
-        {
-            ShowResult(report, $"Profile '{name}' created. Start a session in it to sign in.");
-            return;
-        }
         // Another sign-in: open its settings on the new profile, to be filled in and saved.
-        ChooseProvider(made.Provider);
-        ShowResult(report, $"Profile '{name}' created. Enter its {TrayText.ProviderName(made.Provider)} details, then save.");
+        if (made.Provider != Providers.Login) ChooseProvider(made.Provider);
+        ShowResult(report, NewProfileModel.FollowUp(name, made.Provider, canOpenSettings: true));
     }
 
     private const string ExportEnvWarning =
