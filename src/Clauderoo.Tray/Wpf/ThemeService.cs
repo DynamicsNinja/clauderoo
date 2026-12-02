@@ -26,7 +26,7 @@ internal static class ThemeService
 
     /// <summary>The token keys, all brushes. Each theme dictionary also has Radius, RadiusCorner and MonoFont.</summary>
     public static readonly string[] BrushKeys =
-        ["Bg", "Surf", "Surf2", "Bd", "Bd2", "Tx", "Strong", "Sub", "Mute", "Acc", "AccTx", "Sel", "SelTx", "Track", "Ok", "Warn", "Bad"];
+        ["Bg", "Surf", "Surf2", "Bd", "Bd2", "Tx", "Strong", "Sub", "Mute", "Acc", "AccTx", "Sel", "SelTx", "SelItemTx", "Track", "Ok", "Warn", "Bad"];
 
     private static ResourceDictionary? _tokens; // the token dictionary currently merged into the application's resources
     private static bool _watching;
@@ -177,6 +177,7 @@ internal static class ThemeService
         tokens["AccTx"] = SystemColors.HighlightTextBrush;
         tokens["Sel"] = SystemColors.HighlightBrush;
         tokens["SelTx"] = SystemColors.HighlightTextBrush;
+        tokens["SelItemTx"] = SystemColors.HighlightTextBrush;
         tokens["Track"] = SystemColors.GrayTextBrush;
         tokens["Ok"] = text;
         tokens["Warn"] = text;

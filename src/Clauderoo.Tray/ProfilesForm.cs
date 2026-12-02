@@ -566,7 +566,7 @@ sealed class ProfilesForm : Form
         _new.Click += (_, _) => Guard(NewProfile);
         _rename.Click += (_, _) => Guard(RenameProfile);
         _remove.Click += (_, _) => Guard(RemoveProfile);
-        _autoSwitch.Click += async (_, _) => await EditAutoSwitchAsync();
+        _autoSwitch.Click += (_, _) => EditAutoSwitch();
         _export.Click += (_, _) => Guard(ExportProfiles);
         _import.DropDownItems.AddRange([_importFile, _importLink]);
         _importFile.Click += (_, _) => Guard(ImportProfiles);
@@ -2222,38 +2222,19 @@ sealed class ProfilesForm : Form
     }
 
     /// <summary>
-    /// The Auto-switch dialog. Saved straight to the config inside the write gate (read, change and save in one go):
-    /// it doesn't touch the profile being edited. The tray then decides again with the new settings.
+    /// Auto-switch is a page of the new main window now ("auto-switch"): Save there writes inside the write gate, then
+    /// the tray decides again. This only opens it.
     /// </summary>
-    private async Task EditAutoSwitchAsync()
+    private void EditAutoSwitch()
     {
         try
         {
             ClearResult();
-            var cfg = _pm.Config;
-            var profiles = cfg.Profiles.Select(kv => (kv.Key, Providers.Of(kv.Value))).ToList();
-            if (AutoSwitchDialog.Edit(this, cfg.AutoSwitch ?? new AutoSwitchSettings(), profiles) is not { } edited) return;
-            _autoSwitch.Enabled = false; // no second dialog while this save waits its turn
-            try
+            UiWindows.ShowAutoSwitch(() => new ShellServices(_pm)
             {
-                await RunWriteAsync(() =>
-                {
-                    // Read again inside the config lock: the tray or the CLI may have changed it while the dialog was open.
-                    ConfigStore.Update(_pm.Paths, fresh =>
-                    {
-                        edited.Extra = fresh.AutoSwitch?.Extra; // fields this version doesn't know survive the save
-                        fresh.AutoSwitch = edited;
-                    });
-                    return true;
-                });
-            }
-            finally
-            {
-                if (!IsDisposed) _autoSwitch.Enabled = true;
-            }
-            if (IsDisposed) return;
-            SetResult(TrayText.AutoSwitchSummary(edited), SystemColors.ControlText);
-            _autoSwitchChanged?.Invoke();
+                Usage = _usageView, Gate = _gate, StartSession = _startSession, ShowProblems = _showProblems,
+                AutoSwitchChanged = _autoSwitchChanged,
+            });
         }
         catch (Exception e)
         {

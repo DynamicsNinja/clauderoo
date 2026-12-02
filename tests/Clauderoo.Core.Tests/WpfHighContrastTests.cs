@@ -91,8 +91,8 @@ public class WpfHighContrastTests
                     selStates.Add(state);
                     var foreground = setters.LastOrDefault(IsForeground);
                     Assert.True(foreground != null, $"{state}: a Sel background with no foreground set");
-                    Assert.True(Equals(DynamicKey(foreground!.Value), "SelTx"),
-                        $"{state}: text on Sel is {DynamicKey(foreground.Value) ?? foreground.Value}, not SelTx");
+                    Assert.True(Equals(DynamicKey(foreground!.Value), "SelTx") || Equals(DynamicKey(foreground.Value), "SelItemTx"),
+                        $"{state}: text on Sel is {DynamicKey(foreground.Value) ?? foreground.Value}, not SelTx or SelItemTx");
                 }
             }
             // The scan found the Sel state there is today (LabelPill); a new one is checked the same way.
