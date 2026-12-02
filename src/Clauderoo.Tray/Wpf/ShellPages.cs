@@ -1,0 +1,177 @@
+using Clauderoo.Core;
+
+namespace Clauderoo.Tray;
+
+/// <summary>
+/// A page of the main window: a profile tab (Account, Folders, Environment, Sharing) or an app page (Folders &amp;
+/// launcher, Conversations, Auto-switch, Settings). Implemented by a WPF <c>UserControl</c> in Wpf/Pages, which the
+/// window hosts as is (so the class must be a <see cref="System.Windows.FrameworkElement"/>).
+/// <para>
+/// The shell (<see cref="MainShellModel"/>) makes a new page each time it's shown, calls <see cref="Load"/> once with
+/// the profile (null for an app page), and shows Save and Revert in its footer while <see cref="IsDirty"/>. Before it
+/// leaves a dirty page (another profile, tab or page, or closing the window) it asks today's "Save changes to x?":
+/// Yes calls <see cref="Save"/> (and stays when it returns false), No calls <see cref="Revert"/>.
+/// </para>
+/// </summary>
+internal interface IShellPage
+{
+    /// <summary>The page's name: an app page's header, and the "Save changes to …?" question on an app page.</summary>
+    string Title { get; }
+
+    /// <summary>True while the page holds edits that aren't saved. Raise <see cref="DirtyChanged"/> when it changes.</summary>
+    bool IsDirty { get; }
+
+    /// <summary>Fills the page for <paramref name="profile"/> (null: an app page). Called once, after construction.</summary>
+    void Load(string? profile);
+
+    /// <summary>Saves the edits; false (after showing why) when nothing was saved. Clean afterwards on success.</summary>
+    bool Save();
+
+    /// <summary>Throws the edits away: the page shows what is saved again.</summary>
+    void Revert();
+
+    /// <summary>Raised when <see cref="IsDirty"/> may have changed.</summary>
+    event Action? DirtyChanged;
+}
+
+/// <summary>
+/// What pages need from the tray: the profile manager, the usage readings, the write gate and the tray's actions.
+/// The tray builds one for the main window (<see cref="MainWindow"/>), which hands it to <see cref="ShellPages"/>;
+/// a page test builds its own and passes it to the page's constructor.
+/// </summary>
+internal sealed class ShellServices(ProfileManager pm)
+{
+    public ProfileManager Pm { get; } = pm;
+
+    /// <summary>The tray's usage readings and Refresh; null: usage says nothing is known yet.</summary>
+    public UsageView? Usage { get; init; }
+
+    /// <summary>The tray's write gate: the window's writes take turns with the tray's (syncs, auto-switch).</summary>
+    public WriteGate? Gate { get; init; }
+
+    /// <summary>Starts a session of the profile (the tray's Start; throws plain words when it fails).</summary>
+    public Action<string> StartSession { get; init; } = _ => { };
+
+    /// <summary>
+    /// Pages call this after they saved something right away (a folder added, sharing changed, a start folder): the
+    /// window reads the profiles again and updates the sidebar, the header and the tab captions and counts. The page
+    /// shown, and any unsaved edits on it, stay. The main window sets it; it's a no-op for a page on its own.
+    /// </summary>
+    public Action ProfilesChanged { get; set; } = () => { };
+
+    /// <summary>
+    /// A profile's last setup check for the sidebar's badge (null: none). T10 supplies it; until then there is none.
+    /// </summary>
+    public Func<ProfileInfo, ShellCheck?>? LastCheck { get; set; }
+
+    /// <summary>
+    /// Called before a profile's folder moves (Rename, Remove), with its name: T10 stops a setup check running in it,
+    /// as the old window did (StopCheckAndWait).
+    /// </summary>
+    public Action<string>? BeforeProfileMoves { get; set; }
+
+    /// <summary>
+    /// Called after a rename succeeded, with the old and the new name: T10 re-keys its setup-check records, as the old
+    /// window did (LastChecks).
+    /// </summary>
+    public Action<string, string>? AfterProfileRenamed { get; set; }
+
+    private Func<string?, IReadOnlyList<RunningSession>?>? _tryRunning;
+
+    /// <summary>
+    /// The clauderoo-started sessions running (of one profile, or all with null); null when that can't be told right
+    /// now. Default <see cref="SessionTracker.TryRunning"/>, under its machine-wide lock; tests give their own.
+    /// </summary>
+    public Func<string?, IReadOnlyList<RunningSession>?> TryRunning
+    {
+        get => _tryRunning ?? (name => Pm.Sessions.TryRunning(name));
+        init => _tryRunning = value;
+    }
+
+    /// <summary>Opens the tray's Problems window; null: a result lists problem titles only.</summary>
+    public Action? ShowProblems { get; init; }
+
+    /// <summary>Called after the Auto-switch settings were saved (the tray decides again).</summary>
+    public Action? AutoSwitchChanged { get; init; }
+
+    /// <summary>Runs the CLI hidden (folder launches), as the launcher and desktop shortcuts do.</summary>
+    public Func<IReadOnlyList<string>, (int Code, string Err)> RunCli { get; init; } = ShortcutLaunch.RunCliHidden;
+
+    public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
+
+    public Func<string, bool> DirExists { get; init; } = Directory.Exists;
+
+    /// <summary>A write on a worker thread, waiting its turn in the tray's write gate (the window never blocks).</summary>
+    public Task<T> RunWriteAsync<T>(Func<T> write) => Gate != null ? Gate.RunAsync(write) : Task.Run(write);
+
+    /// <summary>
+    /// A write on the UI thread inside the tray's write gate. The gate is only tried, never waited on: while another
+    /// write runs (a sync, an automatic switch) this throws <see cref="TrayText.Busy"/>, shown as a message.
+    /// </summary>
+    public T Write<T>(Func<T> write)
+    {
+        if (Gate == null) return write();
+        using var held = Gate.TryEnter() ?? throw new ClauderooException(TrayText.Busy);
+        return write();
+    }
+
+    public void Write(Action write) => Write(() => { write(); return true; });
+}
+
+/// <summary>
+/// The main window's pages, by key. <b>Each later task replaces one line</b> in <see cref="Tabs"/> or
+/// <see cref="Pages"/>, from <c>new PlaceholderPage(…)</c> to its own page:
+/// <code>["env"] = () => new EnvironmentPage(Services),</code>
+/// A page gets the tray's services through its constructor (<see cref="Services"/>, set by the main window).
+/// </summary>
+internal static class ShellPages
+{
+    /// <summary>The profile tabs, in the order the window shows them.</summary>
+    public static readonly IReadOnlyList<string> ProfileTabKeys = ["account", "folders", "env", "sharing"];
+
+    /// <summary>The app pages, in the order the sidebar shows them.</summary>
+    public static readonly IReadOnlyList<string> AppPageKeys = ["folders-launcher", "conversations", "auto-switch", "settings"];
+
+    /// <summary>The services the pages are made with; the main window sets them when it's created.</summary>
+    public static ShellServices? Services { get; set; }
+
+    private static ShellServices S =>
+        Services ?? throw new InvalidOperationException("ShellPages.Services isn't set: the main window sets it.");
+
+    private static readonly Dictionary<string, Func<IShellPage>> Tabs = new(StringComparer.Ordinal)
+    {
+        ["account"] = () => new AccountPage(S),
+        ["folders"] = () => new PlaceholderPage("Folders"),
+        ["env"] = () => new PlaceholderPage("Environment"),
+        ["sharing"] = () => new PlaceholderPage("Sharing"),
+    };
+
+    private static readonly Dictionary<string, Func<IShellPage>> Pages = new(StringComparer.Ordinal)
+    {
+        ["folders-launcher"] = () => new PlaceholderPage("Folders & launcher"),
+        ["conversations"] = () => new PlaceholderPage("Conversations"),
+        ["auto-switch"] = () => new PlaceholderPage("Auto-switch"),
+        ["settings"] = () => new PlaceholderPage("Settings"),
+    };
+
+    /// <summary>Makes the profile tab <paramref name="key"/>: "account", "folders", "env" or "sharing".</summary>
+    public static Func<IShellPage> ProfileTab(string key) =>
+        Tabs.TryGetValue(key, out var make) ? make : throw new ArgumentException($"No profile tab '{key}'.", nameof(key));
+
+    /// <summary>Makes the app page <paramref name="key"/>: "folders-launcher", "conversations", "auto-switch" or "settings".</summary>
+    public static Func<IShellPage> AppPage(string key) =>
+        Pages.TryGetValue(key, out var make) ? make : throw new ArgumentException($"No app page '{key}'.", nameof(key));
+
+    /// <summary>True for an app page's key (the rest are profile tabs).</summary>
+    public static bool IsAppPage(string key) => Pages.ContainsKey(key);
+
+    /// <summary>The sidebar's name for an app page.</summary>
+    public static string AppPageTitle(string key) => key switch
+    {
+        "folders-launcher" => "Folders & launcher",
+        "conversations" => "Conversations",
+        "auto-switch" => "Auto-switch",
+        "settings" => "Settings",
+        _ => throw new ArgumentException($"No app page '{key}'.", nameof(key)),
+    };
+}
