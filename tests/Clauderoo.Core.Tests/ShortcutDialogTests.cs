@@ -639,6 +639,8 @@ public class ShortcutDialogTests : IDisposable
     [Theory]
     [InlineData(System.Windows.Input.Key.Right)]
     [InlineData(System.Windows.Input.Key.Down)]
+    [InlineData(System.Windows.Input.Key.Left)]
+    [InlineData(System.Windows.Input.Key.Up)]
     public void ArrowKeys_MoveTheChosenTileAndDot_AndUpdateThePreview(System.Windows.Input.Key key) => Sta.RunWpf(() =>
     {
         var dlg = Make(_app);
@@ -668,6 +670,69 @@ public class ShortcutDialogTests : IDisposable
             Assert.NotEqual(colour, dlg.ColourForTest);
             Assert.Same(dlg.SelectedDotForTest, System.Windows.Input.Keyboard.FocusedElement);
             Assert.NotSame(before, dlg.PreviewSourceForTest);
+        }
+        finally { dlg.Close(); }
+    });
+
+    [Fact]
+    public void ArrowKeys_WrapRound_AtEitherEnd() => Sta.RunWpf(() =>
+    {
+        var dlg = Make(_app);
+        WpfHost.ShowModeless(dlg, Backdrop.None);
+        try
+        {
+            Sta.DoEvents();
+            dlg.Activate();
+            var pictures = ShortcutIcons.Pictures.ToList();
+            dlg.PictureForTest = pictures[^1].Id; // the last tile
+            var tile = dlg.SelectedTileForTest!;
+            System.Windows.Input.Keyboard.Focus(tile);
+            PressKey(tile, System.Windows.Input.Key.Right);
+            Sta.DoEvents();
+            Assert.Null(dlg.PictureForTest); // round to the first tile: the app icon
+            Assert.Same(dlg.SelectedTileForTest, System.Windows.Input.Keyboard.FocusedElement);
+
+            PressKey(dlg.SelectedTileForTest!, System.Windows.Input.Key.Left);
+            Sta.DoEvents();
+            Assert.Equal(pictures[^1].Id, dlg.PictureForTest); // and back round to the last
+
+            var colours = ShortcutIcons.Colors.ToList();
+            dlg.ColourForTest = colours[0].Id;
+            var dot = dlg.SelectedDotForTest!;
+            System.Windows.Input.Keyboard.Focus(dot);
+            PressKey(dot, System.Windows.Input.Key.Up);
+            Sta.DoEvents();
+            Assert.Equal(colours[^1].Id, dlg.ColourForTest);
+            PressKey(dlg.SelectedDotForTest!, System.Windows.Input.Key.Down);
+            Sta.DoEvents();
+            Assert.Equal(colours[0].Id, dlg.ColourForTest);
+            Assert.Same(dlg.SelectedDotForTest, System.Windows.Input.Keyboard.FocusedElement);
+        }
+        finally { dlg.Close(); }
+    });
+
+    [Fact]
+    public void ArrowKeys_SkipADisabledDot() => Sta.RunWpf(() =>
+    {
+        var dlg = Make(_app);
+        dlg.PictureForTest = "code"; // the dots are enabled with a picture
+        WpfHost.ShowModeless(dlg, Backdrop.None);
+        try
+        {
+            Sta.DoEvents();
+            dlg.Activate();
+            var colours = ShortcutIcons.Colors.ToList();
+            dlg.ColourForTest = colours[0].Id;
+            var dots = ((System.Windows.Controls.Panel)dlg.FindName("Swatches")).Children.OfType<System.Windows.Controls.RadioButton>().ToList();
+            dots[1].IsEnabled = false;
+            System.Windows.Input.Keyboard.Focus(dots[0]);
+            PressKey(dots[0], System.Windows.Input.Key.Right);
+            Sta.DoEvents();
+            Assert.Equal(colours[2].Id, dlg.ColourForTest);
+            Assert.Same(dots[2], System.Windows.Input.Keyboard.FocusedElement);
+            PressKey(dots[2], System.Windows.Input.Key.Left);
+            Sta.DoEvents();
+            Assert.Equal(colours[0].Id, dlg.ColourForTest);
         }
         finally { dlg.Close(); }
     });

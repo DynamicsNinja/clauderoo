@@ -302,9 +302,24 @@ public class SmallDialogTests
         Assert.Equal(McpRegistration.Command(), dlg.CommandText);
         Assert.Contains(McpRegistration.Explanation, dlg.ExplanationText);
         Assert.True(dlg.Command.IsReadOnly);
-        // A box that accepted Return would swallow Enter, and the default Copy button would never get it.
-        Assert.False(dlg.Command.AcceptsReturn);
         Assert.Equal("Command to run", Name(dlg.Command));
+    });
+
+    [Fact]
+    public void UseFromClaude_EnterInTheCommandBox_Copies() => Run(() =>
+    {
+        // A box that took Return would swallow Enter, and the default Copy button would never get it.
+        string? copied = null;
+        var dlg = new UseFromClaudeDialog("cmd text", s => { copied = s; return true; });
+        MainShellTests.Show(dlg);
+        try
+        {
+            MainShellTests.FocusIn(dlg, dlg.Command);
+            MainShellTests.Press(System.Windows.Input.Key.Enter);
+            Assert.Equal("cmd text", copied);
+            Assert.Contains("Copied", dlg.StatusText);
+        }
+        finally { dlg.Close(); }
     });
 
     [Fact]

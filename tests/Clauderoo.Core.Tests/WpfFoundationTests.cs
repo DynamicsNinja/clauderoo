@@ -239,6 +239,33 @@ public class WpfFoundationTests
         }
     });
 
+    [Fact]
+    public void ThemeService_HighContrast_KeepsTheSystemAccent() => Sta.RunWpf(() =>
+    {
+        // Outside high contrast WPF-UI's accent is our Acc; in high contrast it's the system's (ApplySystemAccent), and the
+        // three accent brushes aren't pinned to Acc.
+        var saved = ThemeService.HighContrast;
+        try
+        {
+            ThemeService.HighContrast = () => false;
+            ThemeService.Apply(AppTheme.Dark);
+            Assert.Equal(Hex("#d9734a"), (Color)WpfApplication.Current.FindResource("SystemAccentColor"));
+
+            ThemeService.HighContrast = () => true;
+            ThemeService.Refresh();
+            var system = Wpf.Ui.Appearance.ApplicationAccentColorManager.GetColorizationColor();
+            Assert.Equal(system, (Color)WpfApplication.Current.FindResource("SystemAccentColor"));
+            var acc = WpfApplication.Current.FindResource("Acc");
+            foreach (var key in ThemeService.AccentBrushKeys)
+                Assert.NotSame(acc, WpfApplication.Current.FindResource(key));
+        }
+        finally
+        {
+            ThemeService.HighContrast = saved;
+            ThemeService.Refresh();
+        }
+    });
+
     [Theory]
     [InlineData(AppTheme.Light)]
     [InlineData(AppTheme.Dark)]

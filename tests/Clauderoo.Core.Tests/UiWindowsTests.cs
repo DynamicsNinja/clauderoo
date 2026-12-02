@@ -198,4 +198,61 @@ public class UiWindowsTests
             UiWindows.Main = null;
         }
     });
+
+    [Fact]
+    public void ShowMain_AfterTheMainWindowClosed_OpensANewVisibleOne() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        UiWindows.Init(new ShellServices(pm) { TryRunning = _ => [] });
+        try
+        {
+            UiWindows.ShowMain(null, "settings", () => true);
+            Sta.DoEvents();
+            var first = Assert.IsType<MainWindow>(UiWindows.Main);
+            first.Close();
+            Sta.DoEvents();
+            Assert.Null(UiWindows.Main);
+
+            UiWindows.ShowMain(null, "settings", () => true);
+            Sta.DoEvents();
+            var second = Assert.IsType<MainWindow>(UiWindows.Main);
+            Assert.NotSame(first, second);
+            Assert.True(second.IsVisible);
+            Assert.Equal("settings", second.Model.PageKey);
+        }
+        finally { Close(); }
+    });
+
+    [Fact]
+    public void NewProfileInMain_AsksInTheOpenWindow_CancelDoesNothing_ANameIsCreatedAndSelected() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        UiWindows.Main = null;
+        Assert.False(UiWindows.NewProfileInMain()); // no window: the tray opens its own dialog
+
+        var (w, _, prompts) = FakeMain(pm);
+        try
+        {
+            w.Open("work");
+            Sta.DoEvents();
+
+            // Cancelled (null): nothing is made, the profile shown stays.
+            prompts.NewResult = null;
+            Assert.True(UiWindows.NewProfileInMain());
+            Assert.Equal(["personal", "work"], prompts.NewAsks.Single());
+            Assert.Equal(["personal", "work"], pm.List().Select(p => p.Name));
+            Assert.Equal("work", w.Model.SelectedProfile);
+
+            // A name: the profile is made and shown.
+            prompts.NewResult = new NewProfileResult("ci", Providers.Login);
+            Assert.True(UiWindows.NewProfileInMain());
+            Sta.DoEvents();
+            Assert.Contains("ci", pm.List().Select(p => p.Name));
+            Assert.Equal("ci", w.Model.SelectedProfile);
+            Assert.Contains("ci", w.Model.Profiles.Select(p => p.Name));
+        }
+        finally { Close(); }
+    });
 }

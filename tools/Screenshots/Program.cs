@@ -287,12 +287,17 @@ static class Renderer
                 var w = new MainWindow(new ShellServices(world.Pm)
                 {
                     Usage = world.Usage, TryRunning = _ => [], RunCli = _ => (0, ""), DirExists = _ => true,
-                });
+                })
+                { Height = 1000 }; // taller than the usual 640, so the whole checklist is in the picture
                 ShootWpf(w, $"check-setup-progress-{suffix}.png", () =>
                 {
                     w.Open("work", "account");
                     Pump(() => false, 400);
-                    if (w.Model.Page is AccountPage page) page.RunCheck();
+                    if (w.Model.Page is AccountPage page)
+                    {
+                        page.CheckList.MaxContentHeight = 440; // every row, not the first ones and a scrollbar
+                        page.RunCheck();
+                    }
                     Pump(() => false, 1500);
                 }, scale);
             }
