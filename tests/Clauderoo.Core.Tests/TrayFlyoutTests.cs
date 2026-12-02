@@ -833,6 +833,78 @@ public class TrayFlyoutTests
         }
     }
 
+    // ---------- T17: the tray's entry points open the one main window ----------
+
+    [Fact]
+    public void Tray_ManageProfiles_ProfileSettings_Settings_Conversations_ShareTheOneMainWindow() => Sta.RunWpf(() =>
+    {
+        WithTray(context =>
+        {
+            // The services were made once, at start, and set in one place (the shell's pages use the same ones).
+            var services = Assert.IsType<ShellServices>(UiWindows.ServicesForTest);
+            Assert.Same(services, ShellPages.Services);
+            Assert.Same(services, Private(context, "_services"));
+            Assert.Same(Private(context, "_gate"), services.Gate);
+            Assert.Same(Private(context, "_usage"), services.Usage);
+            var actions = (TrayMenuActions)typeof(TrayContext).GetMethod("MenuActions", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(context, null)!;
+            try
+            {
+                actions.ShowProfiles(); // Manage profiles…
+                Sta.DoEvents();
+                var w = Assert.IsType<MainWindow>(UiWindows.Main);
+                Assert.Equal("personal", w.Model.SelectedProfile);
+
+                Assert.True(w.Model.SelectTab("folders"));
+                actions.ProfileSettings("personal"); // a tile's ⋯ Profile settings…: its Account tab
+                Sta.DoEvents();
+                Assert.Same(w, UiWindows.Main);
+                Assert.Equal(("personal", "account"), (w.Model.SelectedProfile, w.Model.TabKey));
+
+                actions.OpenSettings();
+                Sta.DoEvents();
+                Assert.Same(w, UiWindows.Main);
+                Assert.Equal("settings", w.Model.PageKey);
+
+                actions.ContinueConversation();
+                Sta.DoEvents();
+                Assert.Same(w, UiWindows.Main);
+                Assert.Equal("conversations", w.Model.PageKey);
+            }
+            finally
+            {
+                UiWindows.Main?.Close();
+                UiWindows.Main = null;
+            }
+        }, withProfile: true);
+    });
+
+    [Fact]
+    public void Tray_HandEditedTheme_RaisesConfigChanged_ForTheOpenPages() => Sta.RunWpf(() =>
+    {
+        WithTray(context =>
+        {
+            var services = (ShellServices)Private(context, "_services");
+            var raised = 0;
+            services.ConfigChanged += () => raised++;
+            var sync = typeof(TrayContext).GetMethod("SyncOnOpen", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var cfg = ConfigStore.Load(HomeOf(context))!;
+            var before = ThemeService.Setting;
+            try
+            {
+                cfg.Theme = before == AppTheme.Dark ? "light" : "dark"; // as a hand edit of config.json
+                sync.Invoke(context, [cfg]);
+                Assert.Equal(1, raised);
+                sync.Invoke(context, [cfg]); // nothing changed since
+                Assert.Equal(1, raised);
+            }
+            finally { ThemeService.Apply(before); }
+        }, withProfile: true);
+    });
+
+    private static object Private(TrayContext c, string field) =>
+        typeof(TrayContext).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c)!;
+
     /// <summary>A tray on a throwaway home (as the start-time measurement runs it), its flyout off screen.</summary>
     private static void WithTray(Action<TrayContext> body, bool withProfile = false)
     {

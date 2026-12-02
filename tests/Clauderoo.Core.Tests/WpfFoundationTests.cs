@@ -469,6 +469,36 @@ public class WpfFoundationTests
         Assert.All(windows, t => Assert.True(t.IsSubclassOf(typeof(ClauderooWindow)), $"{t.Name} must derive from ClauderooWindow"));
     }
 
+    [Fact]
+    public void NoWinFormsWindowsRemain()
+    {
+        // T17: every window is WPF now. WinForms stays for the NotifyIcon, its menu and the message loop only: no Form
+        // subclass is left in the tray (its hidden owner is a NativeWindow, not a Form), and no other WinForms control.
+        var tray = typeof(TrayContext).Assembly.GetTypes();
+        Assert.Empty(tray.Where(t => typeof(Form).IsAssignableFrom(t)).Select(t => t.FullName));
+        Assert.Empty(tray.Where(t => typeof(Control).IsAssignableFrom(t)).Select(t => t.FullName));
+        Assert.Contains(tray, t => t.IsSubclassOf(typeof(NativeWindow)) && t.DeclaringType == typeof(TrayContext)); // the owner
+    }
+
+    [Fact]
+    public void NoSystemMessageBoxInTheTray()
+    {
+        // Every message box in the tray is the themed one (Themed.Message.Show), never WinForms' or WPF's MessageBox
+        // (under any alias: WpfMessageBox.Show is caught too).
+        var repo = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(repo, "clauderoo.slnx"))) repo = Path.GetDirectoryName(repo.TrimEnd('\\'))
+            ?? throw new InvalidOperationException("clauderoo.slnx not found above the test folder.");
+        var tray = Path.Combine(repo, "src", "Clauderoo.Tray");
+        var found = Directory.EnumerateFiles(tray, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) &&
+                        !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))
+            .SelectMany(f => File.ReadLines(f).Select((line, i) => (f, i, line)))
+            .Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.line, @"MessageBox\s*\.\s*Show\s*\(") && !x.line.TrimStart().StartsWith("///"))
+            .Select(x => $"{Path.GetRelativePath(tray, x.f)}:{x.i + 1}: {x.line.Trim()}")
+            .ToList();
+        Assert.Empty(found);
+    }
+
     private static T FindVisual<T>(System.Windows.DependencyObject root) where T : System.Windows.DependencyObject =>
         TryFind<T>(root) ?? throw new InvalidOperationException($"No {typeof(T).Name} under {root}.");
 
