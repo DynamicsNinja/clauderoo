@@ -244,6 +244,63 @@ public class SharingDialogTests
     }
 
     [Fact]
+    public void Tab_GoesThroughTheActions_ThenClose() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _ = home;
+        var dlg = new SharingDialog(pm, "work", Inline);
+        WpfWindowTestUtil.ShowOffScreen(dlg);
+        try
+        {
+            var order = WpfWindowTestUtil.TabButtons((System.Windows.UIElement)dlg.FindName("Items"));
+            Assert.Equal(["_Own", "_Choose what's shared…", "Close"], order); // Share again is off for a shared item
+        }
+        finally { dlg.Close(); }
+    });
+
+    [Fact]
+    public void Picker_EveryCheckBoxIsATabStop_AndSpaceTicksIt() => Sta.RunWpf(() =>
+    {
+        var p = ExclusionPicker.CreateForTest("skills", ["a", "b", "c"], ["b"]);
+        WpfWindowTestUtil.ShowOffScreen(p);
+        try
+        {
+            var boxes = Descendants<System.Windows.Controls.CheckBox>(p).ToList();
+            Assert.Equal(3, boxes.Count);
+            Assert.All(boxes, b => Assert.True(b.Focusable && b.IsTabStop));
+            boxes[0].Focus();
+            boxes[0].MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next));
+            Assert.Same(boxes[1], System.Windows.Input.FocusManager.GetFocusedElement(p));
+            boxes[1].MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next));
+            Assert.Same(boxes[2], System.Windows.Input.FocusManager.GetFocusedElement(p));
+
+            Assert.False(boxes[1].IsChecked); // "b" is left out
+            boxes[1].Focus();
+            WpfWindowTestUtil.PressKey(boxes[1], System.Windows.Input.Key.Space);
+            Assert.True(boxes[1].IsChecked);
+            Assert.Empty(p.Excluded);
+
+            WpfWindowTestUtil.PressKey(boxes[0], System.Windows.Input.Key.Space);
+            Assert.Equal(["a"], p.Excluded);
+        }
+        finally { p.Close(); }
+    });
+
+    [Fact]
+    public void Picker_OkAndCancelAreDefaultAndCancel() => Sta.RunWpf(() =>
+    {
+        var p = ExclusionPicker.CreateForTest("skills", ["a"], []);
+        WpfWindowTestUtil.ShowOffScreen(p);
+        try
+        {
+            var buttons = Descendants<System.Windows.Controls.Button>(p).Where(b => b.Content is string).ToList();
+            Assert.True(buttons.Single(b => (string)b.Content == "OK").IsDefault);
+            Assert.True(buttons.Single(b => (string)b.Content == "Cancel").IsCancel);
+        }
+        finally { p.Close(); }
+    });
+
+    [Fact]
     public void Text_PluginsSayTurnedOff()
     {
         var s = new SharedItemStatus("plugins", SharedKind.Folder, ShareState.Excluding, ["x@m", "y@m"], true, true);

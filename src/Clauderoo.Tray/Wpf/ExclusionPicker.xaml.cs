@@ -23,6 +23,7 @@ internal partial class ExclusionPicker : ClauderooWindow
     private ExclusionPicker(string help, string item, IReadOnlyList<string> inHome, IReadOnlyList<string> excluded)
     {
         InitializeComponent();
+        WindowIcons.Apply(this, Bar);
         Title = Bar.Title = $"Choose what's shared: {item}";
         System.Windows.Automation.AutomationProperties.SetName(Entries, item);
 

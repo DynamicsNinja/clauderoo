@@ -39,6 +39,7 @@ internal partial class ProblemsForm : ClauderooWindow
         _fix = fix;
         _openProfiles = openProfiles;
         InitializeComponent();
+        WindowIcons.Apply(this, Bar);
         List.ItemsSource = _rows;
         Closed += (_, _) => _disposed = true;
         SetProblems([]);
@@ -189,6 +190,20 @@ internal partial class ProblemsForm : ClauderooWindow
 
     internal static string CopyText(Problem p) =>
         p.Title + (p.Profile.Length > 0 ? $"\r\nProfile: {p.Profile}" : "") + "\r\nWhat clauderoo saw:\r\n" + p.Detail;
+
+    // Close and Esc: IsCancel only works for ShowDialog, and this window is shown modeless.
+    private void OnClose(object sender, RoutedEventArgs e) => Close();
+
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && !e.Handled)
+        {
+            e.Handled = true;
+            Close();
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
 
     // ---- what UiWindows asks of an open window ----
 

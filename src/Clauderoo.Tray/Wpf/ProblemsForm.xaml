@@ -37,7 +37,7 @@
     </Window.Resources>
 
     <DockPanel TextElement.Foreground="{DynamicResource Tx}">
-        <ui:TitleBar DockPanel.Dock="Top" Title="clauderoo — Problems" ShowMaximize="False" />
+        <ui:TitleBar x:Name="Bar" DockPanel.Dock="Top" Title="clauderoo — Problems" ShowMaximize="False" />
         <Grid Margin="20,8,20,20">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />   <!-- summary -->
@@ -122,9 +122,9 @@
             </StackPanel>
 
             <DockPanel Grid.Row="7" Margin="0,16,0,0" LastChildFill="False">
-                <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Content="Close" IsCancel="True" MinWidth="80" />
                 <Button x:Name="ManageButton" DockPanel.Dock="Left" Style="{StaticResource TextLink}" Content="Open Manage profiles"
                         VerticalAlignment="Center" Click="OnManage" />
+                <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Content="Close" IsCancel="True" MinWidth="80" Click="OnClose" />
             </DockPanel>
         </Grid>
     </DockPanel>

@@ -64,13 +64,13 @@
             </Grid>
 
             <DockPanel Grid.Row="3" LastChildFill="False" Margin="0,12,0,0">
-                <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Content="Close" IsCancel="True" MinWidth="80" />
                 <Button x:Name="OwnButton" DockPanel.Dock="Left" Style="{StaticResource SubtleButton}" Content="_Own" MinWidth="80"
                         Margin="0,0,8,0" Click="OnOwnClick" />
                 <Button x:Name="ShareButton" DockPanel.Dock="Left" Style="{StaticResource SubtleButton}" Content="_Share again"
                         Margin="0,0,8,0" Click="OnShareClick" />
                 <Button x:Name="ChooseButton" DockPanel.Dock="Left" Style="{StaticResource SubtleButton}"
                         Content="_Choose what's shared…" Click="OnChooseClick" />
+                <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Content="Close" IsCancel="True" MinWidth="80" />
             </DockPanel>
         </Grid>
     </DockPanel>

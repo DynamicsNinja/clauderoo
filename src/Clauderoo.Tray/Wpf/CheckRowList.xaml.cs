@@ -17,6 +17,7 @@ namespace Clauderoo.Tray;
 /// up to <see cref="MaxContentHeight"/>, then it scrolls. Each row's accessible name, and Copy (Ctrl+C or the context
 /// menu), is the CLI line from <see cref="CheckItemFormatter"/>.
 /// </summary>
+// Takes its rows by push: call SetItems(model) (or SetItems(items, live)) whenever the model changes; it does not bind.
 internal partial class CheckRowList : WpfControls.UserControl
 {
     private readonly ObservableCollection<CheckRow> _rows = [];

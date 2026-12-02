@@ -63,6 +63,7 @@ internal partial class RemovedProfilesDialog : ClauderooWindow
         _list = list;
         _purge = purge;
         InitializeComponent();
+        WindowIcons.Apply(this, Bar);
         List.ItemsSource = _rows;
         Closing += (_, e) => { if (_busy) e.Cancel = true; }; // a delete is running
         Closed += (_, _) => _closed = true;

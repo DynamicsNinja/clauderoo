@@ -26,6 +26,7 @@ internal partial class DoctorForm : ClauderooWindow
     {
         _run = run;
         InitializeComponent();
+        WindowIcons.Apply(this, Bar);
         Loaded += (_, _) => Start();
         Closed += OnClosed;
     }
@@ -82,7 +83,22 @@ internal partial class DoctorForm : ClauderooWindow
     {
         _disposed = true;
         _cts?.Cancel();
+        _cts?.Dispose();
         _seq++;
+    }
+
+    // Close and Esc: IsCancel only works for ShowDialog, and this window is shown modeless.
+    private void OnClose(object sender, RoutedEventArgs e) => Close();
+
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && !e.Handled)
+        {
+            e.Handled = true;
+            Close();
+            return;
+        }
+        base.OnPreviewKeyDown(e);
     }
 
     // ---- what UiWindows asks of an open window ----
@@ -96,7 +112,6 @@ internal partial class DoctorForm : ClauderooWindow
         if (_disposed) return;
         try { Close(); }
         catch (InvalidOperationException) { /* already closing */ }
-        _cts?.Dispose();
     }
 
     /// <summary>Shows the window, restoring and bringing it to the front.</summary>

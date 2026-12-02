@@ -217,4 +217,41 @@ public class ProblemsFormTests
         Assert.True(w.IsDisposed);
         Assert.False(w.Visible);
     });
+
+    [Fact]
+    public void CloseButton_ClosesTheModelessWindow() => Sta.RunWpf(() =>
+    {
+        var w = Make();
+        w.SetProblems([Fixable]);
+        ShowOffScreen(w);
+        Click((System.Windows.Controls.Button)w.FindName("CloseButton"));
+        Assert.True(w.IsDisposed);
+        Assert.False(w.IsVisible);
+    });
+
+    [Fact]
+    public void Escape_ClosesTheModelessWindow() => Sta.RunWpf(() =>
+    {
+        var w = Make();
+        ShowOffScreen(w);
+        PressKey(w, System.Windows.Input.Key.Escape);
+        Assert.True(w.IsDisposed);
+        Assert.False(w.IsVisible);
+    });
+
+    [Fact]
+    public void Tab_GoesThroughTheActions_ThenClose() => Sta.RunWpf(() =>
+    {
+        var w = Make();
+        w.SetProblems([Fixable]);
+        ShowOffScreen(w);
+        try
+        {
+            var order = TabButtons((System.Windows.UIElement)w.FindName("List"));
+            Assert.Equal("Close", order[^1]);
+            Assert.Contains("_Share it again", order);
+            Assert.Contains("Open Manage profiles", order);
+        }
+        finally { w.Close(); }
+    });
 }

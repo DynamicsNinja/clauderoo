@@ -157,4 +157,52 @@ public class DoctorFormTests
             foreach (var d in LogicalButtons(child)) yield return d;
         }
     }
+
+    [Fact]
+    public void CloseButton_ClosesTheModelessWindow() => Sta.RunWpf(() =>
+    {
+        var w = new DoctorForm(Run(() => 0, Item(CheckStatus.Ok, "A", "a")));
+        ShowOffScreen(w);
+        Assert.True(w.IsVisible);
+        Click((System.Windows.Controls.Button)w.FindName("CloseButton"));
+        Assert.True(w.IsDisposed); // Closed fired
+        Assert.False(w.IsVisible);
+    });
+
+    [Fact]
+    public void Escape_ClosesTheModelessWindow() => Sta.RunWpf(() =>
+    {
+        var w = new DoctorForm(Run(() => 0, Item(CheckStatus.Ok, "A", "a")));
+        ShowOffScreen(w);
+        PressKey(w, System.Windows.Input.Key.Escape);
+        Assert.True(w.IsDisposed);
+        Assert.False(w.IsVisible);
+    });
+
+    [Fact]
+    public void Tab_GoesThroughTheActions_ThenClose() => Sta.RunWpf(() =>
+    {
+        var w = new DoctorForm(Run(() => 0, Item(CheckStatus.Ok, "A", "a")));
+        ShowOffScreen(w);
+        try
+        {
+            PumpUntil(() => w.AgainEnabledForTest);
+            var order = TabButtons((System.Windows.UIElement)w.FindName("AgainButton"));
+            Assert.Equal("Close", order[^1]);
+            Assert.Contains("Cop_y results", order);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void Closing_DisposesTheCancellationSource() => Sta.RunWpf(() =>
+    {
+        CancellationToken token = default;
+        var w = new DoctorForm((ct, progress) => { token = ct; return new TaskCompletionSource<IReadOnlyList<CheckItem>>().Task; });
+        ShowOffScreen(w);
+        PumpUntil(() => token != default);
+        w.Close();
+        Assert.True(token.IsCancellationRequested);
+        w.Dispose(); // closing twice must stay harmless
+    });
 }

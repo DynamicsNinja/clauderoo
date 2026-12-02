@@ -75,6 +75,7 @@ internal partial class SharingDialog : ClauderooWindow
         _profile = profile;
         _write = write;
         InitializeComponent();
+        WindowIcons.Apply(this, Bar);
         Title = Bar.Title = $"What {profile} shares";
         Intro.Text = $"{profile} gets these from your home profile. Own gives {profile} its own copy that home no longer " +
                      "updates; Share again goes back to home's (the profile's copy is kept as a backup). Choose what's shared " +

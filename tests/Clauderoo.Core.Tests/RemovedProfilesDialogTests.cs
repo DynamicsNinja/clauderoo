@@ -194,4 +194,17 @@ public class RemovedProfilesDialogTests
         var close = (System.Windows.Controls.Button)w.FindName("CloseButton");
         Assert.True(close.IsCancel);
     });
+
+    [Fact]
+    public void Tab_GoesThroughTheActions_ThenClose() => Sta.RunWpf(() =>
+    {
+        var w = Open(() => [Work]);
+        try
+        {
+            w.SelectForTest(0);
+            var order = TabButtons((System.Windows.UIElement)w.FindName("List"));
+            Assert.Equal(["_Restore", "_Delete permanently…", "Close"], order);
+        }
+        finally { w.Close(); }
+    });
 }

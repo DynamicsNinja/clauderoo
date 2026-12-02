@@ -15,7 +15,7 @@
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel TextElement.Foreground="{DynamicResource Tx}">
-        <ui:TitleBar DockPanel.Dock="Top" Title="Removed profiles" ShowMaximize="False" ShowMinimize="False" />
+        <ui:TitleBar x:Name="Bar" DockPanel.Dock="Top" Title="Removed profiles" ShowMaximize="False" ShowMinimize="False" />
         <Grid Margin="20,8,20,20">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -74,11 +74,11 @@
             <TextBlock x:Name="Summary" Grid.Row="2" Margin="0,10,0,10" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" />
 
             <DockPanel Grid.Row="3" LastChildFill="False">
-                <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Content="Close" IsCancel="True" MinWidth="80" />
                 <Button x:Name="RestoreButton" DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" Content="_Restore" MinWidth="80"
                         Margin="0,0,8,0" Click="OnRestoreClick" />
                 <Button x:Name="DeleteButton" DockPanel.Dock="Left" Style="{StaticResource SubtleButton}" Content="_Delete permanently…"
                         Click="OnDeleteClick" />
+                <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Content="Close" IsCancel="True" MinWidth="80" />
             </DockPanel>
         </Grid>
     </DockPanel>
