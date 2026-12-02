@@ -1,4 +1,4 @@
-// Screenshots: re-renders the README screenshots (docs/images/*.png) from a made-up sample world.
+﻿// Screenshots: re-renders the README screenshots (docs/images/*.png) from a made-up sample world.
 //
 //   dotnet run --project tools/Screenshots               -> writes docs/images/*.png
 //   dotnet run --project tools/Screenshots -- <out dir>  -> writes to another directory
@@ -155,7 +155,7 @@ static class Renderer
             // The list follows the rows still checking; scroll back to the top, as someone reading it would.
             All<CheckListView>(w).Single().UserScrollBy(-100_000);
         });
-        ShortcutWindow(world);
+        ShortcutShots(world);
         AutoSwitchWindow(world);
         ConversationsWindow(world);
         LauncherWindow(world);
@@ -179,23 +179,28 @@ static class Renderer
         Shoot(w, file, () => setUp(w), focus: null);
     }
 
-    static void ShortcutWindow(World world)
+    // The Desktop shortcut dialog is WPF: both themes at 100%, 150% and 200%.
+    static void ShortcutShots(World world)
     {
         var desktop = Path.Combine(world.Pm.Paths.UserProfile, "Desktop");
-        using var d = new ShortcutDialog("work", @"C:\src\api", desktop, (_, _) => false, () => "clauderoow.exe", () => { },
-            _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, world.Pm.Paths, (_, _) => throw new IOException("not here"));
-        d.KindForTest = ShortcutKind.VsCode;
-        d.StartClaudeForTest = true;
-        d.PreviousForTest = "last";
-        d.PictureForTest = "code";
-        d.ColourForTest = "ocean";
-        var create = All<Button>(d).Single(b => b.Text == "&Create");
-        Shoot(d, "shortcut-dialog.png", () =>
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
         {
-            d.FolderForTest = @"C:\src\api"; // re-set after showing: caret at the end, nothing selected
-            // The sample folder isn't on this PC, so Create would be greyed; in real use it exists.
-            create.Enabled = true;
-        }, focus: create);
+            ThemeService.Apply(theme);
+            WpfHost.EnsureStarted();
+            var suffix = theme == AppTheme.Dark ? "dark" : "light";
+            foreach (var scale in WpfScales)
+            {
+                var d = new ShortcutWindow("work", @"C:\src\api", desktop, (_, _) => false, () => "clauderoow.exe", () => { },
+                    _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, world.Pm.Paths, (_, _) => throw new IOException("not here"));
+                d.KindForTest = ShortcutKind.VsCode;
+                d.StartClaudeForTest = true;
+                d.PreviousForTest = "last";
+                d.PictureForTest = "code";
+                d.ColourForTest = "ocean";
+                // The sample folder isn't on this PC, so Create would be greyed; in real use it exists.
+                ShootWpf(d, $"shortcut-dialog-{suffix}.png", () => { }, scale);
+            }
+        }
     }
 
     static void AutoSwitchWindow(World world)
