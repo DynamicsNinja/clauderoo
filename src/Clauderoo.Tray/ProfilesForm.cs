@@ -1899,11 +1899,11 @@ sealed class ProfilesForm : Form
     {
         if (!ConfirmLeave()) return;
         ClearResult();
-        using var dialog = new ImportLinkDialog(
+        var dialog = new ImportLinkWindow(
             (uri, header, ct) => ImportSource.FetchAsync(uri, header, ct: ct),
             (json, force) => _pm.PreviewImport(json, force),
             (json, force) => Write(() => _pm.Import(json, force)));
-        if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Result is not { } result)
+        if (WpfHost.ShowDialog(dialog, Handle) != true || dialog.Result is not { } result)
         {
             Reload(null); // a write that failed half-way may still have changed the config
             return;

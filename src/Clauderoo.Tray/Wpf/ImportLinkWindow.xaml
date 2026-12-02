@@ -1,0 +1,70 @@
+<!-- "Import from a link" (mockup S.imp): a link, an optional header for a private link, a Preview and Import.
+     Tab order is set explicitly: each label's box follows it, Import comes before Cancel. -->
+<local:ClauderooWindow x:Class="Clauderoo.Tray.ImportLinkWindow" x:ClassModifier="internal"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:local="clr-namespace:Clauderoo.Tray"
+                 Title="Import profiles from a link" Width="620" SizeToContent="Height" ResizeMode="NoResize"
+                 ShowInTaskbar="False" ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterOwner"
+                 AutomationProperties.Name="Import profiles from a link">
+    <DockPanel>
+        <ui:TitleBar DockPanel.Dock="Top" Title="Import profiles from a link" ShowMaximize="False" ShowMinimize="False" />
+        <Grid Margin="24,8,24,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0">
+                <Label x:Name="LinkCaption" Content="_Link" Padding="0,0,0,4" />
+                <TextBox x:Name="LinkBox" TabIndex="0" AutomationProperties.Name="Link" Margin="0,0,0,12" />
+            </StackPanel>
+
+            <Grid Grid.Row="1" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,5,0">
+                    <Label x:Name="HeaderNameCaption" Content="Header _name (optional)" Padding="0,0,0,4" />
+                    <TextBox x:Name="HeaderNameBox" TabIndex="1" AutomationProperties.Name="Header name" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="5,0,0,0">
+                    <Label x:Name="HeaderValueCaption" Content="Header _value" Padding="0,0,0,4" />
+                    <PasswordBox x:Name="HeaderValueBox" TabIndex="2" AutomationProperties.Name="Header value" />
+                </StackPanel>
+            </Grid>
+
+            <ui:ToggleSwitch x:Name="UpdateBox" Grid.Row="2" TabIndex="3" Style="{StaticResource ToggleRow}"
+                             Content="_Update existing profiles" Margin="0,0,0,12" />
+
+            <TextBlock Grid.Row="3" Text="Preview" Foreground="{DynamicResource Sub}" Margin="0,0,0,4" />
+            <TextBox x:Name="PreviewBox" Grid.Row="4" TabIndex="5" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                     HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Height="150"
+                     FontFamily="{DynamicResource MonoFont}" AutomationProperties.Name="Preview" Foreground="{DynamicResource Tx}" />
+
+            <!-- One line is always reserved, so the window doesn't jump. -->
+            <StackPanel Grid.Row="5" Orientation="Horizontal" MinHeight="22" Margin="0,8,0,0"
+                        AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Status">
+                <ui:SymbolIcon x:Name="StatusIcon" Symbol="ErrorCircle20" Foreground="{DynamicResource Bad}" Visibility="Collapsed"
+                               Margin="0,0,6,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="StatusText" Foreground="{DynamicResource Sub}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <DockPanel Grid.Row="6" Margin="0,12,0,0" LastChildFill="False">
+                <Button x:Name="PreviewButton" DockPanel.Dock="Left" TabIndex="4" Style="{StaticResource SubtleButton}"
+                        Content="_Preview" IsDefault="True" MinWidth="88" />
+                <Button x:Name="ImportButton" DockPanel.Dock="Right" TabIndex="6" Style="{StaticResource PrimaryButton}"
+                        Content="_Import" IsEnabled="False" MinWidth="88" />
+                <Button x:Name="CancelButton" DockPanel.Dock="Right" TabIndex="7" Style="{StaticResource SubtleButton}"
+                        Content="Cancel" IsCancel="True" MinWidth="88" Margin="0,0,8,0" />
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</local:ClauderooWindow>
