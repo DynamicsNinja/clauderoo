@@ -302,6 +302,32 @@ public class MainShellTests
     });
 
     [Fact]
+    public void Shell_DirtyPage_WindowsEndingTheSession_ClosesWithoutAsking() => Sta.RunWpf(() =>
+    {
+        // Signing out or shutting down: nobody is there to answer "Save changes?", so the window just closes.
+        var (pm, home) = Make();
+        using var _h = home;
+        var pages = new Dictionary<string, FakePage>();
+        var w = NewWindow(pm, tab: k => pages[k] = new FakePage(k));
+        var asked = new List<string>();
+        w.AskLeave = q => { asked.Add(q); return LeaveAnswer.Cancel; };
+        try
+        {
+            Show(w);
+            w.Open("work");
+            Sta.DoEvents();
+            pages["account"].IsDirty = true;
+            w.OnSessionEnding(null, new Microsoft.Win32.SessionEndingEventArgs(Microsoft.Win32.SessionEndReasons.SystemShutdown));
+            w.Close();
+            Sta.DoEvents();
+            Assert.False(w.IsVisible);
+            Assert.Empty(asked);
+            Assert.Equal(0, pages["account"].Saves);
+        }
+        finally { if (w.IsVisible) { w.AskLeave = _ => LeaveAnswer.Discard; w.Close(); } }
+    });
+
+    [Fact]
     public void Shell_SaveRevert_VisibleOnlyWhenDirty() => Sta.RunWpf(() =>
     {
         var (pm, home) = Make();

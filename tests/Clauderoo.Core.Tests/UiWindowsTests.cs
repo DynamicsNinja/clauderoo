@@ -146,4 +146,56 @@ public class UiWindowsTests
         }
         finally { UiWindows.ServicesForTest = before; }
     });
+
+    /// <summary>A main window on fake pages and dialogs, made the one <see cref="UiWindows.Main"/>, shown off screen.</summary>
+    static (MainWindow W, Dictionary<string, FakePage> Pages, FakePrompts Prompts) FakeMain(ProfileManager pm)
+    {
+        UiWindows.Init(new ShellServices(pm) { TryRunning = _ => [] });
+        var pages = new Dictionary<string, FakePage>();
+        var prompts = new FakePrompts();
+        var w = new MainWindow(UiWindows.Services, prompts, tab: k => pages[k] = new FakePage(k));
+        UiWindows.Main = w;
+        MainShellTests.Show(w);
+        return (w, pages, prompts);
+    }
+
+    [Fact]
+    public void CloseForExit_DirtyMainWindow_CancelKeepsIt_DiscardClosesIt() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        var (w, pages, _) = FakeMain(pm);
+        var answer = LeaveAnswer.Cancel;
+        var asked = new List<string>();
+        w.AskLeave = q => { asked.Add(q); return answer; };
+        var closed = false;
+        w.Closed += (_, _) => closed = true;
+        try
+        {
+            w.Open("work");
+            Sta.DoEvents();
+            pages["account"].IsDirty = true;
+
+            // Cancel: the tray keeps running, and the window with its edits.
+            Assert.False(UiWindows.CloseForExit());
+            Sta.DoEvents();
+            Assert.Equal(["Save changes to work?"], asked);
+            Assert.True(w.IsVisible);
+            Assert.False(closed);
+            Assert.True(pages["account"].IsDirty);
+
+            // Discard: the edits go and the window closes, so the tray may exit.
+            answer = LeaveAnswer.Discard;
+            Assert.True(UiWindows.CloseForExit());
+            Assert.True(closed);
+            Assert.False(w.IsVisible);
+            Assert.Equal(1, pages["account"].Reverts);
+        }
+        finally
+        {
+            answer = LeaveAnswer.Discard; // a failed assertion above still closes it
+            if (!closed) w.Close();
+            UiWindows.Main = null;
+        }
+    });
 }

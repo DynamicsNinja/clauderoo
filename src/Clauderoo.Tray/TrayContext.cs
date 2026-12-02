@@ -652,18 +652,24 @@ sealed class TrayContext : ApplicationContext
         UiWindows.ShowUpdate(AppVersion.Repo, () => Guard(RestartSelf), askFirst, found => Guard(() => RecordCheck(found)));
     }
 
+    /// <summary>For tests: replaces starting the new tray (given the exe), so no process starts.</summary>
+    internal static Action<string>? StartRestartForTests { get; set; }
+
     /// <summary>
-    /// Starts the installed tray (which waits for this one to let go of the single-instance lock) and exits. If the
-    /// main window keeps this one open (unsaved changes, Cancel), the new one takes over when it does close.
+    /// Closes the windows first (the main window asks about unsaved changes; Cancel keeps this tray running and starts
+    /// nothing), then starts the installed tray (which waits for this one to let go of the single-instance lock) and
+    /// exits.
     /// </summary>
-    private void RestartSelf()
+    internal void RestartSelf()
     {
+        if (!UiWindows.CloseForExit()) return;
         var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "clauderoo", "clauderoow.exe");
         var exe = File.Exists(installed) ? installed : Path.Combine(AppContext.BaseDirectory, "clauderoow.exe");
         AppLog.Info($"Tray: restarting from {exe}");
-        Process.Start(new ProcessStartInfo(exe, TrayInstance.RestartedArgument) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
+        if (StartRestartForTests is { } start) start(exe);
+        else Process.Start(new ProcessStartInfo(exe, TrayInstance.RestartedArgument) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
         UiWindows.CloseUpdate();
-        Exit();
+        ExitThread();
     }
 
     /// <summary>
@@ -881,7 +887,13 @@ sealed class TrayContext : ApplicationContext
     /// </summary>
     private void OpenLauncher() =>
         // The readings the tray already holds (seeded from the usage cache): no network, no waiting on its lock.
-        UiWindows.ShowLauncher(RequireConfig, _paths, _usage.Readings, ShortcutLaunch.RunCliHidden, () => DateTimeOffset.Now, Directory.Exists);
+        UiWindows.ShowLauncher(RequireConfig, _paths, _usage.Readings, ShortcutLaunch.RunCliHidden, () => DateTimeOffset.Now, LauncherDirExists);
+
+    /// <summary>
+    /// The launcher's folder check: the answers the flyout's search already keeps (checked in the background), so
+    /// typing in the launcher never touches the disk; a folder not checked yet counts as present, as in the flyout.
+    /// </summary>
+    internal Func<string, bool> LauncherDirExists => _folderChecks.Exists;
 
     private Hotkey? ReadLauncherHotkey()
     {

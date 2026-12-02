@@ -78,8 +78,10 @@ internal partial class MainWindow : ClauderooWindow
             _folderCheckTimer.Start();
         };
         Closing += OnClosing;
+        Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
         Closed += (_, _) =>
         {
+            Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
             _runningTimer.Stop();
             _folderCheckTimer.Stop();
             Model.PropertyChanged -= OnModelChanged;
@@ -261,8 +263,17 @@ internal partial class MainWindow : ClauderooWindow
 
     private void OnStatusLink(object sender, RoutedEventArgs e) => Guard(Model.RunStatusLink);
 
+    private volatile bool _sessionEnding;
+
+    /// <summary>
+    /// Windows is signing out or shutting down (raised on SystemEvents' thread): the window then closes without the
+    /// leave question, which nobody would be there to answer. Internal: tests raise it.
+    /// </summary>
+    internal void OnSessionEnding(object? sender, Microsoft.Win32.SessionEndingEventArgs e) => _sessionEnding = true;
+
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (_sessionEnding) return;
         bool close = false;
         Guard(() => close = Model.CanClose());
         if (!close) e.Cancel = true;

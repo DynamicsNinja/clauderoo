@@ -902,6 +902,72 @@ public class TrayFlyoutTests
         }, withProfile: true);
     });
 
+    [Fact]
+    public void RestartSelf_LeaveQuestionCancelled_StartsNothing_Discard_StartsTheNewTrayAndExits() => Sta.RunWpf(() =>
+    {
+        WithTray(context =>
+        {
+            var started = new List<string>();
+            TrayContext.StartRestartForTests = started.Add;
+            var exited = 0;
+            context.ThreadExit += (_, _) => exited++;
+            var services = new ShellServices(UiWindows.Services.Pm) { TryRunning = _ => [] };
+            var page = new FakePage("account");
+            var w = new MainWindow(services, new FakePrompts(), tab: _ => page);
+            var answer = LeaveAnswer.Cancel;
+            var asked = 0;
+            w.AskLeave = _ => { asked++; return answer; };
+            var closed = false;
+            w.Closed += (_, _) => closed = true;
+            UiWindows.Main = w;
+            try
+            {
+                MainShellTests.Show(w);
+                w.Open("personal");
+                Sta.DoEvents();
+                page.IsDirty = true;
+
+                // Cancel: the old tray keeps running, so no new one may start (it would wait for the lock forever).
+                context.RestartSelf();
+                Sta.DoEvents();
+                Assert.Equal(1, asked);
+                Assert.Empty(started);
+                Assert.Equal(0, exited);
+                Assert.True(w.IsVisible);
+
+                // Discard: the window closes first, then the new tray starts and this one exits.
+                answer = LeaveAnswer.Discard;
+                context.RestartSelf();
+                Assert.Equal(2, asked);
+                Assert.False(w.IsVisible);
+                Assert.EndsWith("clauderoow.exe", Assert.Single(started));
+                Assert.Equal(1, exited);
+            }
+            finally
+            {
+                TrayContext.StartRestartForTests = null;
+                answer = LeaveAnswer.Discard;
+                if (!closed) w.Close();
+                UiWindows.Main = null;
+            }
+        }, withProfile: true);
+    });
+
+    [Fact]
+    public void Launcher_FolderCheck_IsTheTraysCachedOne_NotTheDiskPerKeystroke() => Sta.RunWpf(() =>
+    {
+        WithTray(context =>
+        {
+            var checks = (FolderChecks)Private(context, "_folderChecks");
+            Assert.Same(checks, context.LauncherDirExists.Target); // the flyout's answers
+            var gone = Path.Combine(HomeOf(context).Root, "gone");
+            Assert.True(context.LauncherDirExists(gone)); // not checked yet: present (the disk isn't asked here)
+            var check = checks.CheckAsync(gone);
+            Pump(() => check.IsCompleted);
+            Assert.False(context.LauncherDirExists(gone)); // the background check's answer
+        });
+    });
+
     private static object Private(TrayContext c, string field) =>
         typeof(TrayContext).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c)!;
 
