@@ -156,22 +156,50 @@ internal sealed partial class LauncherWindow : ClauderooWindow
         Search.Focus();
     }
 
-    // The monitor's working area is in pixels; the window's size in pixels depends on the scale it ends up with.
+    /// <summary>
+    /// Where (top-left, in pixels) a window of <paramref name="widthDip"/> x <paramref name="heightDip"/> goes to be
+    /// centred in <paramref name="workArea"/> (pixels) on a monitor of <paramref name="monitorDpi"/>.
+    /// </summary>
+    internal static (int X, int Y) CenterIn(System.Drawing.Rectangle workArea, double widthDip, double heightDip, uint monitorDpi)
+    {
+        var scale = monitorDpi / 96.0;
+        var x = workArea.Left + Math.Max(0, (int)((workArea.Width - widthDip * scale) / 2));
+        var y = workArea.Top + Math.Max(0, (int)((workArea.Height - heightDip * scale) / 2));
+        return (x, y);
+    }
+
+    /// <summary>Test seam: the work area and DPI of the monitor under the cursor.</summary>
+    internal static Func<(System.Drawing.Rectangle WorkArea, uint Dpi)> MonitorUnderCursor { get; set; } = RealMonitorUnderCursor;
+
+    static (System.Drawing.Rectangle, uint) RealMonitorUnderCursor()
+    {
+        var at = System.Windows.Forms.Cursor.Position;
+        var area = Screen.FromPoint(at).WorkingArea;
+        uint dpi = 96;
+        var monitor = MonitorFromPoint(new NativePoint { X = at.X, Y = at.Y }, 2 /* nearest */);
+        if (monitor != IntPtr.Zero && GetDpiForMonitor(monitor, 0 /* effective */, out var x, out _) == 0 && x > 0) dpi = x;
+        return (area, dpi);
+    }
+
+    // The window is placed in pixels by the target monitor's DPI (not the system's, which is what WPF reports before
+    // the window exists there); the handle is made first so SetWindowPos does it once, and WPF then rescales on
+    // WM_DPICHANGED. Run again after Show to centre it for the size it ended up with.
     void CenterUnderCursor()
     {
-        var area = Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
-        var scale = VisualTreeHelper.GetDpi(this);
-        double width = (IsLoaded ? ActualWidth : Width) * scale.DpiScaleX, height = (IsLoaded ? ActualHeight : Height) * scale.DpiScaleY;
-        var x = area.Left + Math.Max(0, (int)((area.Width - width) / 2));
-        var y = area.Top + Math.Max(0, (int)((area.Height - height) / 2));
-        var handle = new WindowInteropHelper(this).Handle;
-        if (handle == IntPtr.Zero)
-        {
-            Left = x / scale.DpiScaleX;
-            Top = y / scale.DpiScaleY;
-        }
-        else SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+        var (area, dpi) = MonitorUnderCursor();
+        var (x, y) = CenterIn(area, IsLoaded ? ActualWidth : Width, IsLoaded ? ActualHeight : Height, dpi);
+        var handle = new WindowInteropHelper(this).EnsureHandle();
+        SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct NativePoint { public int X, Y; }
+
+    [DllImport("user32.dll")]
+    static extern IntPtr MonitorFromPoint(NativePoint pt, uint flags);
+
+    [DllImport("shcore.dll")]
+    static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
 
     const uint SwpNoSize = 0x1, SwpNoZOrder = 0x4, SwpNoActivate = 0x10;
 
@@ -246,7 +274,9 @@ internal sealed partial class LauncherWindow : ClauderooWindow
     void MoveFolder(int delta)
     {
         if (_rows.Count == 0) return;
-        var page = Math.Max(1, (int)(Folders.ActualHeight / 46) - 1);
+        var rowHeight = Folders.ItemContainerGenerator.ContainerFromIndex(0) is FrameworkElement first && first.ActualHeight > 0
+            ? first.ActualHeight : 46; // not realised yet (never shown): the design's row
+        var page = Math.Max(1, (int)(Folders.ActualHeight / rowHeight) - 1);
         var step = delta switch { 2 => page, -2 => -page, _ => delta };
         Folders.SelectedIndex = Math.Clamp(Math.Max(0, Folders.SelectedIndex) + step, 0, _rows.Count - 1);
     }
@@ -336,23 +366,23 @@ internal sealed partial class LauncherWindow : ClauderooWindow
     {
         base.OnPreviewKeyDown(e);
         if (e.Handled) return;
-        var mods = Keyboard.Modifiers;
+        var mods = ModifiersSource();
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        var searching = ReferenceEquals(Keyboard.FocusedElement, Search);
+        var searching = ReferenceEquals(e.OriginalSource, Search); // keys go to the focused element
         if (key == Key.Escape && mods == ModifierKeys.None && !Previous.IsDropDownOpen)
         {
             if (!_busy) Close(); // a launch that is running finishes first
             e.Handled = true;
         }
-        else if (key == Key.Enter && mods is ModifierKeys.None or ModifierKeys.Control && !Previous.IsDropDownOpen)
+        else if (key == Key.Enter && (mods is ModifierKeys.None or ModifierKeys.Control) && !Previous.IsDropDownOpen)
         {
             // A focused button presses itself on Enter.
-            if (mods == ModifierKeys.None && Keyboard.FocusedElement is System.Windows.Controls.Button) return;
+            if (mods == ModifierKeys.None && e.OriginalSource is System.Windows.Controls.Button) return;
             _ = LaunchAsync(vsCode: mods == ModifierKeys.Control);
             e.Handled = true;
         }
         // Up and Down move through the folders while typing in the search box.
-        else if (searching && mods == ModifierKeys.None && key is Key.Up or Key.Down or Key.PageUp or Key.PageDown)
+        else if (searching && mods == ModifierKeys.None && (key is Key.Up or Key.Down or Key.PageUp or Key.PageDown))
         {
             MoveFolder(key switch { Key.Up => -1, Key.Down => 1, Key.PageUp => -2, _ => 2 });
             e.Handled = true;
@@ -385,6 +415,8 @@ internal sealed partial class LauncherWindow : ClauderooWindow
     }
 
     internal void MoveFolderForTest(int delta) => MoveFolder(delta);
+    internal Func<ModifierKeys> ModifiersSource { get; set; } = () => Keyboard.Modifiers; // tests press Ctrl without the keyboard
+    internal void CenterUnderCursorForTest() => CenterUnderCursor();
     internal Task EnterForTest(bool ctrl) => LaunchAsync(vsCode: ctrl);
     internal bool ChecksDoneForTest => _checks.IsCompleted;
     internal bool BusyForTest => _busy;

@@ -53,6 +53,18 @@
             </Setter>
         </Style>
 
+        <!-- A small key cap inside a button's label (the colour follows the button's text). -->
+        <Style x:Key="KeyChip" TargetType="Border">
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="Padding" Value="5,0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="BorderBrush" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}" />
+            <Setter Property="TextElement.FontSize" Value="11" />
+            <Setter Property="TextElement.FontFamily" Value="{DynamicResource MonoFont}" />
+        </Style>
+
         <Style x:Key="SubText" TargetType="TextBlock" BasedOn="{StaticResource MonoText}">
             <Setter Property="Foreground" Value="{DynamicResource Sub}" />
             <Setter Property="FontSize" Value="11.5" />
@@ -90,7 +102,8 @@
         <DataTemplate x:Key="ProfileTemplate">
             <DockPanel LastChildFill="True">
                 <Grid DockPanel.Dock="Left" Width="28" Margin="0,0,10,0">
-                    <ContentControl Style="{StaticResource ProfileAvatar}" Content="{Binding Name}" HorizontalAlignment="Center" />
+                    <ContentControl Style="{StaticResource ProfileAvatar}" Content="{Binding Name}" HorizontalAlignment="Center"
+                                    Background="{Binding Name, Converter={x:Static local:ProfileColors.Converter}}" />
                     <TextBlock Style="{StaticResource AllStar}" />
                 </Grid>
                 <StackPanel VerticalAlignment="Center">
@@ -103,7 +116,8 @@
         <DataTemplate x:Key="FolderTemplate">
             <DockPanel LastChildFill="True">
                 <Grid DockPanel.Dock="Left" Width="28" Margin="0,0,10,0">
-                    <ContentControl Style="{StaticResource Avatar}" Content="{Binding Profile}" HorizontalAlignment="Center" />
+                    <ContentControl Style="{StaticResource Avatar}" Content="{Binding Profile}" HorizontalAlignment="Center"
+                                    Background="{Binding Profile, Converter={x:Static local:ProfileColors.Converter}}" />
                 </Grid>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding LastUsed}" Style="{StaticResource SubText}" Margin="12,0,0,0"
                            VerticalAlignment="Center" />
@@ -133,8 +147,31 @@
                 </Border>
                 <TextBlock DockPanel.Dock="Left" Text="⌕" FontSize="16" Foreground="{DynamicResource Mute}" VerticalAlignment="Center"
                            Margin="0,0,8,0" />
-                <ui:TextBox x:Name="Search" PlaceholderText="Search folders" AutomationProperties.Name="Search folders"
-                            Background="Transparent" BorderThickness="0" FontSize="14" Padding="0,6" TabIndex="0" />
+                <!-- A plain TextBox with a bare template: WPF-UI's draws an underline that would stop short of the Esc chip. -->
+                <Grid>
+                    <TextBox x:Name="Search" AutomationProperties.Name="Search folders" Background="Transparent" BorderThickness="0"
+                             FontSize="14" Padding="0,6" TabIndex="0" Foreground="{DynamicResource Strong}"
+                             CaretBrush="{DynamicResource Strong}" VerticalContentAlignment="Center">
+                        <TextBox.Template>
+                            <ControlTemplate TargetType="TextBox">
+                                <ScrollViewer x:Name="PART_ContentHost" Padding="{TemplateBinding Padding}" Focusable="False" />
+                            </ControlTemplate>
+                        </TextBox.Template>
+                    </TextBox>
+                    <TextBlock Text="Search folders" FontSize="14" IsHitTestVisible="False" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Mute}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text.Length, ElementName=Search}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
             </DockPanel>
         </Border>
 
@@ -157,14 +194,25 @@
             </Grid>
         </Grid>
 
-        <TextBlock x:Name="Status" Grid.Row="2" Visibility="Collapsed" Margin="16,6,16,0" TextWrapping="Wrap"
+        <TextBlock x:Name="Status" Grid.Row="2" Visibility="Collapsed" Margin="16,6,16,6" TextWrapping="Wrap"
                    Foreground="{DynamicResource Tx}" AutomationProperties.LiveSetting="Assertive" />
 
-        <Border Grid.Row="3" BorderBrush="{DynamicResource Bd}" BorderThickness="0,1,0,0" Padding="14,10" Margin="0,6,0,0">
+        <Border Grid.Row="3" BorderBrush="{DynamicResource Bd}" BorderThickness="0,1,0,0" Padding="14,10">
             <DockPanel>
-                <Button x:Name="Code" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Content="_VS Code Ctrl+↵" TabIndex="5" />
-                <Button x:Name="Terminal" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="_Terminal ↵"
-                        IsDefault="True" Margin="0,0,8,0" TabIndex="4" />
+                <Button x:Name="Code" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" TabIndex="5"
+                        AutomationProperties.Name="VS Code, Ctrl+Enter">
+                    <StackPanel Orientation="Horizontal">
+                        <AccessText Text="_VS Code" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource KeyChip}"><TextBlock Text="Ctrl+↵" /></Border>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="Terminal" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" IsDefault="True"
+                        Margin="0,0,8,0" TabIndex="4" AutomationProperties.Name="Terminal, Enter">
+                    <StackPanel Orientation="Horizontal">
+                        <AccessText Text="_Terminal" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource KeyChip}"><TextBlock Text="↵" /></Border>
+                    </StackPanel>
+                </Button>
                 <Label Content="_Previous" Target="{Binding ElementName=Previous}" VerticalAlignment="Center" Padding="0"
                        Margin="0,0,8,0" DockPanel.Dock="Left" Foreground="{DynamicResource Sub}" />
                 <ComboBox x:Name="Previous" Width="176" Padding="8,5,0,5" HorizontalAlignment="Left" AutomationProperties.Name="Previous conversation"

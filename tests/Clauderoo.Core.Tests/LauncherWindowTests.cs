@@ -371,13 +371,156 @@ public class LauncherWindowTests : IDisposable
         finally { ThemeService.Apply(before); }
     });
 
-    private static void Press(LauncherWindow f, Key key)
+    // Raised on `target` (the focused element in real use; the window by default), so it tunnels down through the window.
+    private static void Press(LauncherWindow f, Key key, UIElement? target = null)
     {
         var source = PresentationSource.FromVisual(f)!;
-        f.RaiseEvent(new System.Windows.Input.KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key)
+        (target ?? f).RaiseEvent(new System.Windows.Input.KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key)
         {
             RoutedEvent = Keyboard.PreviewKeyDownEvent,
         });
         Sta.DoEvents();
+    }
+
+    private ClauderooConfig ManyFolders(int n)
+    {
+        var c = new ClauderooConfig();
+        c.Profiles["work"] = new ProfileEntry();
+        for (var i = 0; i < n; i++) c.Folders[$@"C:\src\p{i:00}"] = "work";
+        return c;
+    }
+
+    [Fact]
+    public void SearchKeys_DownUpPageDown_MoveThroughFolders() => Sta.RunWpf(() =>
+    {
+        var f = Make(ManyFolders(40));
+        ShowOffScreen(f);
+        Assert.IsAssignableFrom<System.Windows.Controls.TextBox>(f.Search); // the focus check relies on it
+        Press(f, Key.Down, f.Search);
+        Assert.Equal(1, f.Folders.SelectedIndex);
+        Press(f, Key.Down, f.Search);
+        Press(f, Key.Up, f.Search);
+        Assert.Equal(1, f.Folders.SelectedIndex);
+        var row = ((FrameworkElement)f.Folders.ItemContainerGenerator.ContainerFromIndex(0)).ActualHeight;
+        Assert.True(row > 0);
+        var page = Math.Max(1, (int)(f.Folders.ActualHeight / row) - 1);
+        Assert.True(page > 1);
+        Press(f, Key.PageDown, f.Search);
+        Assert.Equal(1 + page, f.Folders.SelectedIndex);
+        Press(f, Key.PageUp, f.Search);
+        Assert.Equal(1, f.Folders.SelectedIndex);
+        // Not from the search box (a list has the keys itself): the window leaves them alone.
+        Press(f, Key.Down, f.Folders);
+        Assert.Equal(1, f.Folders.SelectedIndex);
+    });
+
+    [Fact]
+    public void CtrlEnter_ThroughTheKeyPath_LaunchesVsCode() => Sta.RunWpf(() =>
+    {
+        var f = Make();
+        ShowOffScreen(f);
+        PumpUntil(() => f.ChecksDoneForTest);
+        f.ModifiersSource = () => ModifierKeys.Control;
+        Press(f, Key.Enter, f.Search);
+        PumpUntil(() => f.IsClosed);
+        Assert.Equal("code", _calls.Single()[0]);
+    });
+
+    [Fact]
+    public void RealisedContainers_CarryTheSpokenName() => Sta.RunWpf(() =>
+    {
+        var f = Make();
+        ShowOffScreen(f);
+        var row = (FrameworkElement)f.Folders.ItemContainerGenerator.ContainerFromIndex(0);
+        Assert.Equal(f.RowItemsForTest[0], System.Windows.Automation.AutomationProperties.GetName(row));
+        var profile = (FrameworkElement)f.Profiles.ItemContainerGenerator.ContainerFromIndex(1);
+        Assert.Equal(f.ProfileItemsForTest[1], System.Windows.Automation.AutomationProperties.GetName(profile));
+    });
+
+    [Theory]
+    [InlineData(96u, 0, 0, 1920, 1080, 600, 400, 660, 340)]
+    [InlineData(144u, 0, 0, 1920, 1080, 720, 440, 420, 210)]      // 720 DIP = 1080 px at 150%
+    [InlineData(192u, -2560, 40, 2560, 1400, 720, 440, -2560 + 560, 40 + 260)] // a monitor left of the primary, 200%
+    [InlineData(96u, 0, 0, 400, 300, 720, 440, 0, 0)]             // bigger than the area: its corner
+    public void CenterIn_UsesTheTargetMonitorsDpi(uint dpi, int ax, int ay, int aw, int ah, double w, double h, int x, int y)
+    {
+        Assert.Equal((x, y), LauncherWindow.CenterIn(new System.Drawing.Rectangle(ax, ay, aw, ah), w, h, dpi));
+    }
+
+    [Fact]
+    public void Placement_UsesTheInjectedMonitor() => Sta.RunWpf(() =>
+    {
+        var old = LauncherWindow.MonitorUnderCursor;
+        try
+        {
+            var area = new System.Drawing.Rectangle(-30000, 100, 1920, 1080);
+            LauncherWindow.MonitorUnderCursor = () => (area, 96u);
+            var f = Make();
+            f.CenterUnderCursorForTest();
+            var handle = new System.Windows.Interop.WindowInteropHelper(f).Handle;
+            Assert.NotEqual(IntPtr.Zero, handle);
+            GetWindowRect(handle, out var r);
+            var expected = LauncherWindow.CenterIn(area, f.Width, f.Height, 96);
+            Assert.Equal(expected, (r.Left, r.Top));
+        }
+        finally { LauncherWindow.MonitorUnderCursor = old; }
+    });
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct Rect { public int Left, Top, Right, Bottom; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out Rect rect);
+
+    [Fact]
+    public void ProfileColors_DifferByName_AndAreStable() => Sta.RunWpf(() =>
+    {
+        var a = Assert.IsType<System.Windows.Media.SolidColorBrush>(ProfileColors.Brush("work"));
+        var b = Assert.IsType<System.Windows.Media.SolidColorBrush>(ProfileColors.Brush("personal"));
+        Assert.NotEqual(a.Color, b.Color);
+        Assert.Same(a, ProfileColors.Brush("work"));
+        Assert.Equal(a.Color, ((System.Windows.Media.SolidColorBrush)ProfileColors.Brush(new string("work".ToCharArray()))).Color);
+        Assert.True(a.IsFrozen);
+        Assert.Equal(a.Color,
+            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(WtFragment.TabColor("work")));
+    });
+
+    [Fact]
+    public void ProfileColors_HighContrast_UsesTheSystemHighlight() => Sta.RunWpf(() =>
+    {
+        var old = ThemeService.HighContrast;
+        try
+        {
+            ThemeService.HighContrast = () => true;
+            Assert.Same(System.Windows.SystemColors.HighlightBrush, ProfileColors.Brush("work"));
+        }
+        finally { ThemeService.HighContrast = old; }
+    });
+
+    [Fact]
+    public void LauncherAvatars_TakeTheirProfilesColour() => Sta.RunWpf(() =>
+    {
+        var f = Make();
+        ShowOffScreen(f);
+        System.Windows.Media.Color Avatar(System.Windows.Controls.ListBox list, int index)
+        {
+            var item = (FrameworkElement)list.ItemContainerGenerator.ContainerFromIndex(index);
+            var avatar = Descendants(item).OfType<System.Windows.Controls.ContentControl>().First(c => c.Visibility == Visibility.Visible);
+            return ((System.Windows.Media.SolidColorBrush)avatar.Background).Color;
+        }
+        Assert.Equal(((System.Windows.Media.SolidColorBrush)ProfileColors.Brush("work")).Color, Avatar(f.Profiles, 1));
+        Assert.Equal(((System.Windows.Media.SolidColorBrush)ProfileColors.Brush("personal")).Color, Avatar(f.Profiles, 2));
+        // Folder rows use the folder's profile: the first row is blog (personal).
+        Assert.Equal(((System.Windows.Media.SolidColorBrush)ProfileColors.Brush("personal")).Color, Avatar(f.Folders, 0));
+    });
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject d)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(d); i++)
+        {
+            var c = System.Windows.Media.VisualTreeHelper.GetChild(d, i);
+            yield return c;
+            foreach (var x in Descendants(c)) yield return x;
+        }
     }
 }
