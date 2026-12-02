@@ -166,6 +166,21 @@ internal partial class EnvironmentPage : System.Windows.Controls.UserControl, IS
         if (((FrameworkElement)sender).Tag is EnvRow row) RemoveRow(row);
     }
 
+    // The old "Remove variable" button: the rows of the selected cells, or of the current one.
+    private void OnRemoveSelected(object sender, RoutedEventArgs e) => RemoveSelected();
+
+    internal void RemoveSelected()
+    {
+        var rows = Table.SelectedCells.Select(c => c.Item).OfType<EnvRow>().Where(r => r.IsRemovable).Distinct().ToList();
+        if (rows.Count == 0 && Table.CurrentItem is EnvRow { IsRemovable: true } cur) rows.Add(cur);
+        if (rows.Count == 0) return;
+        Table.CancelEdit();
+        foreach (var r in rows) _model.Remove(r);
+        ClearResult();
+    }
+
+    internal System.Windows.Controls.Button RemoveButtonForTest => RemoveButton;
+
     private void RemoveRow(EnvRow row)
     {
         Table.CancelEdit();
@@ -199,9 +214,9 @@ internal partial class EnvironmentPage : System.Windows.Controls.UserControl, IS
     private void OnTableKey(object sender, System.Windows.Input.KeyEventArgs e)
     {
         // Delete removes the row of the cell, when no cell is being typed in (the ✕ is for the mouse).
-        if (e.Key == Key.Delete && !_editing && Table.CurrentItem is EnvRow { IsRemovable: true } row)
+        if (e.Key == Key.Delete && !_editing && Table.CurrentItem is EnvRow { IsRemovable: true })
         {
-            RemoveRow(row);
+            RemoveSelected();
             e.Handled = true;
         }
     }

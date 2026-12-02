@@ -7,11 +7,10 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Focusable="False">
     <UserControl.Resources>
-        <FontFamily x:Key="EnvMono">Cascadia Mono, Consolas</FontFamily>
         <BooleanToVisibilityConverter x:Key="BoolToVisible" />
 
         <Style x:Key="EnvText" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource EnvMono}" />
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Padding" Value="10,6" />
@@ -22,7 +21,7 @@
             <Setter Property="IsHitTestVisible" Value="False" />
         </Style>
         <Style x:Key="EnvEdit" TargetType="TextBox">
-            <Setter Property="FontFamily" Value="{StaticResource EnvMono}" />
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
             <Setter Property="Background" Value="{DynamicResource Surf2}" />
             <Setter Property="CaretBrush" Value="{DynamicResource Tx}" />
@@ -137,7 +136,7 @@
         <Border x:Name="TableBorder" Grid.Row="1" Style="{StaticResource Card}" Padding="0" BorderThickness="1" ClipToBounds="True">
             <DataGrid x:Name="Table" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                       CanUserResizeRows="False" CanUserReorderColumns="False" CanUserSortColumns="False"
-                      HeadersVisibility="Column" GridLinesVisibility="None" SelectionUnit="Cell" SelectionMode="Single"
+                      HeadersVisibility="Column" GridLinesVisibility="None" SelectionUnit="Cell" SelectionMode="Extended"
                       Background="Transparent" BorderThickness="0" RowBackground="Transparent"
                       HorizontalScrollBarVisibility="Disabled" MinHeight="120"
                       ColumnHeaderStyle="{StaticResource EnvHeader}" CellStyle="{StaticResource EnvCell}"
@@ -205,6 +204,8 @@
         <StackPanel Grid.Row="3" Margin="0,6,0,0">
             <TextBlock x:Name="ResultText" Foreground="{DynamicResource Tx}" TextWrapping="Wrap"
                        AutomationProperties.LiveSetting="Polite" />
+            <Button x:Name="RemoveButton" Style="{StaticResource SubtleButton}" Content="Remove varia_ble" HorizontalAlignment="Left"
+                    Margin="0,6,0,0" Click="OnRemoveSelected" AutomationProperties.Name="Remove variable" />
             <Button x:Name="ProblemsLink" Style="{StaticResource SubtleButton}" Content="Open Problems…" HorizontalAlignment="Left"
                     Visibility="Collapsed" Click="OnOpenProblems" />
         </StackPanel>

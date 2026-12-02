@@ -316,6 +316,119 @@ public class EnvironmentPageTests
         finally { w.Close(); }
     });
 
+
+    [Fact]
+    public void Cells_AreMonospace_ThroughTheMonoFontToken() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        pm.ReplaceEnv("work", new Dictionary<string, string> { ["A"] = "1" });
+        var w = NewWindow(pm);
+        try
+        {
+            MainShellTests.Show(w);
+            w.Open("work");
+            w.Model.SelectTab("env");
+            Sta.DoEvents();
+            var page = (EnvironmentPage)w.Model.Page!;
+            var mono = (System.Windows.Media.FontFamily)System.Windows.Application.Current.FindResource("MonoFont");
+            var cells = MainShellTests.Visible<TextBlock>(page.TableForTest).Where(t => t.Text is "A" or "1").ToList();
+            Assert.Equal(2, cells.Count);
+            Assert.All(cells, c => Assert.Equal(mono.Source, c.FontFamily.Source));
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void RemoveVariable_AccessKey_RemovesTheSelectedRows() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        pm.ReplaceEnv("work", new Dictionary<string, string> { ["A"] = "1", ["B"] = "2", ["C"] = "3" });
+        var w = NewWindow(pm);
+        try
+        {
+            MainShellTests.Show(w);
+            w.Open("work");
+            w.Model.SelectTab("env");
+            Sta.DoEvents();
+            var page = (EnvironmentPage)w.Model.Page!;
+            var grid = page.TableForTest;
+            Assert.Equal("Remove varia_ble", page.RemoveButtonForTest.Content);
+
+            // Two cells in two rows selected, focus in the table: Alt+B removes both rows, as the old button did.
+            grid.SelectedCells.Clear();
+            grid.SelectedCells.Add(new DataGridCellInfo(grid.Items[0], grid.Columns[0]));
+            grid.SelectedCells.Add(new DataGridCellInfo(grid.Items[2], grid.Columns[1]));
+            Sta.DoEvents();
+            var src = PresentationSource.FromVisual(w);
+            Assert.True(AccessKeyManager.IsKeyRegistered(src, "B"));
+            AccessKeyManager.ProcessKey(src, "B", false);
+            Sta.DoEvents();
+
+            Assert.Equal(["B", ""], page.Model.Rows.Select(r => r.Name));
+            Assert.True(page.IsDirty);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void Save_WhileACellIsBeingEdited_WritesTheTypedText() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        pm.ReplaceEnv("work", new Dictionary<string, string> { ["A"] = "1" });
+        var w = NewWindow(pm);
+        try
+        {
+            MainShellTests.Show(w);
+            w.Open("work");
+            w.Model.SelectTab("env");
+            Sta.DoEvents();
+            var page = (EnvironmentPage)w.Model.Page!;
+            var tb = EditCell(w, page, 0, 1);
+            tb.Text = "typed"; // still in the cell: no Enter, no click away
+            Assert.True(page.Save());
+            Assert.Equal("typed", pm.GetEnv("work")["A"]);
+            Assert.False(page.IsDirty);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void LeavingWhileACellIsBeingEdited_Asks_AndSaveKeepsTheEdit() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        pm.ReplaceEnv("work", new Dictionary<string, string> { ["A"] = "1" });
+        var w = NewWindow(pm);
+        var asked = new List<string>();
+        var answer = LeaveAnswer.Cancel;
+        w.AskLeave = q => { asked.Add(q); return answer; };
+        try
+        {
+            MainShellTests.Show(w);
+            w.Open("work");
+            w.Model.SelectTab("env");
+            Sta.DoEvents();
+            var page = (EnvironmentPage)w.Model.Page!;
+            EditCell(w, page, 0, 1).Text = "typed";
+
+            // Cancel: stays, edit kept.
+            Assert.False(w.Model.SelectTab("account"));
+            Assert.Equal(["Save changes to work?"], asked);
+            Assert.Equal("env", w.Model.TabKey);
+            Assert.Equal("1", pm.GetEnv("work")["A"]);
+
+            // Save: written, and the tab changes.
+            answer = LeaveAnswer.Save;
+            Assert.True(w.Model.SelectTab("account"));
+            Assert.Equal("typed", pm.GetEnv("work")["A"]);
+            Assert.Equal("account", w.Model.TabKey);
+        }
+        finally { w.Close(); }
+    });
+
     // ---------- Enter ----------
 
     [Fact]
