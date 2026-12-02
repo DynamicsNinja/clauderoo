@@ -8,7 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Clauderoo.Core;
-using WpfMessageBox = System.Windows.MessageBox;
+using ThemedMessage = Clauderoo.Tray.Themed.Message;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
 using WpfMenuItem = System.Windows.Controls.MenuItem;
 using WpfContextMenu = System.Windows.Controls.ContextMenu;
@@ -41,7 +41,7 @@ internal partial class MainWindow : ClauderooWindow
     {
         _s = services;
         ShellPages.Services = services;
-        AskLeave = DefaultAskLeave ?? (question => ToLeaveAnswer(WpfMessageBox.Show(this, question, MainShellModel.LeaveCaption,
+        AskLeave = DefaultAskLeave ?? (question => ToLeaveAnswer(ThemedMessage.Show(this, question, MainShellModel.LeaveCaption,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question)));
         Model = new MainShellModel(services, q => AskLeave(q), prompts ?? new WindowPrompts(this), tab, app)
         {
@@ -472,7 +472,7 @@ internal partial class MainWindow : ClauderooWindow
     }
 
     private void ShowError(string message) =>
-        WpfMessageBox.Show(this, message, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
+        ThemedMessage.Show(this, message, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
 
     private sealed class Relay(Action run, Func<bool>? can = null) : ICommand
     {
@@ -498,10 +498,10 @@ internal partial class MainWindow : ClauderooWindow
             InputDialog.Ask(title, prompt, new Owner(new WindowInteropHelper(w).Handle), initial, rule, InputDialog.ProfileNameHint, lowercase: true);
 
         public bool Confirm(string text) =>
-            WpfMessageBox.Show(w, text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+            ThemedMessage.Show(w, text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 
         public void Inform(string text) =>
-            WpfMessageBox.Show(w, text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessage.Show(w, text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Information);
 
         public NewProfileResult? AskNewProfile(IReadOnlyList<string> existing) =>
             NewProfileDialog.Ask(existing, new WindowInteropHelper(w).Handle);

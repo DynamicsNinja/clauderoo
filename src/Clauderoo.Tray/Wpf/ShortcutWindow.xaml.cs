@@ -13,7 +13,7 @@ namespace Clauderoo.Tray;
 
 /// <summary>
 /// Asks for a folder, what to open it in and a name, then writes the desktop shortcut. It is also the owner handed to the
-/// confirm prompts (<see cref="System.Windows.Forms.IWin32Window"/>), so a MessageBox sits on top of it.
+/// confirm prompts (<see cref="System.Windows.Forms.IWin32Window"/>), so a message box sits on top of it.
 /// </summary>
 internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.Forms.IWin32Window
 {

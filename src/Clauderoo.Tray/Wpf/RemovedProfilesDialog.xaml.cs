@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Clauderoo.Core;
+using ThemedMessage = Clauderoo.Tray.Themed.Message;
 
 namespace Clauderoo.Tray;
 
@@ -144,12 +145,12 @@ internal partial class RemovedProfilesDialog : ClauderooWindow
     // Yes / No with No as the default (the delete can't be undone).
     private bool Confirm(string text, string caption) =>
         ConfirmForTest?.Invoke(text, caption) ??
-        System.Windows.MessageBox.Show(this, text, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        ThemedMessage.Show(this, text, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private void Warn(string text)
     {
         if (WarnForTest != null) WarnForTest(text);
-        else System.Windows.MessageBox.Show(this, text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
+        else ThemedMessage.Show(this, text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     /// <summary>

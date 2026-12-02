@@ -7,7 +7,7 @@ using System.Windows.Media.Imaging;
 using Clauderoo.Core;
 using WpfCursors = System.Windows.Input.Cursors;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
-using WpfMessageBox = System.Windows.MessageBox;
+using ThemedMessage = Clauderoo.Tray.Themed.Message;
 
 namespace Clauderoo.Tray;
 
@@ -74,7 +74,7 @@ internal sealed partial class LauncherWindow : ClauderooWindow
         _now = now;
         _dirExists = dirExists;
         _checkTimeout = checkTimeout ?? DefaultCheckTimeout;
-        _showError = showError ?? ((owner, text) => WpfMessageBox.Show(owner, text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning));
+        _showError = showError ?? ((owner, text) => ThemedMessage.Show(owner, text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning));
         _state = LauncherState.Load(paths);
 
         InitializeComponent();

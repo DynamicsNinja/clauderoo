@@ -4,7 +4,6 @@ using System.Windows.Data;
 using System.Windows.Interop;
 using Clauderoo.Core;
 using ThemedMessage = Clauderoo.Tray.Themed.Message;
-using WpfMessageBox = System.Windows.MessageBox;
 
 namespace Clauderoo.Tray;
 
@@ -43,6 +42,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         _app = appPage;
         InitializeComponent();
         Confirm = text => ThemedMessage.Show(Window.GetWindow(this), text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        ShowError = text => ThemedMessage.Show(Window.GetWindow(this), text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
         AskShortcut = DefaultAskShortcut;
         Unloaded += (_, _) => _generation++; // answers of checks that were still running are no longer wanted
         if (_app)
@@ -56,7 +56,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
 
     // ---------- test seams (tests replace them) ----------
 
-    internal Action<string> ShowError { get; set; } = text => WpfMessageBox.Show(text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
+    internal Action<string> ShowError { get; set; }
 
     /// <summary>Asks for a folder (title); null when cancelled.</summary>
     internal Func<string, string?> PickFolder { get; set; } = title =>
