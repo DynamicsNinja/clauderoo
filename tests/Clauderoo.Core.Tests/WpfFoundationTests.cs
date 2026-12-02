@@ -188,6 +188,22 @@ public class WpfFoundationTests
         }
     });
 
+    [Theory]
+    [InlineData(AppTheme.Light, "#0067c0")]
+    [InlineData(AppTheme.Dark, "#d9734a")]
+    public void ThemeService_WpfUiAccent_IsTheAccToken(AppTheme theme, string acc) => Sta.RunWpf(() =>
+    {
+        // WPF-UI's own controls (ToggleSwitch's on-state, accent buttons, accent text) take our Acc exactly, not shades
+        // WPF-UI derives from it (Dark's switch used to be a peach).
+        ThemeService.Apply(theme == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark); // from the other theme
+        ThemeService.Apply(theme);
+        object Find(string key) => WpfApplication.Current.FindResource(key);
+        foreach (var key in new[] { "SystemAccentColor", "SystemAccentColorPrimary", "SystemAccentColorSecondary", "SystemAccentColorTertiary" })
+            Assert.True(Hex(acc) == (Color)Find(key), $"{theme} {key}: {Find(key)}");
+        foreach (var key in ThemeService.AccentBrushKeys.Concat(["AccentFillColorDefaultBrush", "AccentTextFillColorPrimaryBrush", "ToggleSwitchFillOn"]))
+            Assert.True(Hex(acc) == Assert.IsType<SolidColorBrush>(Find(key)).Color, $"{theme} {key}: {Find(key)}");
+    });
+
     [Fact]
     public void ThemeService_HighContrast_UsesSystemColors() => Sta.RunWpf(() =>
     {

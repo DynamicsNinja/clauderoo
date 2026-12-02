@@ -33,6 +33,10 @@ internal static class ThemeService
     private static bool _isDark;
 
     /// <summary>The setting, as last applied.</summary>
+    /// <summary>WPF-UI's accent brushes that ApplicationAccentColorManager leaves alone; set to Acc in Refresh.</summary>
+    internal static readonly string[] AccentBrushKeys =
+        ["SystemAccentColorPrimaryBrush", "SystemAccentColorSecondaryBrush", "SystemAccentColorTertiaryBrush"];
+
     public static AppTheme Setting { get; private set; } = AppTheme.System;
 
     /// <summary>Whether the effective theme is dark (the setting, or Windows' app mode for System).</summary>
@@ -102,8 +106,17 @@ internal static class ThemeService
 
         // WPF-UI's own controls first, then our tokens on top (later merged dictionaries win).
         ApplicationThemeManager.Apply(WpfUiTheme(), WindowBackdropType.None, updateAccent: false);
-        if (!highContrast && tokens["Acc"] is SolidColorBrush acc)
-            ApplicationAccentColorManager.Apply(acc.Color, dark ? ApplicationTheme.Dark : ApplicationTheme.Light);
+        // WPF-UI's accent is our Acc token, exactly: the one-colour overload would derive lighter (Dark) or darker
+        // (Light) shades for its fills, so the switch's on-state and accent fills would drift from the token (a peach
+        // in Dark). In high contrast the system's accent stays.
+        if (highContrast) ApplicationAccentColorManager.ApplySystemAccent();
+        else if (tokens["Acc"] is SolidColorBrush acc)
+        {
+            ApplicationAccentColorManager.Apply(acc.Color, acc.Color, acc.Color, acc.Color);
+            // The accent manager updates the colours and the fill brushes, but not these three brushes from WPF-UI's
+            // theme files: they'd stay WPF-UI's blue. Our tokens dictionary is merged last, so these win.
+            foreach (var key in AccentBrushKeys) tokens[key] = acc;
+        }
 
         var merged = app.Resources.MergedDictionaries;
         var at = _tokens is null ? -1 : merged.IndexOf(_tokens);
