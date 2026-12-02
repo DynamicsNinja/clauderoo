@@ -1,17 +1,17 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using Clauderoo.Core;
 using ThemedMessage = Clauderoo.Tray.Themed.Message;
 
 namespace Clauderoo.Tray;
 
-/// <summary>One shared item as the Sharing tab's toggle row shows it.</summary>
-internal sealed record SharingToggleRow(SharedItemStatus Status, string Profile, bool Enabled)
+/// <summary>One shared item as the Sharing tab's row shows it.</summary>
+internal sealed record SharingToggleRow(SharedItemStatus Status, string Profile)
 {
     public string Item => Status.Item;
     public string Kind => SharingText.Kind(Status.Kind);
     public bool Shared => Status.State != ShareState.Owned;
+    public string Label => Shared ? "Shared" : "Own";
     public string How => SharingText.State(Status);
     public bool CanChoose => Status.CanExclude && Status.State != ShareState.Owned;
     public string ChooseName => $"Choose what's shared: {Item}";
@@ -29,11 +29,11 @@ internal sealed record SharingToggleRow(SharedItemStatus Status, string Profile,
 
 /// <summary>
 /// The Sharing tab of the main window. The old tab was a sentence and a Sharing… button that opened the Sharing window;
-/// here each item is a toggle row (on: shared from home, off: the profile's own copy) with the same actions and the
-/// same confirmation as that window: turning a toggle off is Own (no question), turning it on is Share again (asks
-/// first, then keeps the profile's copy as a backup). "Choose what's shared…" is the same picker, and Sharing… still
-/// opens the window. Every write goes through the tray's write gate, is saved at once, and ends with
-/// <see cref="ShellServices.ProfilesChanged"/>. The page has no Save, so it is never dirty.
+/// here each item is a row with a switch (on: shared from home, off: the profile's own copy) and the same actions and
+/// confirmation as that window: turning a switch off is Own (no question), turning it on is Share again (asks first,
+/// then keeps the profile's copy as a backup). "Choose what's shared…" is the same picker. Every write goes through the
+/// tray's write gate, is saved at once, and ends with <see cref="ShellServices.ProfilesChanged"/>. The page has no
+/// Save, so it is never dirty.
 /// </summary>
 internal partial class SharingPage : System.Windows.Controls.UserControl, IShellPage
 {
@@ -54,28 +54,20 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
     {
         _s = services;
         InitializeComponent();
-        OpenWindow = p => SharingDialog.ShowFor(new Win32Owner(OwnerHandle()), _s.Pm, p, w => _s.RunWriteAsync(w));
-        Pick = (help, item, entries, excluded) => ExclusionPicker.Ask(OwnerHandle(), help, item, entries, excluded);
+        Confirm = (text, caption) =>
+            ThemedMessage.Show(Window.GetWindow(this), text, caption, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+        Pick = (help, item, entries, excluded) =>
+            ExclusionPicker.Ask(Window.GetWindow(this) is { } w ? new System.Windows.Interop.WindowInteropHelper(w).Handle : IntPtr.Zero,
+                help, item, entries, excluded);
         Loaded += (_, _) => _unloaded = false;
         Unloaded += (_, _) => _unloaded = true;
     }
 
     /// <summary>Asks the Share again question (text, caption); true = OK. Tests replace it.</summary>
-    internal Func<string, string, bool> Confirm { get; set; } = (text, caption) =>
-        ThemedMessage.Show(null, text, caption, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+    internal Func<string, string, bool> Confirm { get; set; }
 
     /// <summary>Opens the picker of what's left out (help, item, entries in home, left out now); null = cancelled. Tests replace it.</summary>
     internal Func<string, string, IReadOnlyList<string>, IReadOnlyList<string>, List<string>?> Pick { get; set; }
-
-    /// <summary>Opens the Sharing window for the profile, as the old tab's button did. Tests replace it.</summary>
-    internal Action<string> OpenWindow { get; set; }
-
-    private IntPtr OwnerHandle() => Window.GetWindow(this) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
-
-    private sealed class Win32Owner(IntPtr handle) : System.Windows.Forms.IWin32Window
-    {
-        public IntPtr Handle { get; } = handle;
-    }
 
     // ---------- IShellPage ----------
 
@@ -103,13 +95,14 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
     private void Fill()
     {
         var rows = !_isHome && _name != null;
-        MoreButton.Visibility = Items.Visibility = rows ? Visibility.Visible : Visibility.Collapsed;
+        Items.Visibility = rows ? Visibility.Visible : Visibility.Collapsed;
         Intro.Text = _isHome ? AccountPage.WhatsSharedText : OthersText;
         if (!rows) { Items.ItemsSource = null; return; }
         _status = _s.Pm.SharingOf(_name!);
-        Items.ItemsSource = _status.Select(s => new SharingToggleRow(s, _name!, !_busy)).ToList();
+        Items.ItemsSource = _status.Select(s => new SharingToggleRow(s, _name!)).ToList();
     }
 
+    // Shows what Core says now (the switches go back to it after a cancel, a failure or a no-op).
     private void Reload()
     {
         try { Fill(); }
@@ -120,7 +113,7 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
 
     private async void OnToggleClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: SharingToggleRow row } && sender is Wpf.Ui.Controls.ToggleSwitch t)
+        if (sender is Wpf.Ui.Controls.ToggleSwitch { DataContext: SharingToggleRow row } t)
             await ToggleAsync(row.Item, t.IsChecked == true);
     }
 
@@ -129,31 +122,21 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
         if (((FrameworkElement)sender).DataContext is SharingToggleRow row) await ChooseAsync(row.Item);
     }
 
-    private void OnMoreClick(object sender, RoutedEventArgs e)
-    {
-        if (_name is not { } name) return;
-        try { OpenWindow(name); }
-        catch (Exception ex) when (ex is ClauderooException or IOException or UnauthorizedAccessException) { ShowFailure(ex.Message); }
-        // The window saved whatever it did right away: show it, and let the sidebar and header follow.
-        Reload();
-        _s.ProfilesChanged();
-    }
-
-    /// <summary>The toggle of <paramref name="item"/> was set to <paramref name="shared"/>: off is Own, on is Share again.</summary>
+    /// <summary>The switch of <paramref name="item"/> was set to <paramref name="shared"/>: off is Own, on is Share again.</summary>
     internal async Task ToggleAsync(string item, bool shared)
     {
         if (_name is not { } name || _busy) return;
         var s = _status.FirstOrDefault(x => x.Item == item);
-        if (s == null) return;
+        if (s == null) { Reload(); return; }
         if (!shared)
         {
-            if (s.State == ShareState.Owned) return;
+            if (s.State == ShareState.Owned) { Reload(); return; }
             await RunAsync(() => { _s.Pm.Own(name, item); return new SyncReport(); }, $"{name} now has its own {item}.");
             return;
         }
-        if (s.State != ShareState.Owned) return;
+        if (s.State != ShareState.Owned) { Reload(); return; }
         var text = $"{name} will use home's {item} again. Its own copy is kept as a backup next to it.";
-        if (!Confirm(text, "Share again")) { Reload(); return; } // the toggle goes back to Own
+        if (!Confirm(text, "Share again")) { Reload(); return; } // the switch goes back to Own
         await RunAsync(() => _s.Pm.Share(name, item), $"{name} now shares {item} from home.");
     }
 
@@ -176,7 +159,7 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
     internal async Task RunAsync(Func<SyncReport> write, string done)
     {
         _busy = true;
-        Reload();
+        Items.IsEnabled = false; // the rows keep what the user just did until the write is done
         Cursor = System.Windows.Input.Cursors.Wait;
         var wrote = false;
         try
@@ -195,10 +178,11 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
         finally
         {
             _busy = false;
+            Items.IsEnabled = true;
             if (!_unloaded)
             {
                 Cursor = null;
-                Reload();
+                Reload(); // whatever Core says now, so a failed write puts the switch back
             }
             // Whatever was saved shows in the sidebar, the header and the tab captions.
             if (wrote) _s.ProfilesChanged();
@@ -222,4 +206,5 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
     internal string ResultForTest => Result.Text;
     internal bool ResultVisibleForTest => ResultPanel.Visibility == Visibility.Visible;
     internal string IntroForTest => Intro.Text;
+    internal bool RowsEnabledForTest => Items.IsEnabled;
 }

@@ -72,7 +72,6 @@ public class SharingPageTests
         var (page, _, _) = NewPage(pm, "personal");
         Assert.Equal(AccountPage.WhatsSharedText, page.IntroForTest);
         Assert.Empty(page.RowsForTest);
-        Assert.Equal(System.Windows.Visibility.Collapsed, ((System.Windows.FrameworkElement)page.FindName("MoreButton")).Visibility);
     });
 
     [Fact]
@@ -182,7 +181,6 @@ public class SharingPageTests
         Assert.Equal("busy right now", page.ResultForTest);
         Assert.True(page.ResultVisibleForTest);
         Assert.Equal(0, changed()); // nothing was saved
-        Assert.All(page.RowsForTest, r => Assert.True(r.Enabled));
     });
 
     [Fact]
@@ -197,22 +195,100 @@ public class SharingPageTests
     });
 
     [Fact]
-    public void Sharing_SharingButton_OpensTheWindow_AndRefreshes() => Sta.RunWpf(() =>
+    public void Sharing_ShareFails_RowsAndToggleRevertToCore() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _ = home;
+        File.WriteAllText(Path.Combine(home.Paths.DefaultHomeDir, "extra.txt"), "x");
+        pm.AddShared("extra.txt", SharedKind.File);
+        pm.Own("work", "extra.txt");
+        var (page, changed, _) = NewPage(pm);
+        Assert.False(page.RowsForTest.Single(r => r.Item == "extra.txt").Shared);
+        // While the question is open, the item leaves the shared list, so Share fails in Core.
+        page.Confirm = (_, _) => { pm.RemoveShared("extra.txt"); return true; };
+
+        Run(page.ToggleAsync("extra.txt", true));
+
+        Assert.True(page.ResultVisibleForTest);
+        Assert.Contains("extra.txt", page.ResultForTest);
+        Assert.DoesNotContain(page.RowsForTest, r => r.Item == "extra.txt"); // Core's state, not the toggle's
+        Assert.All(page.RowsForTest.Where(r => r.Item != "CLAUDE.md"), r => Assert.True(r.Shared));
+        Assert.Equal(0, changed());
+        Assert.True(page.RowsEnabledForTest);
+    });
+
+    [Fact]
+    public void Sharing_SetExclusionsFails_RowsRevertToCore() => Sta.RunWpf(() =>
     {
         var (pm, home) = Make();
         using var _ = home;
         var (page, changed, _) = NewPage(pm);
-        var more = (System.Windows.Controls.Button)page.FindName("MoreButton");
-        Assert.Equal("Sharin_g…", more.Content);
-        Assert.Equal("Sharing", AutomationProperties.GetName(more));
+        pm.Own("work", "settings.json"); // plugins can't be turned off while settings.json is the profile's own
+        page.Pick = (_, _, _, _) => ["x@m"];
 
-        string? opened = null;
-        page.OpenWindow = p => { opened = p; pm.Own(p, "CLAUDE.md"); }; // what the window did while it was open
-        WpfWindowTestUtil.Click(more);
+        Run(page.ChooseAsync("plugins"));
 
-        Assert.Equal("work", opened);
-        Assert.Contains("CLAUDE.md | File | Own copy | False | Own copy: Not updated from home", Rows(page));
-        Assert.Equal(1, changed());
+        Assert.Contains("owns settings.json", page.ResultForTest);
+        var plugins = page.RowsForTest.Single(r => r.Item == "plugins");
+        Assert.True(plugins.Shared);
+        Assert.Equal("Shared from home", plugins.How); // nothing left out
+        Assert.False(page.RowsForTest.Single(r => r.Item == "settings.json").Shared); // Core's state shown
+        Assert.Equal(0, changed());
+        Assert.True(page.RowsEnabledForTest);
+    });
+
+    [Fact]
+    public void Sharing_ToggleAlreadyMatching_ReloadsToCoreState() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _ = home;
+        var (page, changed, _) = NewPage(pm);
+        pm.Own("work", "CLAUDE.md");  // changed behind the page's back
+        Run(page.ToggleAsync("CLAUDE.md", true)); // the page thought it shared: nothing to do, so it reloads
+        Assert.False(page.RowsForTest.Single(r => r.Item == "CLAUDE.md").Shared);
+        Assert.False(page.ResultVisibleForTest);
+        Assert.Equal(0, changed());
+    });
+
+    [Fact]
+    public void Sharing_RowsAreDisabledWhileAWriteRuns_AndKeepTheirToggle() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _ = home;
+        var (page, _, _) = NewPage(pm);
+        var release = new ManualResetEventSlim();
+        bool? enabledDuring = null;
+        var t = page.RunAsync(() => { release.Wait(5000); return new SyncReport(); }, "done");
+        enabledDuring = page.RowsEnabledForTest;
+        release.Set();
+        Run(t);
+        Assert.False(enabledDuring);
+        Assert.True(page.RowsEnabledForTest);
+    });
+
+    [Fact]
+    public void Sharing_Row_ShowsSharedOrOwnLabel_AndItemNamesUseTheUiFont() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _ = home;
+        pm.Own("work", "CLAUDE.md");
+        var (page, _, _) = NewPage(pm);
+        Assert.Equal("Own", page.RowsForTest.Single(r => r.Item == "CLAUDE.md").Label);
+        Assert.Equal("Shared", page.RowsForTest.Single(r => r.Item == "skills").Label);
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            var w = new SharingTestHost { Content = page, Width = 760, Height = 700 };
+            WpfWindowTestUtil.ShowOffScreen(w);
+            try
+            {
+                var names = WpfWindowTestUtil.Descendants<System.Windows.Controls.TextBlock>(page).Where(t => t.Text == "skills").ToList();
+                Assert.NotEmpty(names);
+                Assert.All(names, t => Assert.Equal(System.Windows.FontWeights.Normal, t.FontWeight));
+            }
+            finally { w.Content = null; w.Close(); }
+        }
+        ThemeService.Apply(AppTheme.Light);
     });
 
     [Fact]
