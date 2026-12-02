@@ -21,6 +21,20 @@ public record ImportResult(IReadOnlyList<string> Created, IReadOnlyList<string> 
     public bool ChangedAnything => Created.Count + Updated.Count + (Mapped?.Count ?? 0) > 0 || AutoSwitchImported;
 }
 
+/// <summary>What a dry-run import would do with one profile of an export.</summary>
+public enum PreviewAction { Create, Skip, Update }
+
+/// <summary>
+/// One profile in an <see cref="ImportPreview"/>. For a skipped profile ProviderText holds the reason. EnvNames are names only,
+/// never values. StartDirNote says why a StartDir won't be set (not on this machine); with no StartDir it means the start folder is cleared.
+/// </summary>
+public sealed record PreviewProfile(string Name, PreviewAction Action, string ProviderText, IReadOnlyList<string> EnvNames,
+    string? StartDir, bool NeedsSecret, string? StartDirNote = null);
+
+/// <summary>What <see cref="ProfileManager.PreviewImport"/> reports: profiles, folder mappings added or skipped, and whether auto-switch settings come along.</summary>
+public sealed record ImportPreview(IReadOnlyList<PreviewProfile> Profiles, IReadOnlyList<(string Dir, string Profile, string? Replaces)> MappingsAdded,
+    IReadOnlyList<(string Dir, string Profile, string Reason)> MappingsSkipped, bool HasAutoSwitch, string? AutoSwitchSkipped = null);
+
 public partial class ProfileManager
 {
     internal const int ExportSchemaVersion = 1;
@@ -152,17 +166,9 @@ public partial class ProfileManager
     /// </summary>
     public ImportResult Import(string json, bool force)
     {
-        JsonDocument doc;
-        try { doc = JsonDocument.Parse(json); }
-        catch (JsonException) { throw new ClauderooException("That file is not a clauderoo export (not valid JSON)."); }
-        using (doc)
+        using (var doc = ParseExport(json))
         {
             var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var sv)
-                || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var schema))
-                throw new ClauderooException("That file is not a clauderoo export (no schemaVersion).");
-            if (schema > ExportSchemaVersion)
-                throw new ClauderooException($"This export is from a newer clauderoo (schema {schema}).");
 
             var log = new ImportLog();
 
@@ -183,32 +189,14 @@ public partial class ProfileManager
                 {
                     foreach (var f in flist.EnumerateArray())
                     {
-                        var dir = Str(f, "dir");
-                        var profile = Str(f, "profile");
-                        if (string.IsNullOrWhiteSpace(dir) || string.IsNullOrWhiteSpace(profile)) continue;
-                        if (!cfg.Profiles.ContainsKey(profile))
+                        if (PlanFolder(f, cfg.Profiles.ContainsKey, cfg.Folders, force, out var fskip) is not { } fp)
                         {
-                            skipped.Add($"folder {dir}: profile '{profile}' doesn't exist here");
+                            if (fskip is { } fs) skipped.Add($"folder {fs.Dir}: {fs.Reason}");
                             continue;
                         }
-                        string key;
-                        try { key = FolderMap.Normalize(dir); }
-                        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
-                        {
-                            skipped.Add($"folder {dir}: not a valid path");
-                            continue;
-                        }
-                        var existing = cfg.Folders.Where(k => k.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList();
-                        if (existing.Count > 0)
-                        {
-                            if (existing.Any(k => k.Value == profile)) continue;
-                            if (!force)
-                            {
-                                skipped.Add($"folder {key}: already mapped to {existing[0].Value}");
-                                continue;
-                            }
-                            foreach (var k in existing) cfg.Folders.Remove(k.Key);
-                        }
+                        var key = fp.Key;
+                        var profile = fp.Profile;
+                        foreach (var k in fp.Replace) cfg.Folders.Remove(k);
                         cfg.Folders[key] = profile;
                         log.Mapped.Add($"{key} → {profile}");
                         dirty = true;
@@ -230,6 +218,274 @@ public partial class ProfileManager
             return new ImportResult(log.Created, log.Updated, skipped, log.NeedSecret, log.Kept.Distinct().ToList(),
                 log.Notices, log.Mapped, log.EnvNames, autoImported);
         }
+    }
+
+    /// <summary>
+    /// What <see cref="Import"/> would do with <paramref name="json"/> and <paramref name="force"/>, without doing it: nothing is
+    /// written, no profile folder is created. It shares the parsing and validation helpers with Import, so the two agree, and it
+    /// throws the same messages for an invalid file. Environment variable values are never part of the result, only names.
+    /// </summary>
+    public ImportPreview PreviewImport(string json, bool force)
+    {
+        using var doc = ParseExport(json);
+        var root = doc.RootElement;
+        var cfg = Config; // a private copy: profiles planned below are added to it so later entries see them, as Import's do
+        var skipped = new List<string>();
+        var profiles = new List<PreviewProfile>();
+
+        if (root.TryGetProperty("profiles", out var plist) && plist.ValueKind == JsonValueKind.Array)
+            foreach (var p in plist.EnumerateArray())
+            {
+                skipped.Clear();
+                if (ReadProfile(p, cfg, force, skipped) is not { } plan)
+                {
+                    var name = Str(p, "name") ?? "";
+                    var reason = skipped.Count > 0 ? skipped[0] : "not importable";
+                    if (reason.StartsWith(name + ": ", StringComparison.Ordinal)) reason = reason[(name.Length + 2)..];
+                    if (reason.StartsWith("already exists", StringComparison.Ordinal)) reason = "exists; --force updates it";
+                    profiles.Add(new PreviewProfile(name, PreviewAction.Skip, reason, [], null, false));
+                    continue;
+                }
+
+                var (providerText, needsSecret) = DescribeProvider(plan);
+                string? startDir = null, startNote = null;
+                if (p.TryGetProperty("startDir", out var sd) && sd.ValueKind is JsonValueKind.String or JsonValueKind.Null)
+                {
+                    var dir = sd.ValueKind == JsonValueKind.String ? sd.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(dir)) { if (plan.Current?.StartDir != null) startNote = "cleared"; }
+                    else
+                    {
+                        startDir = dir;
+                        if (!IsUsableStartDir(dir)) startNote = "not on this machine, won't be set";
+                    }
+                }
+                profiles.Add(new PreviewProfile(plan.Name, plan.Exists ? PreviewAction.Update : PreviewAction.Create, providerText,
+                    plan.Env?.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList() ?? [], startDir, needsSecret, startNote));
+                if (!plan.Exists) cfg.Profiles[plan.Name] = new ProfileEntry();
+            }
+
+        // Folder mappings are judged against a copy of the map, so mappings earlier in the file count for later ones.
+        var added = new List<(string Dir, string Profile, string? Replaces)>();
+        var skippedMaps = new List<(string Dir, string Profile, string Reason)>();
+        if (root.TryGetProperty("folders", out var flist) && flist.ValueKind == JsonValueKind.Array)
+        {
+            var folders = new Dictionary<string, string>(cfg.Folders);
+            foreach (var f in flist.EnumerateArray())
+            {
+                if (PlanFolder(f, cfg.Profiles.ContainsKey, folders, force, out var fskip) is { } fp)
+                {
+                    var replaces = fp.Replace.Select(k => folders[k]).Where(v => v != fp.Profile).Distinct().ToList();
+                    foreach (var k in fp.Replace) folders.Remove(k);
+                    folders[fp.Key] = fp.Profile;
+                    added.Add((fp.Key, fp.Profile, replaces.Count > 0 ? string.Join(", ", replaces) : null));
+                }
+                else if (fskip is { } fs) skippedMaps.Add((fs.Dir, fs.Profile, fs.Reason));
+            }
+        }
+
+        var hasAuto = false;
+        string? autoSkipped = null;
+        if (cfg.AutoSwitch == null && root.TryGetProperty(AutoSwitchKey, out var auto) && auto.ValueKind == JsonValueKind.Object)
+        {
+            var autoProblems = new List<string>();
+            if (ReadAutoSwitch(auto, cfg, autoProblems, []) != null) hasAuto = true;
+            else autoSkipped = autoProblems.Count > 0 ? autoProblems[0].Replace("auto-switch: ", "") : "not valid";
+        }
+        return new ImportPreview(profiles, added, skippedMaps, hasAuto, autoSkipped);
+    }
+
+    // Mirrors the provider switch in ImportProfile: a stored secret is kept or reused, otherwise it has to be entered.
+    private (string Text, bool NeedsSecret) DescribeProvider(ProfilePlan plan)
+    {
+        var name = plan.Name;
+        var currentProvider = plan.Exists ? Providers.Of(plan.Current!) : Providers.Login;
+        var holdsSecret = currentProvider switch
+        {
+            Providers.ApiKey => HasApiKey(name),
+            Providers.Token => HasToken(name),
+            _ => false,
+        };
+        static string Label(string provider) => provider == Providers.ApiKey ? "API key" : "Claude token";
+        if (holdsSecret)
+            return (plan.Provider == currentProvider ? Label(currentProvider) : $"keeps its {Label(currentProvider)}", false);
+        switch (plan.Provider)
+        {
+            case Providers.Vertex:
+                return ($"Vertex AI · {plan.Vertex!.Project} / {plan.Vertex.Region}", false);
+            case Providers.ApiKey or Providers.Token:
+                var have = plan.Exists && (plan.Provider == Providers.ApiKey ? HasApiKey(name) : HasToken(name));
+                return have ? ($"{Label(plan.Provider)} (the saved one is reused)", false)
+                    : ($"{Label(plan.Provider)} (enter it after importing)", true);
+            default:
+                return ("Claude login", false);
+        }
+    }
+
+    /// <summary>
+    /// The compact text for a preview, shared by the CLI and the tray. <paramref name="sourceMasked"/> is the already masked link
+    /// (or null to leave the Source line out); <paramref name="bytes"/> is the download size. Never contains env values.
+    /// </summary>
+    public static string FormatPreview(ImportPreview p, string? sourceMasked, long? bytes)
+    {
+        var lines = new List<string>();
+        if (sourceMasked != null)
+            lines.Add(bytes is { } b ? $"Source: {sourceMasked} ({FormatSize(b)})" : $"Source: {sourceMasked}");
+
+        var width = p.Profiles.Count == 0 ? 0 : p.Profiles.Max(x => x.Name.Length);
+        foreach (var x in p.Profiles)
+        {
+            var mark = x.Action switch { PreviewAction.Create => "+", PreviewAction.Update => "~", _ => "=" };
+            var head = $"{mark} {x.Name.PadRight(width)}  ";
+            if (x.Action == PreviewAction.Skip) { lines.Add($"{head}skip ({x.ProviderText})"); continue; }
+            var line = head + x.ProviderText;
+            if (x.EnvNames.Count > 0) line += $"   env: {string.Join(", ", x.EnvNames)}";
+            if (x.StartDir != null) line += $"   start: {x.StartDir}" + (x.StartDirNote != null ? $" ({x.StartDirNote})" : "");
+            else if (x.StartDirNote != null) line += $"   start: ({x.StartDirNote})";
+            lines.Add(line);
+        }
+
+        if (p.MappingsAdded.Count + p.MappingsSkipped.Count > 0)
+        {
+            var folders = "Folders:";
+            if (p.MappingsAdded.Count > 0)
+                folders += " " + string.Join(", ", p.MappingsAdded.Select(m =>
+                    $"+ {m.Dir} → {m.Profile}" + (m.Replaces != null ? $" (replaces {m.Replaces})" : "")));
+            if (p.MappingsSkipped.Count > 0)
+                folders += (p.MappingsAdded.Count > 0 ? "   (" : " (") + "skipped: "
+                    + string.Join("; ", p.MappingsSkipped.Select(m => $"{m.Dir}, {m.Reason}")) + ")";
+            lines.Add(folders);
+        }
+        if (p.HasAutoSwitch) lines.Add("Auto-switch settings: included (imported turned off)");
+        else if (p.AutoSwitchSkipped != null) lines.Add($"Auto-switch settings: skipped ({p.AutoSwitchSkipped})");
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private static string FormatSize(long bytes) => bytes < 1024
+        ? $"{bytes} B"
+        : (bytes / 1024.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " KB";
+
+    /// <summary>Parses an export and checks its schema: the one place Import and PreviewImport agree on what a valid file is.</summary>
+    private static JsonDocument ParseExport(string json)
+    {
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(json); }
+        catch (JsonException) { throw new ClauderooException("That file is not a clauderoo export (not valid JSON)."); }
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var sv)
+            || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var schema))
+        {
+            doc.Dispose();
+            throw new ClauderooException("That file is not a clauderoo export (no schemaVersion).");
+        }
+        if (schema > ExportSchemaVersion)
+        {
+            doc.Dispose();
+            throw new ClauderooException($"This export is from a newer clauderoo (schema {schema}).");
+        }
+        return doc;
+    }
+
+    /// <summary>One export profile, validated: what Import (and the preview) would do with it.</summary>
+    private sealed record ProfilePlan(string Name, bool Exists, ProfileEntry? Current, string Provider,
+        VertexSettings? Vertex, Dictionary<string, string>? Env, List<string> Overrides);
+
+    /// <summary>
+    /// Validates one profile of an export against <paramref name="cfg"/> without touching anything. Null (with a
+    /// "name: reason" line added to <paramref name="skipped"/>) when the profile would be skipped.
+    /// </summary>
+    private static ProfilePlan? ReadProfile(JsonElement p, ClauderooConfig cfg, bool force, List<string> skipped)
+    {
+        var name = Str(p, "name") ?? "";
+        try { ProfileName.Validate(name); }
+        catch (ClauderooException e) { skipped.Add($"{name}: {e.Message}"); return null; }
+
+        var exists = cfg.Profiles.TryGetValue(name, out var current);
+        if (exists && current!.Home) { skipped.Add($"{name}: the home profile can't be changed by an import"); return null; }
+        if (exists && !force) { skipped.Add($"{name}: already exists (use --force to update it)"); return null; }
+
+        // Validate everything first, so a bad profile is skipped before anything is created.
+        var provider = Str(p, "provider") ?? Providers.Login;
+        VertexSettings? vertex = null;
+        switch (provider)
+        {
+            case Providers.Login or Providers.ApiKey or Providers.Token:
+                break;
+            case Providers.Vertex:
+                if (p.TryGetProperty("vertex", out var v) && v.ValueKind == JsonValueKind.Object
+                    && !string.IsNullOrWhiteSpace(Str(v, "project")) && !string.IsNullOrWhiteSpace(Str(v, "region")))
+                    vertex = new VertexSettings
+                    {
+                        Project = Str(v, "project")!, Region = Str(v, "region")!,
+                        SonnetModel = Str(v, "sonnetModel"), OpusModel = Str(v, "opusModel"), HaikuModel = Str(v, "haikuModel"),
+                    };
+                else { skipped.Add($"{name}: vertex needs a project and a region"); return null; }
+                break;
+            default:
+                skipped.Add($"{name}: unknown provider '{provider}'");
+                return null;
+        }
+
+        Dictionary<string, string>? envVars = null;
+        if (p.TryGetProperty("env", out var env) && env.ValueKind == JsonValueKind.Object)
+        {
+            envVars = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var kv in env.EnumerateObject())
+            {
+                try { ProviderOverlay.ValidateEnvName(kv.Name); }
+                catch (ClauderooException e) { skipped.Add($"{name}: {e.Message}"); return null; }
+                envVars[kv.Name] = kv.Value.ValueKind == JsonValueKind.String ? kv.Value.GetString()! : kv.Value.ToString();
+            }
+        }
+
+        var overrides = new List<string>();
+        var hasOverrides = p.TryGetProperty("overrides", out var ov) && ov.ValueKind == JsonValueKind.Array;
+        if (hasOverrides)
+            foreach (var o in ov.EnumerateArray())
+                if (o.ValueKind == JsonValueKind.String && SharedItems.IsKnown(cfg, o.GetString()!)) overrides.Add(o.GetString()!);
+
+        return new ProfilePlan(name, exists, current, provider, vertex, envVars, overrides);
+    }
+
+    private readonly record struct FolderPlan(string Key, string Profile, List<string> Replace);
+
+    private readonly record struct FolderSkip(string Dir, string Profile, string Reason);
+
+    /// <summary>
+    /// Decides one folder mapping of an export against the current <paramref name="folders"/>: null when nothing is to be
+    /// added (<paramref name="skip"/> says why when there is a reason), else the key to set and the keys it replaces.
+    /// </summary>
+    private static FolderPlan? PlanFolder(JsonElement f, Func<string, bool> profileExists, IReadOnlyDictionary<string, string> folders,
+        bool force, out FolderSkip? skip)
+    {
+        skip = null;
+        var dir = Str(f, "dir");
+        var profile = Str(f, "profile");
+        if (string.IsNullOrWhiteSpace(dir) || string.IsNullOrWhiteSpace(profile)) return null;
+        if (!profileExists(profile))
+        {
+            skip = new FolderSkip(dir, profile, $"profile '{profile}' doesn't exist here");
+            return null;
+        }
+        string key;
+        try { key = FolderMap.Normalize(dir); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            skip = new FolderSkip(dir, profile, "not a valid path");
+            return null;
+        }
+        var existing = folders.Where(k => k.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList();
+        var replace = new List<string>();
+        if (existing.Count > 0)
+        {
+            if (existing.Any(k => k.Value == profile)) return null;
+            if (!force)
+            {
+                skip = new FolderSkip(key, profile, $"already mapped to {existing[0].Value}");
+                return null;
+            }
+            replace.AddRange(existing.Select(k => k.Key));
+        }
+        return new FolderPlan(key, profile, replace);
     }
 
     private sealed class ImportLog
@@ -277,55 +533,9 @@ public partial class ProfileManager
 
     private void ImportProfile(JsonElement p, bool force, ImportLog log, ref bool added)
     {
-        var skipped = log.Skipped;
-        var name = Str(p, "name") ?? "";
-        try { ProfileName.Validate(name); }
-        catch (ClauderooException e) { skipped.Add($"{name}: {e.Message}"); return; }
-
         var cfg = Config;
-        var exists = cfg.Profiles.TryGetValue(name, out var current);
-        if (exists && current!.Home) { skipped.Add($"{name}: the home profile can't be changed by an import"); return; }
-        if (exists && !force) { skipped.Add($"{name}: already exists (use --force to update it)"); return; }
-
-        // Validate everything first, so a bad profile is skipped before anything is created.
-        var provider = Str(p, "provider") ?? Providers.Login;
-        VertexSettings? vertex = null;
-        switch (provider)
-        {
-            case Providers.Login or Providers.ApiKey or Providers.Token:
-                break;
-            case Providers.Vertex:
-                if (p.TryGetProperty("vertex", out var v) && v.ValueKind == JsonValueKind.Object
-                    && !string.IsNullOrWhiteSpace(Str(v, "project")) && !string.IsNullOrWhiteSpace(Str(v, "region")))
-                    vertex = new VertexSettings
-                    {
-                        Project = Str(v, "project")!, Region = Str(v, "region")!,
-                        SonnetModel = Str(v, "sonnetModel"), OpusModel = Str(v, "opusModel"), HaikuModel = Str(v, "haikuModel"),
-                    };
-                else { skipped.Add($"{name}: vertex needs a project and a region"); return; }
-                break;
-            default:
-                skipped.Add($"{name}: unknown provider '{provider}'");
-                return;
-        }
-
-        Dictionary<string, string>? envVars = null;
-        if (p.TryGetProperty("env", out var env) && env.ValueKind == JsonValueKind.Object)
-        {
-            envVars = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var kv in env.EnumerateObject())
-            {
-                try { ProviderOverlay.ValidateEnvName(kv.Name); }
-                catch (ClauderooException e) { skipped.Add($"{name}: {e.Message}"); return; }
-                envVars[kv.Name] = kv.Value.ValueKind == JsonValueKind.String ? kv.Value.GetString()! : kv.Value.ToString();
-            }
-        }
-
-        var overrides = new List<string>();
-        var hasOverrides = p.TryGetProperty("overrides", out var ov) && ov.ValueKind == JsonValueKind.Array;
-        if (hasOverrides)
-            foreach (var o in ov.EnumerateArray())
-                if (o.ValueKind == JsonValueKind.String && SharedItems.IsKnown(cfg, o.GetString()!)) overrides.Add(o.GetString()!);
+        if (ReadProfile(p, cfg, force, log.Skipped) is not { } plan) return;
+        var (name, exists, current, provider, vertex, envVars, overrides) = plan;
 
         if (!exists)
         {
