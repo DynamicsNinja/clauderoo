@@ -72,7 +72,7 @@ sealed class TrayContext : ApplicationContext
     private sealed record ConfigError(ConfigIssue Issue, string Headline, string Detail, string Message);
 
     /// <param name="isolatedHome">
-    /// Only for the start-time measurement (GateSwitches' --measure-start): the tray runs on this throwaway home instead
+    /// Only for tests: the tray runs on this throwaway home instead
     /// of the user's, keeps its Windows Terminal fragment there, uses an in-memory environment instead of the user's
     /// (so CLAUDE_CONFIG_DIR is never read or written), and doesn't listen for --manage or `cr upgrade`'s restart,
     /// which belong to the user's own tray.
@@ -1267,7 +1267,7 @@ sealed class TrayContext : ApplicationContext
     }
 }
 
-/// <summary>An environment that lives only in memory: the isolated tray of the start-time measurement uses it.</summary>
+/// <summary>An environment that lives only in memory: the isolated tray of the tests uses it.</summary>
 internal sealed class MemoryEnvStore : IEnvStore
 {
     private readonly Dictionary<string, string> _user = new(StringComparer.OrdinalIgnoreCase);

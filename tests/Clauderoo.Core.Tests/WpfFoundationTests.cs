@@ -465,7 +465,7 @@ public class WpfFoundationTests
         // when it's the first one built.
         var windows = typeof(ClauderooWindow).Assembly.GetTypes()
             .Where(t => typeof(WpfWindow).IsAssignableFrom(t) && t != typeof(ClauderooWindow)).ToList();
-        Assert.Contains(typeof(SampleWindow), windows);
+        Assert.NotEmpty(windows);
         Assert.All(windows, t => Assert.True(t.IsSubclassOf(typeof(ClauderooWindow)), $"{t.Name} must derive from ClauderooWindow"));
     }
 
@@ -550,77 +550,4 @@ public class WpfFoundationTests
         }
         finally { TrayContext.WpfWarmUpDelayMs = delay; }
     });
-
-    // ---------- the gate: the published app ----------
-
-    /// <summary>
-    /// The real single-file clauderoow, published as the README and release.yml do, shows a WPF window from its WinForms
-    /// loop in both themes, and typing reaches it (GateSwitches' --sample-window types into it and exits 0 only when
-    /// the text arrived). Slow (a publish), so it runs only with CLAUDEROO_PUBLISH_TEST=1.
-    /// </summary>
-    [PublishFact]
-    [Trait("Category", "Publish")]
-    public void PublishedTray_StartsAndShowsSampleWindow_InBothThemes()
-    {
-        var repo = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(repo, "clauderoo.slnx"))) repo = Path.GetDirectoryName(repo.TrimEnd('\\'))
-            ?? throw new InvalidOperationException("clauderoo.slnx not found above the test folder.");
-        var dir = Path.Combine(Path.GetTempPath(), "clauderoo-publish-" + Guid.NewGuid().ToString("N")[..8]);
-        try
-        {
-            // Published from a copy of the sources (without their bin and obj), so it never touches the obj and bin
-            // folders the IDE and the test run share. (A global BaseIntermediateOutputPath doesn't work: every project
-            // would share one obj folder, and the real obj folders' generated files would be compiled as sources.)
-            var src = Path.Combine(dir, "repo");
-            CopySources(Path.Combine(repo, "src"), Path.Combine(src, "src"));
-            File.Copy(Path.Combine(repo, "Directory.Build.props"), Path.Combine(src, "Directory.Build.props"));
-            var publish = Run("dotnet", ["publish", Path.Combine(src, "src", "Clauderoo.Tray"), "-c", "Release", "-r", "win-x64",
-                "-p:PublishSingleFile=true", "--self-contained", "false", "-o", Path.Combine(dir, "out")], TimeSpan.FromMinutes(5));
-            Assert.True(publish == 0, $"dotnet publish exited {publish}");
-            var exe = Path.Combine(dir, "out", "clauderoow.exe");
-            Assert.True(File.Exists(exe));
-            foreach (var theme in new[] { "light", "dark" })
-                Assert.Equal(0, Run(exe, [GateSwitches.SampleWindowSwitch, theme], TimeSpan.FromSeconds(15)));
-        }
-        finally
-        {
-            try { Directory.Delete(dir, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        }
-    }
-
-    private static void CopySources(string from, string to)
-    {
-        Directory.CreateDirectory(to);
-        foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
-        foreach (var sub in Directory.GetDirectories(from))
-            if (Path.GetFileName(sub) is not ("bin" or "obj")) CopySources(sub, Path.Combine(to, Path.GetFileName(sub)));
-    }
-
-    /// <summary>Runs a process to the end, or kills it (by its own handle) when the time is up and fails.</summary>
-    private static int Run(string file, string[] args, TimeSpan timeout)
-    {
-        var psi = new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = System.Diagnostics.Process.Start(psi)!;
-        var output = p.StandardOutput.ReadToEndAsync();
-        var error = p.StandardError.ReadToEndAsync();
-        if (!p.WaitForExit(timeout))
-        {
-            p.Kill(entireProcessTree: true);
-            Assert.Fail($"{Path.GetFileName(file)} {string.Join(' ', args)} didn't exit within {timeout.TotalSeconds:0} s");
-        }
-        p.WaitForExit();
-        if (p.ExitCode != 0) Console.Error.WriteLine(output.Result + error.Result);
-        return p.ExitCode;
-    }
-}
-
-/// <summary>A fact that runs only when CLAUDEROO_PUBLISH_TEST=1 (it publishes the app, which is slow).</summary>
-public sealed class PublishFactAttribute : FactAttribute
-{
-    public PublishFactAttribute()
-    {
-        if (Environment.GetEnvironmentVariable("CLAUDEROO_PUBLISH_TEST") != "1")
-            Skip = "Publishes the app: set CLAUDEROO_PUBLISH_TEST=1 to run it.";
-    }
 }

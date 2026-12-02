@@ -1,10 +1,14 @@
-// Screenshots: re-renders the README screenshots (docs/images/*.png) from a made-up sample world.
+// Screenshots: re-renders the README and docs screenshots (docs/images/*.png) from a made-up sample world.
 //
-//   dotnet run --project tools/Screenshots               -> writes docs/images/*.png
+//   dotnet run --project tools/Screenshots               -> writes docs/images/*.png: the main window, the tray flyout,
+//                                                           the launcher, the shortcut dialog and the conversations, each
+//                                                           in the light theme (name.png) and the dark one (name-dark.png)
 //   dotnet run --project tools/Screenshots -- <out dir>  -> writes to another directory
 //   dotnet run --project tools/Screenshots -- --wpf <out dir>
-//                                                        -> only the new WPF windows, in both themes at 100%, 150% and
-//                                                           200% (never into docs/images until the new look ships)
+//                                                        -> every WPF window, in both themes at 100%, 150% and 200%
+//                                                           (name-light.png, name-light@150.png, ...), for checking the look
+//
+// The tool exits non-zero when a window fails to render or an expected picture is missing.
 //
 // Safety: nothing here touches your own clauderoo or Claude setup. The tool creates a fresh temp "home" folder, then
 // re-runs itself as a child process whose USERPROFILE, HOME, HOMEDRIVE/HOMEPATH, APPDATA and LOCALAPPDATA point into
@@ -38,9 +42,6 @@ static class Program
         if (wpf) args = args[1..];
         if (wpf && args.Length == 0) { Console.Error.WriteLine("--wpf needs an output folder."); return 2; }
         var outDir = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(RepoRoot(), "docs", "images"));
-        // The WPF windows are the new look in progress: their pictures go to a scratch folder, not the README's.
-        if (wpf && string.Equals(outDir.TrimEnd('\\'), Path.Combine(RepoRoot(), "docs", "images"), StringComparison.OrdinalIgnoreCase))
-        { Console.Error.WriteLine("The WPF windows aren't written into docs/images yet: pass another folder."); return 2; }
         var home = Path.Combine(Path.GetTempPath(), "clauderoo-shots-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(home);
         try
@@ -124,30 +125,46 @@ static class Renderer
         ApplicationConfiguration.Initialize();
         Directory.CreateDirectory(outDir);
 
-        if (wpf)
-        {
-            WpfWindows();
-            ShortcutShots(paths);
-            var sample = World.Create(paths);
-            ConversationsWindow(sample);
-            MainWindowShots(sample);
-            OtherWindowShots(sample);
-            Console.WriteLine($"Done: {outDir}");
-            return 0;
-        }
-
+        _docs = !wpf;
+        if (wpf) WpfScales = [1.0, 1.5, 2.0];
         var world = World.Create(paths);
         if (!Under(world.Pm.Paths.Root)) return Abort("The profile manager isn't in the temp home.");
 
-        // The profiles, their tabs and the app pages are the WPF main window's now (--wpf: main-*.png); the README's
-        // pictures of the old Profiles window are re-rendered from it when the new look's docs land.
-        ShortcutShots(world.Pm.Paths);
+        ShortcutShots(paths);
+        ConversationsWindow(world);
         LauncherShot(world);
-        TrayMenuImage(world);
-        IconStrip();
-        Console.WriteLine($"Done: {outDir}");
-        return 0;
+        if (wpf)
+        {
+            MainWindowShots(world, only: null);
+            OtherWindowShots(world, only: null);
+        }
+        else
+        {
+            MainWindowShots(world, only: ["main-account", "main-vertex", "main-folders", "main-auto-switch"]);
+            CheckSetupShot(world);
+            OtherWindowShots(world, only: ["flyout"]);
+            TrayMenuImage(world);
+            IconStrip();
+            foreach (var expected in DocImages.Where(f => !File.Exists(Path.Combine(outDir, f))))
+            {
+                Console.Error.WriteLine($"Missing: {expected}");
+                _failures++;
+            }
+        }
+        Console.WriteLine(_failures == 0 ? $"Done: {outDir}" : $"{_failures} picture(s) failed: {outDir}");
+        return _failures == 0 ? 0 : 1;
     }
+
+    /// <summary>Everything the README and the docs show (docs/images): light as name.png, dark as name-dark.png.</summary>
+    static readonly string[] DocImages =
+    [
+        .. new[] { "main-window", "main-vertex", "main-folders", "main-auto-switch", "check-setup-progress", "conversations",
+            "launcher", "shortcut-dialog", "tray-flyout" }.SelectMany(n => new[] { n + ".png", n + "-dark.png" }),
+        "tray-menu.png", "shortcut-icons.png",
+    ];
+
+    static bool _docs;
+    static int _failures;
 
     static int Abort(string why)
     {
@@ -176,7 +193,9 @@ static class Renderer
                 d.PictureForTest = "code";
                 d.ColourForTest = "ocean";
                 // The sample folder isn't on this PC, so Create would be greyed; in real use it exists.
-                ShootWpf(d, $"shortcut-dialog-{suffix}.png", () => { }, scale);
+                ShootWpf(d, $"shortcut-dialog-{suffix}.png", () =>
+                    ((System.Windows.UIElement)typeof(ShortcutWindow).GetField("CreateButton", BindingFlags.Instance | BindingFlags.NonPublic)!
+                        .GetValue(d)!).IsEnabled = true, scale);
             }
         }
     }
@@ -220,7 +239,7 @@ static class Renderer
     }
 
     /// <summary>The main window on each profile tab and app page, both themes at 100%, 150% and 200% (main-*.png).</summary>
-    static void MainWindowShots(World world)
+    static void MainWindowShots(World world, string[]? only)
     {
         (string File, string? Profile, string Page)[] views =
         [
@@ -238,7 +257,7 @@ static class Renderer
             ThemeService.Apply(theme);
             WpfHost.EnsureStarted();
             var suffix = theme == AppTheme.Dark ? "dark" : "light";
-            foreach (var (file, profile, page) in views)
+            foreach (var (file, profile, page) in views.Where(v => only == null || only.Contains(v.File)))
                 foreach (var scale in WpfScales)
                 {
                     // As the tray makes it (UiWindows.Init), with sample seams: nothing runs, nothing is fetched.
@@ -254,8 +273,34 @@ static class Renderer
         }
     }
 
+    /// <summary>Check setup running on the Vertex profile's Account page (check-setup-progress.png): the real check, with
+    /// sample seams that never answer, so the rows stay as they are while it runs.</summary>
+    static void CheckSetupShot(World world)
+    {
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            WpfHost.EnsureStarted();
+            var suffix = theme == AppTheme.Dark ? "dark" : "light";
+            foreach (var scale in WpfScales)
+            {
+                var w = new MainWindow(new ShellServices(world.Pm)
+                {
+                    Usage = world.Usage, TryRunning = _ => [], RunCli = _ => (0, ""), DirExists = _ => true,
+                });
+                ShootWpf(w, $"check-setup-progress-{suffix}.png", () =>
+                {
+                    w.Open("work", "account");
+                    Pump(() => false, 400);
+                    if (w.Model.Page is AccountPage page) page.RunCheck();
+                    Pump(() => false, 1500);
+                }, scale);
+            }
+        }
+    }
+
     /// <summary>The other WPF windows and dialogs, both themes at 100%, 150% and 200%.</summary>
-    static void OtherWindowShots(World world)
+    static void OtherWindowShots(World world, string[]? only)
     {
         var pm = world.Pm;
         var removed = new RemovedCopy("old", "1", DateTime.Now.AddDays(-2), 12_345_678, Path.Combine(pm.Paths.Root, "removed", "old"), null);
@@ -293,11 +338,15 @@ static class Renderer
             ThemeService.Apply(theme);
             WpfHost.EnsureStarted();
             var suffix = theme == AppTheme.Dark ? "dark" : "light";
-            foreach (var (file, make) in windows)
+            foreach (var (file, make) in windows.Where(w => only == null || only.Contains(w.File)))
                 foreach (var scale in WpfScales)
                 {
                     try { ShootWpf(make(), $"{file}-{suffix}.png", () => { }, scale); }
-                    catch (Exception e) { Console.Error.WriteLine($"{file}-{suffix}: {e.GetType().Name}: {e.Message}"); }
+                    catch (Exception e)
+                    {
+                        Console.Error.WriteLine($"{file}-{suffix}: {e.GetType().Name}: {e.Message}");
+                        _failures++;
+                    }
                 }
         }
     }
@@ -387,26 +436,8 @@ static class Renderer
 
     // ---------- WPF windows ----------
 
-    static readonly double[] WpfScales = [1.0, 1.5, 2.0];
-
-    /// <summary>Every WPF window, in both themes, at 100%, 150% and 200%: name-light.png, name-light@150.png, …</summary>
-    static void WpfWindows()
-    {
-        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
-        {
-            ThemeService.Apply(theme);
-            // WPF starts lazily (on the first ShowModeless or ShowDialog), but a window's StaticResources need the
-            // application's resources when it's constructed: start it first.
-            WpfHost.EnsureStarted();
-            var suffix = theme == AppTheme.Dark ? "dark" : "light";
-            foreach (var scale in WpfScales)
-            {
-                // The gate's fixture (deleted in T18): every Styles.xaml key.
-                var w = new SampleWindow();
-                ShootWpf(w, $"sample-{suffix}.png", () => { w.First.Text = "abc"; w.Second.Text = "x"; }, scale);
-            }
-        }
-    }
+    // The docs pictures are rendered at 150%: sharp on a high-DPI screen, shown at the width the page gives them.
+    static double[] WpfScales = [1.5];
 
     /// <summary>
     /// Shows <paramref name="w"/> off screen as the tray does (WpfHost.ShowModeless), runs <paramref name="setUp"/>,
@@ -433,12 +464,22 @@ static class Renderer
         rtb.Render(w);
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
-        var name = dpiScale == 1.0 ? file
+        var name = _docs ? DocName(file)
+            : dpiScale == 1.0 ? file
             : Path.GetFileNameWithoutExtension(file) + "@" + (int)Math.Round(dpiScale * 100) + Path.GetExtension(file);
         using (var stream = File.Create(Path.Combine(_out, name))) encoder.Save(stream);
         Console.WriteLine($"{name}  {width}x{height}");
         w.Close();
         Pump(() => false, 100);
+    }
+
+    /// <summary>The docs' name for a picture: the light one has no suffix, the dark one keeps "-dark".</summary>
+    static string DocName(string file)
+    {
+        var stem = Path.GetFileNameWithoutExtension(file);
+        if (stem.EndsWith("-light")) stem = stem[..^"-light".Length];
+        stem = stem.Replace("main-account", "main-window").Replace("flyout", "tray-flyout");
+        return stem + ".png";
     }
 
     // ---------- show, capture, close ----------

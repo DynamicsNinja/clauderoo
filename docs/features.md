@@ -1,24 +1,44 @@
 # Features
 
-The profile manager, the folder launcher, usage limits, auto-switch, the MCP server, the doctor and shell completion in detail.
+The main window, the folder launcher, usage limits, auto-switch, the MCP server, the doctor and shell completion in detail.
 
 [← Back to README](../README.md)
 
-**Contents:** [Profile manager window](#profile-manager-window) · [Folder launcher](#folder-launcher) · [Usage limits](#usage-limits) · [Auto-switch](#auto-switch) · [MCP server](#mcp-server) · [Doctor](#doctor) · [Shell completion](#shell-completion)
+**Contents:** [Main window](#main-window) · [Folder launcher](#folder-launcher) · [Usage limits](#usage-limits) · [Auto-switch](#auto-switch) · [MCP server](#mcp-server) · [Doctor](#doctor) · [Shell completion](#shell-completion)
 
-## Profile manager window
+## Main window
 
-Open it with `cr manage`, or **Manage profiles…** in the tray. It has a header with the profile's account, usage, **Start session** and **Set as default**, then tabs:
+Clauderoo has one window. Open it with `cr manage`, **Manage** in the tray flyout, or **Manage profiles…** in the right-click menu. It has a theme to match Windows: light, dark, or follow the system (see [Settings](#settings)).
+
+**The tray.** A left click on the tray icon opens a flyout: a status line, a search box and a tile for each profile with its usage. Press the play button to start a session, or the **⋯** button for Start isolated session, Start in folder…, Open in VS Code…, Set as default and Profile settings…. **Folders**, **Conversations** and **Manage** open the launcher, the conversations page and the main window, and **Recent messages…** shows what clauderoo last told you. A right click opens a short menu instead: start the default profile, open a folder, continue a conversation, manage profiles, a new profile, refresh usage, Settings and Exit. There is no double-click action.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/tray-flyout-dark.png">
+    <img src="images/tray-flyout.png" width="320" alt="The tray flyout: a status line, a search box, one tile for each profile with its provider or usage, a menu button and a Start button, and the Folders, Conversations and Manage buttons below">
+  </picture><br>
+  <em>The flyout: one tile per profile, with its provider or usage.</em>
+</p>
+
+<p align="center">
+  <img src="images/tray-menu.png" width="320" alt="The right-click menu: Start the default profile, Start isolated session, Open a folder, Continue a conversation, Manage profiles, New profile, Refresh usage, Settings and Exit"><br>
+  <em>The right-click menu.</em>
+</p>
+
+**The window.** The profiles are on the left, and the pages that belong to the app under them: **Folders & launcher**, **Conversations**, **Auto-switch** and **Settings**. **Ctrl+K** searches profiles and folders, and **Ctrl+N** makes a new profile. A profile has a header with its account, usage, **Start session** and **Set as default**, and a **⋯** menu with **Rename…**, **Duplicate…** and **Remove** (also on a right click in the list, with F2 and Delete). Then tabs:
 
 - **Account:** the provider and the setup check (see [Providers](providers.md)).
 - **Folders:** the projects that use the profile, where Start session opens, and **Desktop shortcut…** to start Claude in a folder from an icon, in a terminal or VS Code (for VS Code, optionally with Claude already running in its terminal), and whether to resume the previous conversation there, with your choice of 20 pictures in 20 colours for its icon.
 - **Environment:** the profile's own environment variables.
-- **Sharing:** how each shared item reaches the profile (see [Sharing](commands.md#sharing)).
+- **Sharing:** how each shared item reaches the profile, with a switch for each (see [Sharing](commands.md#sharing)).
 
-The **File** menu renames, duplicates, removes, imports, exports and restores profiles (**Restore removed profiles…** can also delete them permanently); **Tools** has **Auto-switch…** and the MCP setup.
+**Folders & launcher** lists every mapped folder, grouped by profile, and holds the launcher hotkey. **Conversations** continues a past conversation under another profile (see [Sessions](commands.md#sessions)). **Auto-switch** is described [below](#auto-switch).
 
 <p align="center">
-  <img src="images/profiles-folders.png" width="640" alt="Profiles window on the Folders tab of the work profile: a mapped project folder with Add folder, Remove folder and Desktop shortcut buttons, and where Start session opens"><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/main-folders-dark.png">
+    <img src="images/main-folders.png" width="640" alt="The main window on the Folders tab of the work profile: a mapped project folder with Add folder, Remove folder and Desktop shortcut buttons, and Open in terminal and Open in VS Code">
+  </picture><br>
   <em>Folders: the projects that use a profile, where Start session opens, and a desktop shortcut for a folder.</em>
 </p>
 
@@ -27,9 +47,22 @@ The **File** menu renames, duplicates, removes, imports, exports and restores pr
   <em>Shortcut icons: 20 pictures in 20 colours, so each shortcut is easy to tell apart on the desktop.</em>
 </p>
 
+### Settings
+
+The **Settings** page (or **Settings…** in the right-click menu) holds the app's settings:
+
+- **Theme:** System (follows Windows' app mode), Light or Dark. It changes every window at once.
+- **Folder launcher hotkey:** the shortcut that opens **Open a folder…** from anywhere.
+- **Start at sign-in:** run the tray when you sign in to Windows (the same as `cr autostart`).
+- **Terminal** and **Shell:** where Start session opens Claude, and which shell runs in it (the same as `cr config terminal` and `cr config shell`).
+- **Check for updates automatically**, and **Check for updates now…**.
+- **Import profiles** from a file or a link, **Export profiles**, and **Restore removed profiles…**, which can also delete them permanently.
+- **Connect Claude to clauderoo (MCP)…**, which shows the command to register the [MCP server](#mcp-server).
+- **Check this PC…** (the [doctor](#doctor)), **Open profiles folder** and **About clauderoo**.
+
 ## Folder launcher
 
-Press **Ctrl+Alt+C** anywhere (or pick **Open a folder…** in the tray menu) to open the launcher. It lists your mapped folders, the ones you opened from it most recently first; the left pane filters them by profile and the search box by path or profile name.
+Press **Ctrl+Alt+C** anywhere (or pick **Folders** in the tray flyout, or **Open a folder…** in the right-click menu) to open the launcher. It lists your mapped folders, the ones you opened from it most recently first; the left pane filters them by profile and the search box by path or profile name.
 
 | Key | What it does |
 | --- | --- |
@@ -40,9 +73,9 @@ Press **Ctrl+Alt+C** anywhere (or pick **Open a folder…** in the tray menu) to
 | Ctrl+Enter | Open the folder in VS Code with Claude started in its terminal |
 | Esc | Close |
 
-**Previous** chooses what happens to the folder's last conversation: resume it, ask, or start a new one. The launcher remembers the profile filter, that choice and its size. To change the hotkey or turn it off, use **Settings › Folder launcher hotkey…** in the tray menu.
+**Previous** chooses what happens to the folder's last conversation: resume it, ask, or start a new one. The launcher remembers the profile filter, that choice and its size. To change the hotkey or turn it off, use the **Folder launcher hotkey** on the Settings page.
 
-Ctrl+Alt+C is also a shortcut in some IDEs (Visual Studio's Debug › Call Stack, JetBrains' Extract Constant): while the tray runs, the launcher gets it first, so if you use it there, pick another combination under **Settings › Folder launcher hotkey…** in the tray menu.
+Ctrl+Alt+C is also a shortcut in some IDEs (Visual Studio's Debug › Call Stack, JetBrains' Extract Constant): while the tray runs, the launcher gets it first, so if you use it there, pick another combination under **Folder launcher hotkey** on the Settings page.
 
 Folders get into the launcher through [folder mappings](commands.md#folders).
 
@@ -51,10 +84,10 @@ Folders get into the launcher through [folder mappings](commands.md#folders).
 For Claude-login profiles (home included), clauderoo shows how much of the subscription's 5-hour and 7-day windows is used, plus any per-model limits:
 
 - **CLI:** `cr usage [name]` prints a table; `cr usage --json` prints the same as JSON. `cr list` adds a `5h/7d` column from the last reading.
-- **Tray:** each profile line reads `name · account · 5h 42% · 7d 63%` (amber from the auto-switch threshold, or 70%, red from 90%), and its submenu lists each window with its reset time, such as "5-hour: 42%, resets 15:40". **Refresh usage** checks again right away and says how old the numbers are. The profile manager's list shows the same numbers.
-- **Profile manager:** a **Usage** group shows a bar per window (green below 70%, amber from 70%, red from 90%), the reset time, the plan, when it was read ("as of") and a **Refresh** button.
+- **Tray:** each profile's tile shows its 5-hour and 7-day bars (amber from the auto-switch threshold, or 70%, red from 90%) and when they reset, such as "resets 15:40". The refresh button in the flyout's header, or **Refresh usage** in the right-click menu, checks again right away and says how old the numbers are. The main window's profile list shows the same numbers.
+- **Main window:** a **Usage** group shows a bar per window (green below 70%, amber from 70%, red from 90%), the reset time, the plan, when it was read ("as of") and a **Refresh** button.
 
-Vertex, API-key and Claude-token profiles have no subscription limits to show. The CLI, the tray submenu and the profile manager say so, for example "Usage isn't tracked for Claude token.", and `--json` gives them the status `notTracked`. clauderoo never reads their sign-in file and never calls the usage service for them.
+Vertex, API-key and Claude-token profiles have no subscription limits to show. The CLI, the tray flyout and the main window say so, for example "Usage isn't tracked for Claude token.", and `--json` gives them the status `notTracked`. clauderoo never reads their sign-in file and never calls the usage service for them.
 
 The tray checks every 5 minutes, or every 2 minutes for a profile with a session running. When the service asks it to slow down it waits at least 10 minutes, and after 3 failures in a row it waits longer each time, up to 30 minutes. Readings are kept in `%USERPROFILE%\.clauderoo\usage.json` (times, plan and percentages only, never a token).
 
@@ -66,16 +99,19 @@ The usage endpoint isn't documented by Anthropic. If it changes, usage shows as 
 
 Auto-switch changes the default profile when the default reaches a share of its 5-hour or 7-day limit (90% unless you change it). From then on, new terminals use the new default. Sessions that are already running keep their profile.
 
-- **Turning it on:** tick **Settings → Auto-switch at 90% usage** in the tray, use **Tools › Auto-switch…** in the profile manager, or run `cr auto on`.
-- **Threshold and order:** set them in the **Auto-switch…** dialog, or with `cr auto --threshold 85 --order work,personal`. The threshold can be 6 to 100.
+- **Turning it on:** switch it on at the top of the **Auto-switch** page in the main window, or run `cr auto on`.
+- **Threshold and order:** set them on the **Auto-switch** page, where you tick the profiles to switch to and move them up or down, or with `cr auto --threshold 85 --order work,personal`. The threshold can be 6 to 100.
 - **Which profile it picks:** the first profile in the order whose last reading is under 15 minutes old and has both windows more than 5 points below the threshold. With no order set, every Claude-login profile is tried in list order. Vertex and API-key profiles have no limits to check, so they are used only when you list them in the order. Claude-token profiles are never auto-switch targets, because their usage isn't tracked, so `cr auto --order` refuses them.
 - **No flip-flopping:** after a switch, nothing changes for 10 minutes. clauderoo never switches back on its own.
-- **Your choice wins:** when you set the default yourself (tray, profile manager, `cr default` or the MCP `set_default` tool), auto-switch leaves that profile alone, even if it is over the threshold, until it is back under the threshold. The next time it crosses, auto-switch acts again.
+- **Your choice wins:** when you set the default yourself (tray, main window, `cr default` or the MCP `set_default` tool), auto-switch leaves that profile alone, even if it is over the threshold, until it is back under the threshold. The next time it crosses, auto-switch acts again.
 - **What the tray tells you:** a balloon such as "personal is at 92% of its 5-hour limit. New terminals now use work." When no other profile has room, a balloon says so once each time the default crosses the threshold. When the profile it switched away from has room again, a balloon says "personal has room again". Click it to make that profile the default again.
-- **In the tray menu:** a usage window at or above the threshold is shown in amber, or red from 90%. While auto-switch is off, only windows at 90% or more are coloured.
+- **In the tray flyout:** a usage window at or above the threshold is shown in amber, or red from 90%. While auto-switch is off, only windows at 90% or more are coloured.
 
 <p align="center">
-  <img src="images/auto-switch.png" width="400" alt="Auto-switch settings with the threshold and the order of profiles to switch to"><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/main-auto-switch-dark.png">
+    <img src="images/main-auto-switch.png" width="640" alt="The Auto-switch page: a switch to turn it on, the threshold at 90 percent of the 5-hour or 7-day limit, and the profiles to switch to with a tick each and Move up and Move down buttons">
+  </picture><br>
   <em>Auto-switch: move the default to another profile when it nears a usage limit.</em>
 </p>
 
@@ -106,7 +142,7 @@ Every clauderoo command, `cr auto --once` included, also exits with 2 on an unex
 | `list_sessions {profile?, limit?}` | Running sessions started by clauderoo and recent conversations (id, profile, folder, time, first prompt), newest first; `limit` is 1 to 200, default 20. Uses no quota |
 | `check_profile {profile, live?}` | The read-only sign-in check (like `cr check`). A Vertex profile gets the full checklist, which sends one tiny prompt per model; `live: true` tests an API key (no quota) or a Claude token (a few tokens). One check runs at a time |
 
-**Registering it.** clauderoo never writes `~/.claude.json`. Run `cr mcp install`, or choose **Tools › Connect Claude to clauderoo (MCP)…** in the profile manager, and you get this command to run once in a terminal:
+**Registering it.** clauderoo never writes `~/.claude.json`. Run `cr mcp install`, or choose **Connect Claude to clauderoo (MCP)…** on the Settings page, and you get this command to run once in a terminal:
 
 ```powershell
 claude mcp add --scope user clauderoo -- "%LOCALAPPDATA%\clauderoo\cr.exe" mcp
@@ -134,7 +170,7 @@ Run it from a terminal using your home profile. Every profile then gets it throu
 
 ## Doctor
 
-`cr doctor`, or **Settings › Check this PC…** in the tray, runs a read-only checklist of the machine and clauderoo's own state. It changes nothing: no sync, no config write, and the only program it runs is `claude --version`.
+`cr doctor`, or **Check this PC…** on the Settings page, runs a read-only checklist of the machine and clauderoo's own state. It changes nothing: no sync, no config write, and the only program it runs is `claude --version`.
 
 1. clauderoo is set up and `config.json` can be read.
 2. Claude Code is on `PATH`, and its version.

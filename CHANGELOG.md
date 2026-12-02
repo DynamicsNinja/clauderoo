@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+- **A new look.** Light and dark themes (System, Light, Dark in Settings), a tray flyout on left click, and one window for profiles, folders, conversations, auto-switch and settings.
+
 ## [0.9.0] - 2026-12-02
 
 ### Added

@@ -8,6 +8,34 @@ The limits (Global Constraints): a start-time increase over 30%, or a zip-size i
 **Result: both are within the limits**, once WPF starts after the tray icon is up instead of in `Main` (see Start time).
 After fix round 1: zip +2.51 MB, start +17.2% (main 849 ms, branch 995 ms), with WPF warmed up 1.5 s after the icon.
 
+## Final measurement (Task 18, the finished new look)
+
+Measured on 2026-12-02 on the same machine, .NET 10, with the README's commands: `dotnet publish src\Clauderoo.Cli` and
+`src\Clauderoo.Tray`, each with `-c Release -r win-x64 -p:PublishSingleFile=true --self-contained false -p:Version=0.9.0`,
+into one folder, and `cr.exe` a copy of `clauderoo.exe`. `main` (`ee5d2f5`) was built in a temporary `git worktree`, which
+was removed afterwards. Both limits hold, so no reason is needed.
+
+| | main | feat/modern-ui | change | limit |
+|---|---|---|---|---|
+| zip (as release.yml makes it) | 1,272,233 bytes (1.21 MB) | 3,845,760 bytes (3.67 MB) | **+2.45 MB** | 5 MB |
+| clauderoow.exe | 1,219,683 bytes | 8,065,843 bytes | +6.5 MB | |
+| clauderoo.exe, cr.exe | 834,653 bytes each | 835,165 bytes each | +512 bytes | |
+| start time to the tray icon (median of 10) | **449 ms** | **533 ms** | **+18.7%** | 30% |
+
+Runs (ms, after one uncounted warm-up run each, alternating): main 477, 449, 451, 434, 432, 438, 466, 427, 442, 482;
+branch 517, 567, 496, 542, 533, 553, 517, 535, 521, 531.
+
+- The start time is the milliseconds from the process start to the first idle of the message loop after the tray icon
+  is up, as in Task 2, on a throwaway home with no profiles and the launcher hotkey off. The numbers are lower than
+  Task 2's (718 and 871) because the machine was quieter, not because of a code change; the same-session comparison is
+  what counts. The measuring switch only ever existed in the branch; the main build got the same switch and the same
+  `TrayContext` parameter uncommitted, in the temporary worktree, for the timing only. The zip was measured from the
+  unchanged main.
+- The branch's WPF warm-up (1.5 s after the icon) doesn't count, as before.
+- The gate's fixtures are gone: `GateSwitches` (`--measure-start`, `--sample-window`), `Wpf/SampleWindow`, the publish
+  test and the gate-only screenshot code. The sections above describe them as they were. `TrayContext` still takes an
+  `isolatedHome`, because the tray tests run a real tray on a throwaway home with it.
+
 ## How it was measured
 
 - **Builds.** `main` at `ee5d2f5` (release 0.9.0), in a temporary `git worktree`, and `feat/modern-ui` with this task's

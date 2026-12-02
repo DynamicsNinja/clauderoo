@@ -16,10 +16,6 @@ static class Program
             return ShortcutLaunch.RunHidden(args);
         }
 
-        // Measurement switches (--measure-start, --sample-window; see GateSwitches): before the mutex, so they run next to
-        // the user's own tray, and never on the user's clauderoo home.
-        if (GateSwitches.TryRun(args) is { } gateExit) return gateExit;
-
         var manage = args.Any(a => string.Equals(a, "--manage", StringComparison.OrdinalIgnoreCase));
 
         var restarted = args.Any(a => string.Equals(a, Clauderoo.Core.TrayInstance.RestartedArgument, StringComparison.OrdinalIgnoreCase));
