@@ -158,7 +158,8 @@ internal static class TrayText
 
     /// <summary>
     /// Three lines within <see cref="TooltipMax"/>:
-    /// "clauderoo — double-click starts work" / "Google Vertex AI · my-proj" / "⚠ 2 problems · ● 1 session running".
+    /// "clauderoo — default: work" / "Google Vertex AI · my-proj" / "⚠ 2 problems · ● 1 session running". A left
+    /// click opens the flyout, a right click the short menu: the tooltip names the default, not a click.
     /// </summary>
     public static string Tooltip(ProfileInfo? def, int problems, int running)
     {
@@ -167,7 +168,7 @@ internal static class TrayText
         if (def == null) return Cut("clauderoo — no default profile\n" + status);
 
         var line2 = Describe(def);
-        var line1 = "clauderoo — double-click starts " + def.Name;
+        var line1 = "clauderoo — default: " + def.Name;
         // Fit: shorten the provider line first, then the name line.
         var room = TooltipMax - status.Length - 2;
         if (line1.Length + line2.Length > room)
