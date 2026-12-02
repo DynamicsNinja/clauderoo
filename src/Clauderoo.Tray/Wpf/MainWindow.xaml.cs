@@ -53,6 +53,7 @@ internal partial class MainWindow : ClauderooWindow
             if (Dispatcher.CheckAccess()) Model.ProfilesChanged();
             else Dispatcher.BeginInvoke(Model.ProfilesChanged);
         };
+        Model.RefreshRunning = RefreshRunning;
         _bar = new CommandBarModel(services.Pm, services.Now, services.DirExists);
         InitializeComponent();
         DataContext = Model;
@@ -252,6 +253,9 @@ internal partial class MainWindow : ClauderooWindow
         duplicate.Click += (_, _) => Guard(Model.Duplicate);
         remove.Click += (_, _) => Guard(Model.Remove);
         var menu = new WpfContextMenu { Items = { rename, duplicate, new Separator(), remove } };
+        // The window's UI font size (WPF-UI's menu style is smaller), on the menu and each item.
+        foreach (var fe in new FrameworkElement[] { menu, rename, duplicate, remove })
+            fe.SetBinding(FontSizeProperty, new System.Windows.Data.Binding(nameof(FontSize)) { Source = this });
         // Enabled as the old buttons were; a disabled Remove says why.
         menu.Opened += (_, _) => UpdateMenu(menu);
         UpdateMenu(menu);
@@ -279,13 +283,13 @@ internal partial class MainWindow : ClauderooWindow
     /// <summary>The ⋯ button's menu (made on first use).</summary>
     internal WpfContextMenu? MoreMenu { get; private set; }
 
-    // A right click picks the profile first (through the question when the page has unsaved edits); when that is
-    // refused, no menu opens.
-    private void OnProfileRightClick(object sender, MouseButtonEventArgs e)
+    // As the menu opens (right click, or the menu key): the profile under it is picked first, through the question when
+    // the page has unsaved edits. Yes or No: the menu opens in the same gesture; Cancel: no menu.
+    private void OnProfileMenuOpening(object sender, ContextMenuEventArgs e)
     {
         var item = ItemsControl.ContainerFromElement(ProfileList, e.OriginalSource as DependencyObject) as ListBoxItem;
-        if (item?.DataContext is not ShellProfileItem p) return;
-        e.Handled = !PickForMenu(p.Name);
+        if (item?.DataContext is ShellProfileItem p && !PickForMenu(p.Name)) e.Handled = true;
+        else if (ProfileList.ContextMenu is { } menu) UpdateMenu(menu);
     }
 
     /// <summary>Picks <paramref name="name"/> for the right-click menu; false when the question was cancelled.</summary>
@@ -305,11 +309,11 @@ internal partial class MainWindow : ClauderooWindow
     {
         if (_runningBusy || !IsLoaded) return;
         _runningBusy = true;
-        var sessions = _s.Pm.Sessions;
+        var tryRunning = _s.TryRunning;
         Task.Run(() =>
         {
             IReadOnlyList<RunningSession>? now;
-            try { now = sessions.TryRunning(); }
+            try { now = tryRunning(null); }
             catch (Exception) { now = null; }
             Dispatcher.BeginInvoke(() =>
             {

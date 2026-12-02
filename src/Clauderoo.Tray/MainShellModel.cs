@@ -116,6 +116,13 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         _tab = tab ?? (k => ShellPages.ProfileTab(k)());
         _app = app ?? (k => ShellPages.AppPage(k)());
         if (_s.Usage != null) _s.Usage.Changed += OnUsageChanged;
+        RefreshRunning = () =>
+        {
+            IReadOnlyList<RunningSession>? now;
+            try { now = _s.TryRunning(null); }
+            catch (Exception) { now = null; }
+            if (now != null) ApplyRunning(now);
+        };
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -492,6 +499,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
             if (BlockIfRunning(oldName, "renamed")) return; // force skips Core's session check: check again
             report = _s.Write(() => _pm.Rename(oldName, newName, force: true));
         }
+        _s.AfterProfileRenamed?.Invoke(oldName, newName);
         Reload(newName);
         ShowResult(report, $"Profile '{oldName}' renamed to '{newName}'.");
     }
@@ -578,7 +586,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
     private bool BlockIfRunning(string name, string verb)
     {
         IReadOnlyList<RunningSession>? running;
-        try { running = _pm.Sessions.TryRunning(name); }
+        try { running = _s.TryRunning(name); }
         catch (Exception) { running = null; }
         if (running == null)
         {
@@ -596,7 +604,14 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         _prompts?.Inform(
             $"{name} can't be {verb} while {sessions} started from clauderoo {(count == 1 ? "is" : "are")} running in it." +
             $"{Environment.NewLine}{Environment.NewLine}Close {(count == 1 ? "it" : "them")}, then try again.");
+        RefreshRunning(); // as the old window: the counts catch up at once
     }
+
+    /// <summary>
+    /// Reads the running sessions again now. Default: on this thread, through <see cref="ShellServices.TryRunning"/>;
+    /// the window sets its own, which reads off the UI thread.
+    /// </summary>
+    public Action RefreshRunning { get; set; } = () => { };
 
     /// <summary>Core's refusals end with a CLI hint ("…, or run 'clauderoo remove x --force'."); the window asks instead.</summary>
     internal static string WithoutCli(string message)

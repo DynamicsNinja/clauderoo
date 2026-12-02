@@ -105,7 +105,7 @@ public class MainShellTests
 
         public Rig(ProfileManager pm, UsageView? usage = null, WriteGate? gate = null)
         {
-            Services = new ShellServices(pm) { Usage = usage, Gate = gate, StartSession = Started.Add };
+            Services = new ShellServices(pm) { Usage = usage, Gate = gate, StartSession = Started.Add, TryRunning = _ => [] };
             Model = new MainShellModel(Services, q => { Asked.Add(q); return Answer; }, Prompts,
                 tab: k => Pages[k] = new FakePage(k), app: k => Pages[k] = new FakePage(k));
         }
@@ -546,7 +546,7 @@ public class MainShellTests
     {
         var (pm, home) = Make(signedIn: true);
         using var _h = home;
-        var page = new AccountPage(new ShellServices(pm));
+        var page = new AccountPage(new ShellServices(pm) { TryRunning = _ => [] });
         var shown = new List<(string Text, string Caption)>();
         page.ShowInfo = (text, caption) => shown.Add((text, caption));
         page.Load("personal");
@@ -587,7 +587,7 @@ public class MainShellTests
         using var _h = home;
         var dir = Path.Combine(home.Paths.Root, "start");
         Directory.CreateDirectory(dir);
-        var page = new AccountPage(new ShellServices(pm));
+        var page = new AccountPage(new ShellServices(pm) { TryRunning = _ => [] });
         string? title = null;
         page.PickFolder = (t, _) => { title = t; return dir; };
         page.Load("work");
@@ -663,6 +663,7 @@ public class MainShellTests
     {
         var services = new ShellServices(pm)
         {
+            TryRunning = _ => [],
             StartSession = startSession ?? (_ => { }),
             Usage = usage,
             Gate = gate,

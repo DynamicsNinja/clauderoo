@@ -353,7 +353,7 @@
                                 <ListBox x:Name="ProfileList" Style="{StaticResource PlainList}"
                                          ItemTemplate="{StaticResource ProfileRow}" AutomationProperties.Name="Profiles"
                                          ScrollViewer.VerticalScrollBarVisibility="Disabled" SelectionChanged="OnProfilePicked"
-                                         PreviewMouseRightButtonDown="OnProfileRightClick" KeyDown="OnProfileListKey">
+                                         ContextMenuOpening="OnProfileMenuOpening" KeyDown="OnProfileListKey">
                                     <ListBox.ItemContainerStyle>
                                         <Style TargetType="ListBoxItem" BasedOn="{StaticResource SideItem}">
                                             <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
@@ -664,10 +664,17 @@
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:Command}">
                                     <StackPanel>
-                                        <TextBlock Text="{Binding Title}" />
-                                        <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource Sub}"
+                                        <TextBlock x:Name="CommandTitle" Text="{Binding Title}" />
+                                        <TextBlock x:Name="CommandDetail" Text="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource Sub}"
                                                    TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
+                                    <!-- A folder that isn't there: muted, as the launcher shows it. -->
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Missing}" Value="True">
+                                            <Setter TargetName="CommandTitle" Property="Foreground" Value="{DynamicResource Mute}" />
+                                            <Setter TargetName="CommandDetail" Property="Foreground" Value="{DynamicResource Mute}" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>

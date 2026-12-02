@@ -48,13 +48,14 @@ public class MainShellActionsTests
     }
 
     static (MainShellModel Model, FakePrompts Prompts, List<string> Asked, Func<FakePage> Page, Action<LeaveAnswer> Answer)
-        Rig(ProfileManager pm, WriteGate? gate = null)
+        Rig(ProfileManager pm, WriteGate? gate = null, Func<string?, IReadOnlyList<RunningSession>?>? running = null,
+            Action<string, string>? renamed = null)
     {
         var prompts = new FakePrompts();
         var asked = new List<string>();
         var answer = LeaveAnswer.Cancel;
         FakePage? last = null;
-        var services = new ShellServices(pm) { Gate = gate };
+        var services = new ShellServices(pm) { Gate = gate, TryRunning = running ?? (_ => []), AfterProfileRenamed = renamed };
         var model = new MainShellModel(services, q => { asked.Add(q); return answer; }, prompts,
             tab: k => last = new FakePage(k), app: k => last = new FakePage(k));
         return (model, prompts, asked, () => last!, a => answer = a);
@@ -67,10 +68,12 @@ public class MainShellActionsTests
     {
         var (pm, home) = Make();
         using var _h = home;
-        var (m, prompts, _, _, _) = Rig(pm);
+        var renamed = new List<(string, string)>();
+        var (m, prompts, _, _, _) = Rig(pm, renamed: (a, b) => renamed.Add((a, b)));
         m.Open("work");
         prompts.Names.Enqueue("job");
         m.Rename();
+        Assert.Equal([("work", "job")], renamed); // T10 re-keys its check records
 
         var (title, prompt, initial, rule) = Assert.Single(prompts.NameAsks);
         Assert.Equal(("Rename profile", "New name for 'work':", "work"), (title, prompt, initial));
@@ -91,12 +94,19 @@ public class MainShellActionsTests
     {
         var (pm, home) = Make();
         using var _h = home;
-        using var me = Process.GetCurrentProcess();
-        pm.Sessions.Record("work", me);
-        var (m, prompts, _, _, _) = Rig(pm);
+        var reads = 0;
+        IReadOnlyList<RunningSession> Work(string? name)
+        {
+            reads++;
+            return name is null or "work" ? [new RunningSession("work", 1, DateTime.Now)] : [];
+        }
+        var (m, prompts, _, _, _) = Rig(pm, running: Work);
         m.Open("work");
         m.Rename();
         m.Remove();
+        // ShowBlocked reads the sessions again, as the old window did: the sidebar's count is right at once.
+        Assert.True(reads >= 4);
+        Assert.True(m.Profiles.Single(p => p.Name == "work").IsRunning);
         Assert.Empty(prompts.NameAsks);
         Assert.Empty(prompts.Confirms);
         var nl = Environment.NewLine;
@@ -106,6 +116,18 @@ public class MainShellActionsTests
             $"work can't be removed while a Claude session started from clauderoo is running in it.{nl}{nl}Close it, then try again.",
         ], prompts.Infos);
         Assert.True(pm.Config.Profiles.ContainsKey("work"));
+    }
+
+    [Fact]
+    public void Rename_CantTellWhatRuns_SaysSo()
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        var (m, prompts, _, _, _) = Rig(pm, running: _ => null);
+        m.Open("work");
+        m.Rename();
+        Assert.Equal(["clauderoo couldn't check for running sessions — try again in a moment."], prompts.Infos);
+        Assert.Empty(prompts.NameAsks);
     }
 
     [Fact]
@@ -272,21 +294,36 @@ public class MainShellActionsTests
             var items = menu.Items.OfType<WpfMenuItem>().ToList();
             Assert.Equal(["Rena_me…", "_Duplicate…", "Remo_ve"], items.Select(i => (string)i.Header));
             Assert.Equal(["F2", "", "Del"], items.Select(i => i.InputGestureText ?? ""));
+            Assert.All(items, i => Assert.Equal(w.FontSize, i.FontSize)); // the window's UI size, not WPF-UI's smaller menu
             Assert.True(items[0].IsEnabled);
             Assert.False(items[2].IsEnabled); // home
             Assert.Equal("The home profile can't be removed.", items[2].ToolTip);
             menu.IsOpen = false;
 
-            // The list's menu is the same; a right click picks the profile first, through the question.
+            // The list's menu is the same. As it opens (ContextMenuOpening), the profile under it is picked first.
             Assert.NotNull(w.ProfileList.ContextMenu);
-            Assert.True(w.PickForMenu("work"));
-            w.UpdateMenu(w.ProfileList.ContextMenu!);
-            Assert.True(w.ProfileList.ContextMenu!.Items.OfType<WpfMenuItem>().Last().IsEnabled);
-            pages["account"].IsDirty = true;
-            Assert.False(w.PickForMenu("personal"));
+            Assert.False(OpenMenuOn(w, "work")); // not handled: the menu opens
+            Assert.Equal("work", w.Model.SelectedProfile);
+            Assert.True(w.ProfileList.ContextMenu!.Items.OfType<WpfMenuItem>().Last().IsEnabled); // work can be removed
+
+            // Unsaved edits: Cancel → handled, no menu, nothing moves.
+            var workPage = pages["account"];
+            workPage.IsDirty = true;
+            Assert.True(OpenMenuOn(w, "personal"));
             Assert.Equal(["Save changes to work?"], asked);
             Assert.Equal("work", w.Model.SelectedProfile);
-            pages["account"].IsDirty = false;
+
+            // No (or Yes): the profile is picked and the menu opens in the same gesture.
+            w.AskLeave = q => { asked.Add(q); return LeaveAnswer.Discard; };
+            Assert.False(OpenMenuOn(w, "personal"));
+            Assert.Equal("personal", w.Model.SelectedProfile);
+            Assert.Equal(1, workPage.Reverts);
+            pages["account"].IsDirty = true;
+            w.AskLeave = q => { asked.Add(q); return LeaveAnswer.Save; };
+            Assert.False(OpenMenuOn(w, "work"));
+            Assert.Equal("work", w.Model.SelectedProfile);
+            Assert.Equal(["Save changes to work?", "Save changes to work?", "Save changes to personal?"], asked);
+            w.AskLeave = _ => LeaveAnswer.Cancel;
 
             // F2 and Delete on the list.
             FocusIn(w, (IInputElement)w.ProfileList.ItemContainerGenerator.ContainerFromItem(w.ProfileList.SelectedItem));
@@ -298,6 +335,20 @@ public class MainShellActionsTests
         }
         finally { w.Close(); }
     });
+
+    // Raises ContextMenuOpening on the profile's row, as a right click (or the menu key) does; true when it was handled
+    // (no menu).
+    static bool OpenMenuOn(MainWindow w, string name)
+    {
+        var item = w.Model.Profiles.Single(p => p.Name == name);
+        var row = (UIElement)w.ProfileList.ItemContainerGenerator.ContainerFromItem(item);
+        var args = (ContextMenuEventArgs)Activator.CreateInstance(typeof(ContextMenuEventArgs),
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, [row, true], null)!;
+        args.RoutedEvent = FrameworkElement.ContextMenuOpeningEvent;
+        row.RaiseEvent(args);
+        Sta.DoEvents();
+        return args.Handled;
+    }
 
     [Fact]
     public void Enter_OnListOrHeader_Starts_InAPageField_Saves() => Sta.RunWpf(() =>
@@ -448,6 +499,7 @@ public class MainShellActionsTests
         var pages = new Dictionary<string, FakePage>();
         var services = new ShellServices(pm)
         {
+            TryRunning = _ => [],
             LastCheck = i => i.Name == "work" ? new ShellCheck(CheckStatus.Ok, "10:00") : null,
             RunCli = _ => (0, ""),
         };
@@ -494,7 +546,7 @@ public class MainShellActionsTests
         var (pm, home) = Make();
         using var _h = home;
         var pages = new Dictionary<string, FakePage>();
-        var services = new ShellServices(pm) { RunCli = _ => (0, "") };
+        var services = new ShellServices(pm) { RunCli = _ => (0, ""), TryRunning = _ => [] };
         var w = new MainWindow(services, new FakePrompts(), tab: k => pages[k] = new FakePage(k));
         try
         {

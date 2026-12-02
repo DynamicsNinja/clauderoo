@@ -70,6 +70,24 @@ internal sealed class ShellServices(ProfileManager pm)
     /// </summary>
     public Action<string>? BeforeProfileMoves { get; set; }
 
+    /// <summary>
+    /// Called after a rename succeeded, with the old and the new name: T10 re-keys its setup-check records, as the old
+    /// window did (LastChecks).
+    /// </summary>
+    public Action<string, string>? AfterProfileRenamed { get; set; }
+
+    private Func<string?, IReadOnlyList<RunningSession>?>? _tryRunning;
+
+    /// <summary>
+    /// The clauderoo-started sessions running (of one profile, or all with null); null when that can't be told right
+    /// now. Default <see cref="SessionTracker.TryRunning"/>, under its machine-wide lock; tests give their own.
+    /// </summary>
+    public Func<string?, IReadOnlyList<RunningSession>?> TryRunning
+    {
+        get => _tryRunning ?? (name => Pm.Sessions.TryRunning(name));
+        init => _tryRunning = value;
+    }
+
     /// <summary>Opens the tray's Problems window; null: a result lists problem titles only.</summary>
     public Action? ShowProblems { get; init; }
 
