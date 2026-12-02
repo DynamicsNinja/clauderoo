@@ -1811,12 +1811,13 @@ sealed class ProfilesForm : Form
     {
         if (!ConfirmLeave()) return;
         ClearResult();
-        var name = InputDialog.Ask("New profile", "Profile name:", this, null,
-            InputDialog.ProfileNameRule(ProfileNames()), InputDialog.ProfileNameHint, lowercase: true);
-        if (string.IsNullOrEmpty(name)) return;
+        if (NewProfileDialog.Ask(ProfileNames(), Handle) is not { } made) return;
+        var name = made.Name;
         var report = Write(() => _pm.Add(name));
         Reload(name);
-        ShowResult(report, $"Profile '{name}' created. Start a session in it to sign in.");
+        // Another sign-in: open its settings on the new profile, to be filled in and saved.
+        if (made.Provider != Providers.Login) ChooseProvider(made.Provider);
+        ShowResult(report, NewProfileModel.FollowUp(name, made.Provider, canOpenSettings: true));
     }
 
     private const string ExportEnvWarning =
