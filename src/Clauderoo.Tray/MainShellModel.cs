@@ -795,7 +795,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
     // The result line: the message and notices, then each problem's plain title; Open Problems… when there are any.
     internal void ShowResult(SyncReport report, string message)
     {
-        var titles = report.Problems.Select(p => ProblemTranslator.Translate(p).Title).Distinct().ToList();
+        var titles = TrayText.ProblemTitles(report.Problems);
         var text = string.Join(Environment.NewLine, [message, .. report.Notices, .. titles]);
         if (titles.Count > 0 && _s.ShowProblems != null) SetStatus(text, problems: true, link: "Open Problems…", run: _s.ShowProblems);
         else SetStatus(text, problems: titles.Count > 0);

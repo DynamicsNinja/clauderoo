@@ -29,7 +29,7 @@ static class Program
         if (!createdNew && restarted && WaitFor(mutex, TimeSpan.FromMinutes(10))) createdNew = true;
         if (!createdNew)
         {
-            // The tray is already running: ask it to open the Profiles window.
+            // The tray is already running: ask it to open the main window on a profile.
             if (manage) ManageSignal.Send();
             return 0;
         }

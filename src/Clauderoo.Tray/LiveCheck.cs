@@ -5,7 +5,7 @@ using Clauderoo.Core;
 namespace Clauderoo.Tray;
 
 /// <summary>
-/// The Profiles window's live check of an API key or Claude token. It runs `clauderoo check &lt;name&gt; --live --json`
+/// The Account page's live check of an API key or Claude token. It runs `clauderoo check &lt;name&gt; --live --json`
 /// hidden, like the tray's VS Code item: the CLI is the only place a token profile's token is read, so the tray never
 /// decrypts a secret itself. The JSON holds no secret (Core scrubs every row); its rows come back as check items.
 /// </summary>

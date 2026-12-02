@@ -72,7 +72,11 @@ internal static class TrayText
     /// <summary>The version line at the end of the tray's Settings submenu: "clauderoo 0.4.0".</summary>
     public static string VersionLine(string version) => $"clauderoo {version}";
 
-    /// <summary>The About box in the Profiles window.</summary>
+    /// <summary>The plain titles of a result's problems, each once (the result lines of the main window's pages).</summary>
+    public static List<string> ProblemTitles(IEnumerable<string> problems) =>
+        problems.Select(p => ProblemTranslator.Translate(p).Title).Distinct().ToList();
+
+    /// <summary>The About box (the Settings page's About).</summary>
     public static string About(string version, string? repo) =>
         $"clauderoo {version}\n\nRun Claude Code under several accounts on Windows, side by side." +
         (string.IsNullOrEmpty(repo) ? "\n\nThis build wasn't made from a GitHub release." : $"\n\nhttps://github.com/{repo}");
@@ -285,7 +289,7 @@ internal static class TrayText
     }
 
     /// <summary>
-    /// Where amber starts, the same in the menu and the Profiles window: the auto-switch threshold while auto-switch is
+    /// Where amber starts, the same in the flyout and the main window: the auto-switch threshold while auto-switch is
     /// on (that's when it acts), otherwise 70 %. Red is always 90 % and up.
     /// </summary>
     public static int WarnThreshold(AutoSwitchSettings? s) => s is { Enabled: true } ? s.Threshold : DefaultWarn;
@@ -314,7 +318,7 @@ internal static class TrayText
         ? $"Auto-switch is on. When the default profile reaches {s.Threshold}% of a limit, new terminals use another profile with room."
         : "Auto-switch is off.";
 
-    /// <summary>The Profiles window's result line after the Auto-switch dialog was saved.</summary>
+    /// <summary>The Auto-switch page's result line after its settings were saved.</summary>
     public static string AutoSwitchSummary(AutoSwitchSettings s) => s.Enabled
         ? $"Auto-switch is on at {s.Threshold}%. Order: "
           + (s.Order.Count > 0 ? string.Join(", ", s.Order) : "every Claude-login profile, in list order") + "."
@@ -358,7 +362,7 @@ internal static class TrayText
     }
 
     /// <summary>
-    /// The Profiles window's line under the bars: "Plan: Max 5x · as of 15:40", plus "· checked 16:05" when a later
+    /// The main window's line under the bars: "Plan: Max 5x · as of 15:40", plus "· checked 16:05" when a later
     /// check gave no new reading (an expired sign-in, a failed fetch), so a Refresh always shows it ran.
     /// </summary>
     public static string UsageInfo(UsageReading? r, DateTimeOffset? checkedAt, bool signedIn, DateTimeOffset now)

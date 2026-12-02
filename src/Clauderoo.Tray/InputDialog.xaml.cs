@@ -58,7 +58,7 @@ sealed partial class InputDialog : ClauderooWindow
     internal string MessageText => MessageLine.Text;
     internal bool OkEnabled => Ok.IsEnabled;
 
-    /// <param name="owner">Window to stack above (e.g. the Profiles window); null from the tray menu.</param>
+    /// <param name="owner">Window to stack above (e.g. the main window); null from the tray menu.</param>
     /// <param name="initial">Text to prefill (selected, so typing replaces it).</param>
     /// <param name="validate">
     /// Checks the trimmed input as the user types: null = acceptable; "" = not acceptable, nothing to say (e.g. unchanged);

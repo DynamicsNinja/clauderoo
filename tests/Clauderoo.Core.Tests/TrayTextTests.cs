@@ -258,9 +258,10 @@ public class TrayTextTests
             TrayText.PlainError(new System.ComponentModel.Win32Exception("The system cannot find the file specified")));
 
     [Fact]
-    public void ProfilesForm_ProblemTitles_PlainAndDistinct()
+    public void ProblemTitles_PlainAndDistinct()
     {
-        var titles = ProfilesForm.ProblemTitles([
+        // Ported from ProfilesForm_ProblemTitles_PlainAndDistinct: the pages' result lines share it now.
+        var titles = TrayText.ProblemTitles([
             "work: skills is a real folder, not shared (run 'clauderoo share work skills')",
             "work: skills is a real folder, not shared (run 'clauderoo share work skills')",
         ]);

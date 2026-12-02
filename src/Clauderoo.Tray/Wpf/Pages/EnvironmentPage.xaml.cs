@@ -119,7 +119,7 @@ internal partial class EnvironmentPage : System.Windows.Controls.UserControl, IS
         }
 
         Load(name); // what's saved now, as the old Reload(name)
-        var titles = report.Problems.Select(p => ProblemTranslator.Translate(p).Title).Distinct().ToList();
+        var titles = TrayText.ProblemTitles(report.Problems);
         var lines = new List<string> { titles.Count > 0 ? "Saved, with problems:" : "Saved." };
         lines.AddRange(report.Notices.Distinct());
         lines.AddRange(titles);

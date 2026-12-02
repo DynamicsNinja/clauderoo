@@ -28,7 +28,7 @@ internal static class AppIcons
         return new Icon(stream, size);
     }
 
-    /// <summary>The whole multi-size icon, for <see cref="Form.Icon"/> (WinForms picks the title-bar and taskbar frames).</summary>
+    /// <summary>The whole multi-size icon, for a window's icon (the title-bar and taskbar frames are picked from it).</summary>
     public static Icon Load(AppIconState state, bool highContrast)
     {
         using var stream = Open(state, highContrast);

@@ -662,7 +662,7 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
     /// </summary>
     private void ShowReport(IEnumerable<string> lines, IReadOnlyCollection<string> problems)
     {
-        var titles = problems.Select(p => ProblemTranslator.Translate(p).Title).Distinct().ToList();
+        var titles = TrayText.ProblemTitles(problems);
         SetResult(string.Join(Environment.NewLine, lines.Concat(titles)), bad: titles.Count > 0,
             link: titles.Count > 0 ? _s.ShowProblems : null);
     }

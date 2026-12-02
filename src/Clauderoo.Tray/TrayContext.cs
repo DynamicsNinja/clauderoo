@@ -538,13 +538,7 @@ sealed class TrayContext : ApplicationContext
             ShowProfiles = () => Guard(ShowProfiles),
             NewProfile = () => _ = NewProfileAsync(),
             ContinueConversation = () => Guard(ShowConversations),
-            CheckThisPc = () => Guard(ShowDoctor),
-            OpenProfilesFolder = () => Guard(OpenProfilesFolder),
-            SetAutoStart = on => Guard(() => AutoStart.Set(on, AutoStart.ResolveExe(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.ProcessPath!))),
             UpdateNow = () => Guard(UpdateNow),
-            CheckUpdatesNow = () => Guard(CheckUpdatesNow),
-            SetUpdateChecks = on => Guard(() => SetUpdateChecks(on)),
             SetUp = () => Guard(SetUp),
             Retry = () => Guard(FullSyncGated),
             CopyConfigDetails = () => Guard(() => Clipboard.SetText(
@@ -552,13 +546,8 @@ sealed class TrayContext : ApplicationContext
             ShowConfigFile = () => Guard(ShowConfigFile),
             Exit = () => Guard(Exit),
             RefreshUsage = () => _ = RefreshUsageAsync(),
-            SetAutoSwitch = on => _ = SetAutoSwitchAsync(on),
             OpenInCode = name => Guard(() => OpenInCode(name)),
-            SetTerminal = t => _ = SetLaunchSettingsAsync(t, null),
-            SetShell = sh => _ = SetLaunchSettingsAsync(null, sh),
             OpenLauncher = () => Guard(OpenLauncher),
-            ChooseLauncherHotkey = () => _ = ChooseLauncherHotkeyAsync(),
-            SetTheme = t => _ = SetThemeAsync(t),
             StartFolder = (name, dir) => _ = StartFolderAsync(name, dir),
             ProfileSettings = name => Guard(() => UiWindows.ShowProfiles(name, () => RequireConfig() != null, tab: "account")),
             OpenSettings = () => Guard(ShowSettings),
@@ -665,7 +654,7 @@ sealed class TrayContext : ApplicationContext
 
     /// <summary>
     /// Starts the installed tray (which waits for this one to let go of the single-instance lock) and exits. If the
-    /// Profiles window keeps this one open (unsaved changes, Cancel), the new one takes over when it does close.
+    /// main window keeps this one open (unsaved changes, Cancel), the new one takes over when it does close.
     /// </summary>
     private void RestartSelf()
     {
@@ -678,8 +667,8 @@ sealed class TrayContext : ApplicationContext
     }
 
     /// <summary>
-    /// Closes the windows first, so the Profiles window asks about unsaved changes (ExitThread alone would skip its
-    /// FormClosing). Cancel there keeps the tray running.
+    /// Closes the windows first, so the main window asks about unsaved changes (ExitThread alone would skip its
+    /// Closing). Cancel there keeps the tray running.
     /// </summary>
     private void Exit()
     {
@@ -854,20 +843,7 @@ sealed class TrayContext : ApplicationContext
         });
     }
 
-    private async Task SetLaunchSettingsAsync(string? terminal, string? shell)
-    {
-        try
-        {
-            if (RequireConfig() == null) return;
-            await _gate.RunAsync(() => { _pm.SetLaunchSettings(terminal, shell); return true; });
-            var cfg = _pm.Config;
-            QueueNotices([$"New sessions open in {TerminalChoice.TerminalName(TerminalChoice.TerminalOf(cfg))} with "
-                          + $"{TerminalChoice.ShellName(TerminalChoice.ShellOf(cfg))}."], now: true);
-        }
-        catch (Exception e) { ReportError(e); }
-    }
-
-    // The Profiles window shows a failed start in a message box: give it the plain words too.
+    // The main window shows a failed start in a message box: give it the plain words too.
     private void StartFromProfiles(string name)
     {
         try { StartSession(name, null); }
@@ -944,18 +920,6 @@ sealed class TrayContext : ApplicationContext
     }
 
     // ---------- theme ----------
-
-    /// <summary>Settings › Theme: saved inside the write gate, then applied to the WPF windows.</summary>
-    private async Task SetThemeAsync(AppTheme theme)
-    {
-        try
-        {
-            if (RequireConfig() == null) return;
-            await _gate.RunAsync(() => { _pm.SetTheme(ThemeService.ToConfig(theme)); return true; }); // resumes on the UI thread
-            ThemeService.Apply(theme);
-        }
-        catch (Exception e) { ReportError(e); }
-    }
 
     /// <summary>A hand-edited config.json: the WPF windows follow its theme. True when it changed.</summary>
     private static bool SyncTheme(ClauderooConfig cfg)
@@ -1044,28 +1008,6 @@ sealed class TrayContext : ApplicationContext
                 });
                 break;
         }
-    }
-
-    /// <summary>
-    /// The Advanced menu's checkbox, saved inside the write gate (read, change and save in one go, so a running switch
-    /// can't put back the old value). Turning it on decides right away with the readings already known.
-    /// </summary>
-    private async Task SetAutoSwitchAsync(bool on)
-    {
-        try
-        {
-            if (RequireConfig() == null) return;
-            var s = await _gate.RunAsync(() => ConfigStore.Update(_paths, cfg =>
-            {
-                var settings = cfg.AutoSwitch ??= new AutoSwitchSettings();
-                settings.Enabled = on;
-                return settings;
-            }));
-            _services.RaiseConfigChanged(); // a clean Auto-switch page shows it
-            QueueNotices([TrayText.AutoSwitchToggled(s)], now: true);
-            if (on) _ = AutoSwitchAsync();
-        }
-        catch (Exception e) { ReportError(e); }
     }
 
     /// <summary>

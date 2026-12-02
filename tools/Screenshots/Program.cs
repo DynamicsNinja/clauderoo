@@ -128,7 +128,10 @@ static class Renderer
         {
             WpfWindows();
             ShortcutShots(paths);
-            ConversationsWindow(World.Create(paths));
+            var sample = World.Create(paths);
+            ConversationsWindow(sample);
+            MainWindowShots(sample);
+            OtherWindowShots(sample);
             Console.WriteLine($"Done: {outDir}");
             return 0;
         }
@@ -136,27 +139,8 @@ static class Renderer
         var world = World.Create(paths);
         if (!Under(world.Pm.Paths.Root)) return Abort("The profile manager isn't in the temp home.");
 
-        ProfilesWindow(world, "profiles-window.png", w => w.Reload("personal"));
-        ProfilesWindow(world, "profiles-vertex.png", w => w.Reload("work"));
-        ProfilesWindow(world, "profiles-folders.png", w =>
-        {
-            w.Reload("work");
-            var tabs = All<TabControl>(w).Single();
-            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().First(t => t.Text.StartsWith("Folders"));
-        });
-        ProfilesWindow(world, "check-setup-progress.png", w =>
-        {
-            w.Reload("work");
-            // Fold the optional models, as in the README, then start the (fake, never-finishing) Vertex check.
-            var models = All<LinkLabel>(w).Single(l => l.Text.EndsWith("Models (optional)"));
-            typeof(LinkLabel).GetMethod("OnLinkClicked", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .Invoke(models, [new LinkLabelLinkClickedEventArgs(models.Links[0])]);
-            w.RunCheckForTest();
-            Pump(() => All<Control>(w).Any(c => c.Visible && c.Text.StartsWith("Checking… 5 of")), 10_000);
-            Pump(() => false, 300);
-            // The list follows the rows still checking; scroll back to the top, as someone reading it would.
-            All<CheckListView>(w).Single().UserScrollBy(-100_000);
-        });
+        // The profiles, their tabs and the app pages are the WPF main window's now (--wpf: main-*.png); the README's
+        // pictures of the old Profiles window are re-rendered from it when the new look's docs land.
         ShortcutShots(world.Pm.Paths);
         LauncherShot(world);
         TrayMenuImage(world);
@@ -172,12 +156,6 @@ static class Renderer
     }
 
     // ---------- windows ----------
-
-    static void ProfilesWindow(World world, string file, Action<ProfilesForm> setUp)
-    {
-        using var w = new ProfilesForm(world.Pm, _ => { }, usage: world.Usage);
-        Shoot(w, file, () => setUp(w), focus: null);
-    }
 
     // The Desktop shortcut dialog is WPF: both themes at 100%, 150% and 200%.
     static void ShortcutShots(ClauderooPaths paths)
@@ -240,6 +218,93 @@ static class Renderer
             }
         }
     }
+
+    /// <summary>The main window on each profile tab and app page, both themes at 100%, 150% and 200% (main-*.png).</summary>
+    static void MainWindowShots(World world)
+    {
+        (string File, string? Profile, string Page)[] views =
+        [
+            ("main-account", "personal", "account"),
+            ("main-vertex", "work", "account"),
+            ("main-folders", "work", "folders"),
+            ("main-env", "api", "env"),
+            ("main-sharing", "work", "sharing"),
+            ("main-folders-launcher", null, "folders-launcher"),
+            ("main-auto-switch", null, "auto-switch"),
+            ("main-settings", null, "settings"),
+        ];
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            WpfHost.EnsureStarted();
+            var suffix = theme == AppTheme.Dark ? "dark" : "light";
+            foreach (var (file, profile, page) in views)
+                foreach (var scale in WpfScales)
+                {
+                    // As the tray makes it (UiWindows.Init), with sample seams: nothing runs, nothing is fetched.
+                    var w = new MainWindow(new ShellServices(world.Pm)
+                    {
+                        Usage = world.Usage,
+                        TryRunning = _ => [],
+                        RunCli = _ => (0, ""),
+                        DirExists = _ => true,
+                    });
+                    ShootWpf(w, $"{file}-{suffix}.png", () => w.Open(profile, page), scale);
+                }
+        }
+    }
+
+    /// <summary>The other WPF windows and dialogs, both themes at 100%, 150% and 200%.</summary>
+    static void OtherWindowShots(World world)
+    {
+        var pm = world.Pm;
+        var removed = new RemovedCopy("old", "1", DateTime.Now.AddDays(-2), 12_345_678, Path.Combine(pm.Paths.Root, "removed", "old"), null);
+        (string File, Func<System.Windows.Window> Make)[] windows =
+        [
+            ("problems", () =>
+            {
+                var f = new ProblemsForm(_ => Task.FromResult(new FixOutcome(true, "Fixed.")), () => { });
+                f.SetProblems([new Problem("work", "work keeps its own copy of skills", "Detail.", null)]);
+                f.AddRecent(["Default is now work. New terminals will use it."]);
+                return f;
+            }),
+            ("doctor", () => new DoctorForm(pm.Paths, pm.Env)),
+            ("new-profile", () => new NewProfileDialog(pm.Config.Profiles.Keys)),
+            ("removed-profiles", () => RemovedProfilesDialog.CreateForTest(() => [removed], _ => Task.FromResult(new PurgeResult([], [], 0)))),
+            ("import-link", () => new ImportLinkWindow((_, _, _) => Task.FromResult(""), (_, _) => throw new InvalidOperationException("not here"),
+                (_, _) => throw new InvalidOperationException("not here"))),
+            ("use-from-claude", () => new UseFromClaudeDialog("claude mcp add clauderoo -- clauderoo mcp", _ => true)),
+            ("message", () => new MessageWindow("Remove profile 'work'?", "clauderoo", System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No)),
+            ("exclusion-picker", () => ExclusionPicker.CreateForTest("skills", ["a", "b", "c"], ["b"])),
+            ("hotkey", () => Private<HotkeyDialog>("Ctrl+Alt+C")),
+            ("input", () => Private<InputDialog>("Rename profile", "New name for 'work':", null, InputDialog.ProfileNameHint, true)),
+            ("update", () => new UpdateForm("example/clauderoo", () => { }, askFirst: true) { AutoStart = false }),
+            ("flyout", () =>
+            {
+                var f = new TrayFlyout();
+                f.Bind(TrayFlyoutModel.From(new TrayMenuState(pm.List(), [], new Dictionary<string, int> { ["personal"] = 1 }, true,
+                    Usage: world.Usage.Readings, Now: DateTimeOffset.Now, AutoSwitch: pm.Config.AutoSwitch, Config: pm.Config)));
+                return f;
+            }),
+        ];
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            WpfHost.EnsureStarted();
+            var suffix = theme == AppTheme.Dark ? "dark" : "light";
+            foreach (var (file, make) in windows)
+                foreach (var scale in WpfScales)
+                {
+                    try { ShootWpf(make(), $"{file}-{suffix}.png", () => { }, scale); }
+                    catch (Exception e) { Console.Error.WriteLine($"{file}-{suffix}: {e.GetType().Name}: {e.Message}"); }
+                }
+        }
+    }
+
+    // A dialog whose constructor is private (it's shown through its static Ask).
+    static T Private<T>(params object?[] args) =>
+        (T)Activator.CreateInstance(typeof(T), BindingFlags.Instance | BindingFlags.NonPublic, null, args, null)!;
 
     static void LauncherShot(World world)
     {
@@ -447,9 +512,6 @@ static class Renderer
             Thread.Sleep(15);
         }
     }
-
-    static IEnumerable<T> All<T>(Control c) where T : Control =>
-        c.Controls.Cast<Control>().SelectMany(x => (x is T t ? new[] { t } : []).Concat(All<T>(x)));
 
     const int WM_NCACTIVATE = 0x0086, WM_CHANGEUISTATE = 0x0127, UIS_SET = 1, UISF_HIDEFOCUS = 1, UISF_HIDEACCEL = 2, PW_RENDERFULLCONTENT = 2, DWMWA_EXTENDED_FRAME_BOUNDS = 9,
         DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_DONOTROUND = 1;

@@ -4,38 +4,20 @@ using System.Drawing.Text;
 
 namespace Clauderoo.Tray;
 
-/// <summary>Icons for menus, buttons and status lists (Segoe Fluent Icons code points; the same ones exist in Segoe MDL2 Assets).</summary>
+/// <summary>Icons for the tray's right-click menu (Segoe Fluent Icons code points; the same ones exist in Segoe MDL2 Assets).</summary>
 internal enum Glyph
 {
     Play,          // E768  Start session
-    FolderOpen,    // E838  Start session in folder…
-    Star,          // E735  FavoriteStarFill: the default profile
-    Home,          // E80F  the home profile
-    Person,        // E77B  Contact: Claude login
-    Cloud,         // E753  Google Vertex AI
-    Key,           // E8D7  Permissions: API key
-    Settings,      // E713  Manage profiles…
+    FolderOpen,    // E838  Open a folder…, Show the settings file
+    Settings,      // E713  Manage profiles…, Settings…
     Add,           // E710  New profile…
-    Rename,        // E8AC
-    Delete,        // E74D
     Warning,       // E7BA
     Error,         // EB90  StatusErrorFull
-    Ok,            // EC61  CompletedSolid
     Info,          // E946
     Exit,          // E7E8  PowerButton
     Refresh,       // E72C
-    Undo,          // E7A7
-    StarOutline,   // E734  FavoriteStar: Set as default
-    Check,         // E73E  CheckMark
-    Diagnostic,    // E9D9  Check setup
-    Folder,        // E8B7  Open profiles folder
-    Remove,        // E738  Skipped / Delete variable
-    Save,          // E74E
-    More,          // E712  a check still running
-    Code,          // E943  Open in VS Code
     Download,      // E896  Update to vX
     History,       // E81C  Continue a conversation
-    Repair,        // E90F  Troubleshoot
 }
 
 /// <summary>
@@ -46,40 +28,19 @@ internal static class Glyphs
 {
     static readonly FontFamily? IconFamily = FindFamily("Segoe Fluent Icons") ?? FindFamily("Segoe MDL2 Assets");
 
-    /// <summary>The icon font in use, or null when only the text fallback is available.</summary>
-    public static string? FontName => IconFamily?.Name;
-
     public static char CodePoint(Glyph glyph) => glyph switch
     {
         Glyph.Play => '',
         Glyph.FolderOpen => '',
-        Glyph.Star => '',
-        Glyph.Home => '',
-        Glyph.Person => '',
-        Glyph.Cloud => '',
-        Glyph.Key => '',
         Glyph.Settings => '',
         Glyph.Add => '',
-        Glyph.Rename => '',
-        Glyph.Delete => '',
         Glyph.Warning => '',
         Glyph.Error => '',
-        Glyph.Ok => '',
         Glyph.Info => '',
         Glyph.Exit => '',
         Glyph.Refresh => '',
-        Glyph.Undo => '',
-        Glyph.StarOutline => '',
-        Glyph.Check => '',
-        Glyph.Diagnostic => '',
-        Glyph.Folder => '',
-        Glyph.Remove => '',
-        Glyph.Save => '',
-        Glyph.More => '',
-        Glyph.Code => '',
         Glyph.Download => '\uE896',
         Glyph.History => '\uE81C',
-        Glyph.Repair => '\uE90F',
         _ => throw new ArgumentOutOfRangeException(nameof(glyph), glyph, null),
     };
 
@@ -88,33 +49,15 @@ internal static class Glyphs
     {
         Glyph.Play => "►",
         Glyph.FolderOpen => "□",
-        Glyph.Folder => "■",
-        Glyph.Star => "♦",
-        Glyph.StarOutline => "◊",
-        Glyph.Home => "⌂",
-        Glyph.Person => "☺",
-        Glyph.Cloud => "○",
-        Glyph.Key => "K",
         Glyph.Settings => "*",
         Glyph.Add => "+",
-        Glyph.Rename => "≡",
-        Glyph.Delete => "×",
         Glyph.Warning => "!",
         Glyph.Error => "X",
-        Glyph.Ok => "√",
-        Glyph.Check => "v",
-        Glyph.Diagnostic => "?",
         Glyph.Info => "i",
         Glyph.Exit => "x",
         Glyph.Refresh => "↕",
-        Glyph.Undo => "←",
-        Glyph.Remove => "-",
-        Glyph.Save => "↓",
-        Glyph.More => "…",
-        Glyph.Code => "<>",
         Glyph.Download => "v",
         Glyph.History => "@",
-        Glyph.Repair => "#",
         _ => "?",
     };
 
@@ -176,22 +119,14 @@ internal static class Glyphs
 }
 
 /// <summary>
-/// Fluent status colours (about 4.5:1 or better on the Control background). In High Contrast Ok, Warn, Fail and Accent
-/// become <see cref="SystemColors.WindowText"/>: the glyph's shape carries the meaning. Muted is always
-/// <see cref="SystemColors.GrayText"/>, which follows the theme on its own.
+/// Fluent status colours for the menu's problem header (about 4.5:1 or better on the menu background). In High
+/// Contrast they become <see cref="SystemColors.WindowText"/>: the glyph's shape carries the meaning.
 /// </summary>
 internal static class StatusColors
 {
-    static readonly Color OkColor = Color.FromArgb(0x0F, 0x7B, 0x0F);
     static readonly Color WarnColor = Color.FromArgb(0x9D, 0x5D, 0x00);
     static readonly Color FailColor = Color.FromArgb(0xC4, 0x2B, 0x1C);
-    static readonly Color AccentColor = Color.FromArgb(0xC8, 0x64, 0x3F);
 
-    public static Color Ok => SystemInformation.HighContrast ? SystemColors.WindowText : OkColor;
     public static Color Warn => SystemInformation.HighContrast ? SystemColors.WindowText : WarnColor;
     public static Color Fail => SystemInformation.HighContrast ? SystemColors.WindowText : FailColor;
-    /// <summary>Skipped / not checked / info.</summary>
-    public static Color Muted => SystemColors.GrayText;
-    /// <summary>Brand terracotta for the default-profile star.</summary>
-    public static Color Accent => SystemInformation.HighContrast ? SystemColors.WindowText : AccentColor;
 }

@@ -16,7 +16,7 @@ internal sealed class NewProfileModel
 {
     private readonly Func<string, string?> _rule;
 
-    /// <summary>The providers Core supports, in the order the Profiles window lists them.</summary>
+    /// <summary>The providers Core supports, in the order the Account page lists them.</summary>
     public static IReadOnlyList<ProviderChoice> Choices { get; } =
     [
         new(Providers.Login, TrayText.ProviderName(Providers.Login), "A Claude.ai account (Pro, Max, Team)"),
@@ -60,7 +60,7 @@ internal sealed class NewProfileModel
 
     /// <summary>
     /// The message after a profile is created. A Claude login is signed in by starting a session (as today). Another
-    /// sign-in needs its details entered: where <paramref name="canOpenSettings"/> (the Profiles window) they are
+    /// sign-in needs its details entered: where <paramref name="canOpenSettings"/> (the main window) they are
     /// opened on the new profile, otherwise (the tray) the person is pointed to Profiles.
     /// </summary>
     public static string FollowUp(string name, string provider, bool canOpenSettings) =>

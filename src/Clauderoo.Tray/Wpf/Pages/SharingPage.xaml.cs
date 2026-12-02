@@ -5,6 +5,43 @@ using ThemedMessage = Clauderoo.Tray.Themed.Message;
 
 namespace Clauderoo.Tray;
 
+/// <summary>The words the Sharing page uses for a shared item's state.</summary>
+internal static class SharingText
+{
+    public static string Kind(SharedKind k) => k switch
+    {
+        SharedKind.Folder => "Folder",
+        SharedKind.File => "File",
+        _ => "MCP servers",
+    };
+
+    public static string State(SharedItemStatus s) => s.State switch
+    {
+        ShareState.Owned => "Own copy",
+        ShareState.Excluding when s.Item == SharedItems.Plugins =>
+            s.Exclusions.Count == 1 ? "Shared, 1 plugin turned off" : $"Shared, {s.Exclusions.Count} plugins turned off",
+        ShareState.Excluding => $"Shared, leaving out {s.Exclusions.Count}",
+        _ => "Shared from home",
+    };
+
+    public static string Detail(SharedItemStatus s) => s.State switch
+    {
+        ShareState.Owned => "Not updated from home",
+        ShareState.Excluding => string.Join(", ", s.Exclusions),
+        _ => "",
+    };
+
+    public static string PickerHelp(string profile, string item) => item switch
+    {
+        SharedItems.Plugins =>
+            $"Ticked plugins stay on for {profile}. Unticked ones are turned off in {profile}'s settings.json; " +
+            "they stay installed for your other profiles.",
+        SharedItems.McpServers => $"Ticked MCP servers are shared with {profile}. Unticked ones are left out of {profile}.",
+        _ => $"Ticked entries of {item} are shared with {profile}. Unticked ones are left out of {profile}; " +
+             "home keeps them.",
+    };
+}
+
 /// <summary>One shared item as the Sharing tab's row shows it.</summary>
 internal sealed record SharingToggleRow(SharedItemStatus Status, string Profile)
 {
@@ -167,7 +204,7 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
             var report = await _s.RunWriteAsync(write);
             wrote = true;
             if (_unloaded) return;
-            var titles = report.Problems.Select(p => ProblemTranslator.Translate(p).Title).Distinct().ToList();
+            var titles = TrayText.ProblemTitles(report.Problems);
             var text = string.Join(Environment.NewLine, new[] { done }.Concat(report.Notices).Concat(titles).Append(RestartText));
             ShowResult(titles.Count > 0 ? "!" : "✓", titles.Count > 0 ? "Bad" : "Ok", titles.Count > 0 ? "Bad" : "Tx", text);
         }

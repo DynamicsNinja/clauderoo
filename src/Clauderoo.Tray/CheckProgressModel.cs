@@ -5,7 +5,7 @@ namespace Clauderoo.Tray;
 /// <summary>
 /// The live checklist of a running setup check: the planned rows in check order, each replaced (by
 /// <see cref="CheckItem.Key"/>) as its progress report arrives. Rows not decided yet carry a muted
-/// "Checking…" / "Testing…" hint for <see cref="CheckListView"/>.
+/// "Checking…" / "Testing…" hint for <see cref="CheckRowList"/>.
 /// </summary>
 internal sealed class CheckProgressModel
 {

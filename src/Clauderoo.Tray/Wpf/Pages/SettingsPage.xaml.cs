@@ -421,7 +421,7 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
 
     private void ShowResult(SyncReport report, string message)
     {
-        var titles = report.Problems.Select(p => ProblemTranslator.Translate(p).Title).Distinct().ToList();
+        var titles = TrayText.ProblemTitles(report.Problems);
         var text = string.Join(Environment.NewLine, [message, .. report.Notices, .. titles]);
         ShowResult(text, problems: titles.Count > 0, link: titles.Count > 0 ? _s.ShowProblems : null);
     }

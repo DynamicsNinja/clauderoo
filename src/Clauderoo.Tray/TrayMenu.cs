@@ -47,28 +47,18 @@ internal sealed class TrayMenuActions
     public Action ShowProfiles { get; init; } = () => { };
     public Action NewProfile { get; init; } = () => { };
     public Action ContinueConversation { get; init; } = () => { };
-    public Action CheckThisPc { get; init; } = () => { };
-    public Action OpenProfilesFolder { get; init; } = () => { };
-    public Action<bool> SetAutoStart { get; init; } = _ => { };
     public Action UpdateNow { get; init; } = () => { };
-    public Action CheckUpdatesNow { get; init; } = () => { };
-    public Action<bool> SetUpdateChecks { get; init; } = _ => { };
     public Action SetUp { get; init; } = () => { };
     public Action Retry { get; init; } = () => { };
     public Action CopyConfigDetails { get; init; } = () => { };
     public Action ShowConfigFile { get; init; } = () => { };
     public Action Exit { get; init; } = () => { };
     public Action RefreshUsage { get; init; } = () => { };
-    public Action<bool> SetAutoSwitch { get; init; } = _ => { };
     public Action<string> OpenInCode { get; init; } = _ => { };
-    public Action<string> SetTerminal { get; init; } = _ => { };
-    public Action<string> SetShell { get; init; } = _ => { };
     public Action OpenLauncher { get; init; } = () => { };
-    public Action ChooseLauncherHotkey { get; init; } = () => { };
-    public Action<AppTheme> SetTheme { get; init; } = _ => { };
     /// <summary>A session in a mapped folder (profile, folder): the flyout's search.</summary>
     public Action<string, string> StartFolder { get; init; } = (_, _) => { };
-    /// <summary>The tile menu's Profile settings…: the profile manager (on that profile, once it can open on one).</summary>
+    /// <summary>The tile menu's Profile settings…: the main window on that profile's Account tab.</summary>
     public Action<string> ProfileSettings { get; init; } = _ => { };
     /// <summary>The flyout's gear and the short menu's Settings…: the main window's Settings page.</summary>
     public Action OpenSettings { get; init; } = () => { };

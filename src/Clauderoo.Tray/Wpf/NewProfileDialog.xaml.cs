@@ -10,7 +10,7 @@ namespace Clauderoo.Tray;
 
 /// <summary>
 /// New profile: the name (today's rules and messages), how it signs in, Create and Cancel. The one entry point is
-/// <see cref="Ask"/>; the tray's "New profile..." and the Profiles window's both call it.
+/// <see cref="Ask"/>; the tray's "New profile..." and the main window's both call it.
 /// </summary>
 internal partial class NewProfileDialog : ClauderooWindow
 {
