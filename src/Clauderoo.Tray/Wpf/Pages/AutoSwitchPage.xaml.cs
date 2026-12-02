@@ -18,6 +18,7 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
     private AutoSwitchModel _m;
     private int _selected;
     private bool _filling;
+    private string _lastValid = "90"; // the threshold box reverts to this when left holding something that is not a number
     private readonly List<(Border Row, System.Windows.Controls.CheckBox Box)> _rows = [];
 
     public AutoSwitchPage(ShellServices services)
@@ -25,6 +26,7 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
         _s = services;
         _m = new AutoSwitchModel(new AutoSwitchSettings(), []);
         InitializeComponent();
+        Unloaded += (_, _) => _s.ConfigChanged -= OnConfigChanged;
     }
 
     /// <summary>Shows a failure; tests replace it.</summary>
@@ -40,6 +42,16 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
     public void Load(string? profile)
     {
         ResultText.Text = "";
+        LoadModel();
+        Fill(0);
+        ShowLastSwitch();
+        _s.ConfigChanged -= OnConfigChanged; // once, however often it's loaded
+        _s.ConfigChanged += OnConfigChanged;
+    }
+
+    /// <summary>Reads the saved settings and the profiles into a fresh model.</summary>
+    private void LoadModel()
+    {
         try
         {
             var cfg = _s.Pm.Config;
@@ -51,7 +63,25 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
             _m = new AutoSwitchModel(new AutoSwitchSettings(), []);
             ShowError(e.Message);
         }
-        Fill(0);
+    }
+
+    /// <summary>
+    /// The tray changed the settings (its toggle): a clean page shows the new state, Last switch included; a page with
+    /// edits keeps them (Save then writes only what was changed here).
+    /// </summary>
+    private void OnConfigChanged()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(OnConfigChanged);
+            return;
+        }
+        if (!IsDirty)
+        {
+            LoadModel();
+            Fill(_selected);
+            DirtyChanged?.Invoke();
+        }
         ShowLastSwitch();
     }
 
@@ -64,14 +94,20 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
             ThresholdBox.Focus();
             return false;
         }
+        // Only what was changed here is written: the rest keeps the fresh value (the tray may have toggled the switch).
+        var (setEnabled, setThreshold, setOrder) = (_m.EnabledChanged, _m.ThresholdChanged, _m.OrderChanged);
+        AutoSwitchSettings merged = edited;
         try
         {
             ResultText.Text = "";
             _s.Write(() => ConfigStore.Update(_s.Pm.Paths, fresh =>
             {
                 // Read again inside the config lock: the tray or the CLI may have changed it meanwhile.
-                edited.Extra = fresh.AutoSwitch?.Extra; // fields this version doesn't know survive the save
-                fresh.AutoSwitch = edited;
+                var cur = fresh.AutoSwitch ??= new AutoSwitchSettings(); // unknown fields stay with it
+                if (setEnabled) cur.Enabled = edited.Enabled;
+                if (setThreshold) cur.Threshold = edited.Threshold;
+                if (setOrder) cur.Order = [.. edited.Order];
+                merged = new AutoSwitchSettings { Enabled = cur.Enabled, Threshold = cur.Threshold, Order = [.. cur.Order] };
             }));
         }
         catch (Exception e)
@@ -79,15 +115,16 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
             ShowError(e.Message);
             return false;
         }
-        _m.Accept(edited);
-        SyncFromModel();
-        ResultText.Text = TrayText.AutoSwitchSummary(edited);
+        LoadModel(); // what is saved now, other changes included
+        Fill(_selected);
+        ResultText.Text = TrayText.AutoSwitchSummary(merged);
         try { _s.AutoSwitchChanged?.Invoke(); }
         catch (Exception e) { ShowError(e.Message); }
         _s.ProfilesChanged();
         DirtyChanged?.Invoke();
         return true;
     }
+
 
     public void Revert()
     {
@@ -124,6 +161,7 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
         {
             EnabledSwitch.IsChecked = _m.Enabled;
             ThresholdBox.Text = _m.ThresholdText;
+            _lastValid = _m.ThresholdText;
         }
         finally { _filling = false; }
     }
@@ -221,14 +259,17 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
     {
         if (_filling) return;
         _m.ThresholdText = ThresholdBox.Text;
+        if (AutoSwitchModel.TryThreshold(ThresholdBox.Text, out var n)) _lastValid = n.ToString(CultureInfo.InvariantCulture);
         DirtyChanged?.Invoke();
     }
 
-    /// <summary>A number outside 6 to 100 is brought into it when the box is left, as the old spin box did.</summary>
+    /// <summary>
+    /// Leaving the box, as the old spin box did: a decimal is rounded, a number outside 6 to 100 is brought into it, and
+    /// anything that isn't a number goes back to the last valid value.
+    /// </summary>
     private void OnThresholdLostFocus(object sender, RoutedEventArgs e)
     {
-        if (!AutoSwitchModel.TryThreshold(ThresholdBox.Text, out var n)) return;
-        var text = n.ToString(CultureInfo.InvariantCulture);
+        var text = AutoSwitchModel.TryThreshold(ThresholdBox.Text, out var n) ? n.ToString(CultureInfo.InvariantCulture) : _lastValid;
         if (ThresholdBox.Text != text) ThresholdBox.Text = text;
     }
 
@@ -240,6 +281,8 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
     internal System.Windows.Controls.Button UpForTest => UpButton;
     internal System.Windows.Controls.Button DownForTest => DownButton;
     internal int SelectedForTest => _selected;
+    internal System.Windows.Controls.Label ThresholdLabelForTest => ThresholdLabel;
+    internal System.Windows.Controls.Label OrderLabelForTest => OrderLabel;
     internal void SelectForTest(int i) => Select(i);
     internal string ResultForTest => ResultText.Text;
     internal bool LastSwitchShownForTest => LastSwitchText.Visibility == Visibility.Visible;

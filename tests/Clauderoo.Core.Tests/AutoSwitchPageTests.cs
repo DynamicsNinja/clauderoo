@@ -132,6 +132,8 @@ public class AutoSwitchPageTests
     [InlineData("5", 6)]       // below the range: brought up, as the spin box did
     [InlineData("0", 6)]
     [InlineData("101", 100)]
+    [InlineData("9.5", 10)]    // a decimal rounds, as the spin box did
+    [InlineData("89.4", 89)]
     [InlineData("-3", 6)]
     public void AutoSwitch_Threshold_AllowedRange_Is6To100(string typed, int expected)
     {
@@ -142,7 +144,7 @@ public class AutoSwitchPageTests
     [Theory]
     [InlineData("")]
     [InlineData("abc")]
-    [InlineData("9.5")]
+    [InlineData("1,5x")]
     [InlineData("1e2")]
     public void AutoSwitch_Threshold_NotANumber_IsRefused(string typed) =>
         Assert.False(AutoSwitchModel.TryThreshold(typed, out _));
@@ -385,6 +387,147 @@ public class AutoSwitchPageTests
         var p = rig.Page();
         Assert.True(p.LastSwitchShownForTest);
         Assert.Contains("away from personal", p.LastSwitchTextForTest);
+    });
+
+    // ---------- the tray changes the settings meanwhile ----------
+
+    [Fact]
+    public void AutoSwitch_Save_WritesOnlyWhatTheUserChanged() => Sta.RunWpf(() =>
+    {
+        using var rig = new Rig(new AutoSwitchSettings { Enabled = false, Threshold = 90, Order = ["work"] });
+        var p = rig.Page();
+        ConfigStore.Update(rig.Home.Paths, c => c.AutoSwitch!.Enabled = true); // the tray's toggle, page not told
+        p.ThresholdForTest.Text = "60";
+        Assert.True(p.Save());
+        Assert.True(rig.Saved!.Enabled);          // not overwritten by the page's stale switch
+        Assert.Equal(60, rig.Saved.Threshold);
+        Assert.Equal(["work"], rig.Saved.Order);
+        Assert.True(p.EnabledForTest.IsChecked);  // and the page shows what is saved
+        Assert.False(p.IsDirty);
+    });
+
+    [Fact]
+    public void AutoSwitch_Save_OrderChangedHere_KeepsTheTraysThreshold() => Sta.RunWpf(() =>
+    {
+        using var rig = new Rig(new AutoSwitchSettings { Enabled = true, Threshold = 90, Order = ["work"] });
+        var p = rig.Page();
+        ConfigStore.Update(rig.Home.Paths, c => c.AutoSwitch!.Threshold = 75);
+        p.BoxesForTest[1].IsChecked = true;
+        Assert.True(p.Save());
+        Assert.Equal(75, rig.Saved!.Threshold);
+        Assert.Equal(2, rig.Saved.Order.Count);
+    });
+
+    [Fact]
+    public void AutoSwitch_ConfigChanged_CleanPage_ShowsTheNewState_LastSwitchToo() => Sta.RunWpf(() =>
+    {
+        using var rig = new Rig(new AutoSwitchSettings { Enabled = false, Threshold = 90 });
+        var p = rig.Page();
+        Assert.False(p.LastSwitchShownForTest);
+        ConfigStore.Update(rig.Home.Paths, c => c.AutoSwitch!.Enabled = true);
+        File.WriteAllText(Path.Combine(rig.Home.Paths.Root, "autoswitch.json"),
+            JsonSerializer.Serialize(new { lastSwitch = DateTimeOffset.Now, switchedFrom = "personal" }));
+        var raised = 0;
+        p.DirtyChanged += () => raised++;
+        rig.Services.RaiseConfigChanged();
+        Sta.DoEvents();
+        Assert.True(p.EnabledForTest.IsChecked);
+        Assert.True(p.LastSwitchShownForTest);
+        Assert.False(p.IsDirty);
+        Assert.True(raised > 0);
+    });
+
+    [Fact]
+    public void AutoSwitch_ConfigChanged_DirtyPage_KeepsTheEdits() => Sta.RunWpf(() =>
+    {
+        using var rig = new Rig(new AutoSwitchSettings { Enabled = false, Threshold = 90 });
+        var p = rig.Page();
+        p.ThresholdForTest.Text = "70";
+        ConfigStore.Update(rig.Home.Paths, c => c.AutoSwitch!.Enabled = true);
+        rig.Services.RaiseConfigChanged();
+        Sta.DoEvents();
+        Assert.Equal("70", p.ThresholdForTest.Text);
+        Assert.True(p.IsDirty);
+        Assert.False(p.EnabledForTest.IsChecked); // the page's own view, until Save
+        Assert.True(p.Save());
+        Assert.True(rig.Saved!.Enabled);          // the tray's change survives the save
+        Assert.Equal(70, rig.Saved.Threshold);
+    });
+
+    // ---------- leaving the threshold box ----------
+
+    [Theory]
+    [InlineData("abc", "80")]   // not a number: back to the last valid value
+    [InlineData("", "80")]
+    [InlineData("9.5", "10")]   // a decimal rounds
+    [InlineData("250", "100")]
+    [InlineData("3", "6")]
+    public void AutoSwitch_Threshold_LeavingTheBox_FixesTheText(string typed, string shown) => Sta.RunWpf(() =>
+    {
+        using var rig = new Rig(new AutoSwitchSettings { Threshold = 80 });
+        var p = rig.Page();
+        p.ThresholdForTest.Text = typed;
+        p.ThresholdForTest.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
+        Assert.Equal(shown, p.ThresholdForTest.Text);
+    });
+
+    [Fact]
+    public void AutoSwitch_Threshold_RevertsToTheLastValidNumberTyped() => Sta.RunWpf(() =>
+    {
+        using var rig = new Rig(new AutoSwitchSettings { Threshold = 80 });
+        var p = rig.Page();
+        p.ThresholdForTest.Text = "55";
+        p.ThresholdForTest.Text = "55x";
+        p.ThresholdForTest.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
+        Assert.Equal("55", p.ThresholdForTest.Text);
+    });
+
+    // ---------- keys ----------
+
+    [Fact]
+    public void AutoSwitch_AccessKeys_AreRegisteredToTheRightTargets_AndMoveTheRow() => Sta.RunWpf(() =>
+    {
+        using var rig = new Rig(new AutoSwitchSettings { Order = ["work", "vx"] });
+        var p = rig.Page();
+        var w = new Window { Content = p, Width = 600, Height = 700, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000 };
+        try
+        {
+            w.Show();
+            Sta.DoEvents();
+            // _Order and Switch _at point at the list's first row and the threshold box.
+            Assert.Same(p.BoxesForTest[0], p.OrderLabelForTest.Target);
+            Assert.Same(p.ThresholdForTest, p.ThresholdLabelForTest.Target);
+            Assert.Equal("Move _up", p.UpForTest.Content);
+            Assert.Equal("Move _down", p.DownForTest.Content);
+            Assert.Equal("_Order", p.OrderLabelForTest.Content);
+            Assert.Equal("Switch _at:", p.ThresholdLabelForTest.Content);
+            Assert.True(AccessKeyManager.IsKeyRegistered(PresentationSource.FromVisual(w), "D"), "key D");
+            Assert.True(AccessKeyManager.IsKeyRegistered(PresentationSource.FromVisual(w), "O"), "key O");
+            Assert.True(AccessKeyManager.IsKeyRegistered(PresentationSource.FromVisual(w), "A"), "key A");
+
+            // Alt+D: the first row goes down, and focus is on its checkbox (now second).
+            var first = Names(p)[0];
+            AccessKeyManager.ProcessKey(PresentationSource.FromVisual(w), "D", false);
+            Sta.DoEvents();
+            Assert.Equal(first, Names(p)[1]);
+            Assert.Equal(1, p.SelectedForTest);
+            Assert.Same(p.BoxesForTest[1], Keyboard.FocusedElement);
+
+            Assert.True(AccessKeyManager.IsKeyRegistered(PresentationSource.FromVisual(w), "U"), "key U"); // enabled now
+            // Alt+U: back up.
+            AccessKeyManager.ProcessKey(PresentationSource.FromVisual(w), "U", false);
+            Sta.DoEvents();
+            Assert.Equal(first, Names(p)[0]);
+            Assert.Same(p.BoxesForTest[0], Keyboard.FocusedElement);
+
+            // Space on the focused Move down button does the same.
+            p.DownForTest.Focus();
+            WpfWindowTestUtil.PressKey(p.DownForTest, Key.Space);
+            Sta.DoEvents();
+            Assert.Equal(first, Names(p)[1]);
+            Assert.Same(p.BoxesForTest[1], Keyboard.FocusedElement);
+        }
+        finally { w.Close(); }
     });
 
     // ---------- the page in the window ----------

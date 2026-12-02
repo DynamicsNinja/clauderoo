@@ -73,14 +73,27 @@ internal sealed class AutoSwitchModel
     /// <summary>The provider's name as the Account tab says it.</summary>
     public string Provider(string name) => TrayText.ProviderName(_providers.GetValueOrDefault(name, Providers.Login));
 
-    /// <summary>A whole number; one outside 6 to 100 is brought into it (as the old spin box did). False: not a number.</summary>
+    /// <summary>
+    /// A number (a decimal rounds to a whole one, as the old spin box did); one outside 6 to 100 is brought into the
+    /// range. False: not a number.
+    /// </summary>
     public static bool TryThreshold(string? text, out int value)
     {
         value = 0;
-        if (!int.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) return false;
-        value = Math.Clamp(n, MinThreshold, MaxThreshold);
+        if (!decimal.TryParse(text?.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var n)) return false;
+        value = (int)Math.Clamp(Math.Round(n, MidpointRounding.AwayFromZero), MinThreshold, MaxThreshold);
         return true;
     }
+
+    /// <summary>The user changed the on/off switch since the saved settings.</summary>
+    public bool EnabledChanged => Enabled != _saved.Enabled;
+
+    /// <summary>The user changed the threshold (or typed something that isn't a number).</summary>
+    public bool ThresholdChanged =>
+        !TryThreshold(ThresholdText, out var t) || t != Math.Clamp(_saved.Threshold, MinThreshold, MaxThreshold);
+
+    /// <summary>The user changed which profiles are ticked, or their order.</summary>
+    public bool OrderChanged => !AutoSwitchOrder.ToOrder(Items).SequenceEqual(_savedOrder);
 
     public void SetChecked(int index, bool on)
     {
@@ -90,10 +103,7 @@ internal sealed class AutoSwitchModel
     /// <summary>Moves the row; returns where it is now.</summary>
     public int Move(int index, int delta) => AutoSwitchOrder.Move(Items, index, delta);
 
-    public bool IsDirty =>
-        Enabled != _saved.Enabled
-        || !TryThreshold(ThresholdText, out var t) || t != Math.Clamp(_saved.Threshold, MinThreshold, MaxThreshold)
-        || !AutoSwitchOrder.ToOrder(Items).SequenceEqual(_savedOrder);
+    public bool IsDirty => EnabledChanged || ThresholdChanged || OrderChanged;
 
     /// <summary>The settings to save, or null when the threshold isn't a number (<see cref="ThresholdProblem"/>).</summary>
     public AutoSwitchSettings? Build() =>
