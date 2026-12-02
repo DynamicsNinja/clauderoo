@@ -751,4 +751,69 @@ public class SettingsPageTests
         Assert.Equal("clauderoo " + AppVersion.Current, page.VersionText.Text);
         Assert.True(page.AboutButton.Visibility == Visibility.Visible);
     });
+
+    // ---------- fix round 2: the tray's hotkey seam ----------
+
+    /// <summary>The tray's ChangeLauncherHotkey, as TrayContext wires it: the controller's ChooseAsync with the given dialog.</summary>
+    static Func<IntPtr, Task<bool>> TraySeam(ProfileManager pm, LauncherHotkeyController c, Func<string?, IntPtr, string?> ask) =>
+        owner => c.ChooseAsync(Hotkey.FromConfig(pm.Config.LauncherHotkey), owner,
+            stored => { pm.SetLauncherHotkey(stored); return Task.CompletedTask; }, ask);
+
+    [Fact]
+    public void TrayHotkeySeam_Cancel_FoldersPageSaysNothing_ChangeSaysTheNewOne() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        using var listener = new HotkeyListener((_, _, _, _) => true, (_, _) => true);
+        var c = new LauncherHotkeyController(listener, _ => { }, _ => { }, _ => null);
+        c.Apply(Hotkey.FromConfig(null));
+        string? answer = null; // cancelled
+        var services = new ShellServices(pm) { TryRunning = _ => [], ChangeLauncherHotkey = TraySeam(pm, c, (_, _) => answer) };
+        var errors = new List<string>();
+        var page = new FoldersPage(services, appPage: true) { ShowError = errors.Add };
+        page.Load(null);
+        var before = page.HotkeyText.Text;
+
+        Assert.False(services.ChangeLauncherHotkey(IntPtr.Zero).Result);
+        page.ChangeHotkeyAsync().GetAwaiter().GetResult();
+        Assert.Equal("", page.ResultText.Text); // no "now X" after a cancel
+        Assert.Equal(before, page.HotkeyText.Text);
+        Assert.Null(pm.Config.LauncherHotkey);
+
+        answer = "Ctrl+Alt+K";
+        page.ChangeHotkeyAsync().GetAwaiter().GetResult();
+        Assert.Equal("The launcher hotkey is now Ctrl+Alt+K.", page.ResultText.Text);
+        Assert.Equal("Ctrl+Alt+K", pm.Config.LauncherHotkey);
+        Assert.Empty(errors);
+    });
+
+    [Fact]
+    public void TrayHotkeySeam_SettingsPage_PassesItsWindowAsOwner() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        using var listener = new HotkeyListener((_, _, _, _) => true, (_, _) => true);
+        var c = new LauncherHotkeyController(listener, _ => { }, _ => { }, _ => null);
+        var owners = new List<IntPtr>();
+        var rig = new Rig();
+        rig.Make(pm);
+        var services = new ShellServices(pm)
+        {
+            TryRunning = _ => [], Settings = rig.Hooks(),
+            ChangeLauncherHotkey = TraySeam(pm, c, (_, owner) => { owners.Add(owner); return null; }),
+        };
+        var page = new SettingsPage(services) { ShowError = rig.Errors.Add };
+        page.Load(null);
+        var w = Host(page);
+        try
+        {
+            Invoke(page.HotkeyButton);
+            Sta.DoEvents();
+            var handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            Assert.NotEqual(IntPtr.Zero, handle);
+            Assert.Equal([handle], owners); // the dialog is modal to, and centred on, the page's window
+            Assert.Empty(rig.Errors);
+        }
+        finally { w.Close(); }
+    });
 }

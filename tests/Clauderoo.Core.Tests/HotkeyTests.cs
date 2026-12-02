@@ -255,6 +255,49 @@ public class HotkeyTests
     }
 
     [Fact]
+    public async Task Controller_Choose_Cancel_ReturnsFalse_KeepsTheOld_AndPassesTheOwner()
+    {
+        var d = new Desktop();
+        using var l = d.Make();
+        var saved = new List<string?>();
+        var c = new LauncherHotkeyController(l, _ => { }, _ => { }, NoLayoutTypesIt);
+        c.Apply(Parse("Ctrl+Alt+C"));
+        (string? Current, IntPtr Owner)? asked = null;
+        var changed = await c.ChooseAsync(Parse("Ctrl+Alt+C"), (IntPtr)0x1234, s => { saved.Add(s); return Task.CompletedTask; },
+            (current, owner) => { asked = (current, owner); return null; });
+        Assert.False(changed);
+        Assert.Equal(("Ctrl+Alt+C", (IntPtr)0x1234), asked); // the dialog gets the current one and its owner
+        Assert.Empty(saved);
+        Assert.Equal("Ctrl+Alt+C", c.Registered!.Value.ToString());
+        Assert.Equal("C", d.Registered[^1]); // resumed after the dialog
+    }
+
+    [Fact]
+    public async Task Controller_Choose_NewOne_ReturnsTrue_SameOne_ReturnsFalse()
+    {
+        var d = new Desktop();
+        using var l = d.Make();
+        var saved = new List<string?>();
+        var c = new LauncherHotkeyController(l, _ => { }, _ => { }, NoLayoutTypesIt);
+        c.Apply(Parse("Ctrl+Alt+C"));
+        Task Save(string? s) { saved.Add(s); return Task.CompletedTask; }
+
+        Assert.True(await c.ChooseAsync(Parse("Ctrl+Alt+C"), IntPtr.Zero, Save, (_, _) => "Ctrl+Alt+K"));
+        Assert.Equal(["Ctrl+Alt+K"], saved);
+        Assert.Equal("Ctrl+Alt+K", c.Registered!.Value.ToString());
+
+        // The same one again: applied (a failed registration would be retried), but nothing changed.
+        Assert.False(await c.ChooseAsync(Parse("Ctrl+Alt+K"), IntPtr.Zero, Save, (_, _) => "Ctrl+Alt+K"));
+        // Refused (in use): not a change either.
+        d.Taken.Add((uint)Keys.J);
+        Assert.False(await c.ChooseAsync(Parse("Ctrl+Alt+K"), IntPtr.Zero, Save, (_, _) => "Ctrl+Alt+J"));
+        Assert.Equal("Ctrl+Alt+K", c.Registered!.Value.ToString());
+        // Off is a change.
+        Assert.True(await c.ChooseAsync(Parse("Ctrl+Alt+K"), IntPtr.Zero, Save, (_, _) => ""));
+        Assert.Null(c.Registered);
+    }
+
+    [Fact]
     public void Controller_Startup_RefusedNotifiesOnce_SyncOnlyOnChange()
     {
         var d = new Desktop();

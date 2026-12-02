@@ -444,7 +444,7 @@ sealed class TrayContext : ApplicationContext
             ShowProblems = () => Guard(ShowProblems),
             AutoSwitchChanged = () => _ = AutoSwitchAsync(),
             // The tray's: suspends the hotkey while the dialog is open, registers the new one, says when it's in use.
-            ChangeLauncherHotkey = async _ => { await ChooseLauncherHotkeyAsync(); return true; },
+            ChangeLauncherHotkey = owner => ChooseLauncherHotkeyAsync(owner),
             Settings = new SettingsHooks
             {
                 AutoStartOn = AutoStart.IsOn,
@@ -919,23 +919,26 @@ sealed class TrayContext : ApplicationContext
         Balloon(text, ToolTipIcon.Warning);
     }
 
-    /// <summary>Settings › Folder launcher hotkey…: the dialog, then the new hotkey is registered, and saved inside the write gate only when it registered.</summary>
-    private async Task ChooseLauncherHotkeyAsync()
+    /// <summary>
+    /// Folder launcher hotkey… (Settings and Folders pages, with the main window as <paramref name="owner"/>; the tray
+    /// menu with none): the dialog, then the new hotkey is registered, and saved inside the write gate only when it
+    /// registered. True only when the hotkey changed; false when cancelled, already open, refused or failed.
+    /// </summary>
+    private async Task<bool> ChooseLauncherHotkeyAsync(IntPtr owner = default)
     {
-        if (HotkeyDialog.ActivateOpen()) return; // a second click while it is open
+        if (HotkeyDialog.ActivateOpen()) return false; // a second click while it is open
         try
         {
             var cfg = RequireConfig();
-            if (cfg == null) return;
-            var current = Hotkey.FromConfig(cfg.LauncherHotkey);
-            _launcherHotkey.Suspend(); // or pressing the current shortcut would open the launcher instead of being captured
-            string? value;
-            try { value = HotkeyDialog.Ask(current?.ToString()); }
-            catch { _launcherHotkey.Resume(); throw; }
-            if (value == null) { _launcherHotkey.Resume(); return; }
-            await _launcherHotkey.ChangeAsync(value, stored => _gate.RunAsync(() => { _pm.SetLauncherHotkey(stored); return true; }));
+            if (cfg == null) return false;
+            return await _launcherHotkey.ChooseAsync(Hotkey.FromConfig(cfg.LauncherHotkey), owner,
+                stored => _gate.RunAsync(() => { _pm.SetLauncherHotkey(stored); return true; }));
         }
-        catch (Exception e) { ReportError(e); }
+        catch (Exception e)
+        {
+            ReportError(e);
+            return false;
+        }
     }
 
     // ---------- theme ----------
