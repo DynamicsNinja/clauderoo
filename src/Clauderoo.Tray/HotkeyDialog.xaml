@@ -7,7 +7,7 @@
                  ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterScreen">
     <DockPanel>
         <ui:TitleBar DockPanel.Dock="Top" Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                     ShowMaximize="False" ShowMinimize="False" />
+                     ShowMaximize="False" ShowMinimize="False" Padding="6,4,16,4" />
         <StackPanel Margin="22,8,22,18">
             <TextBlock Text="Press the shortcut you want to use. It needs Ctrl, Alt, Shift or Win, plus one other key."
                        TextWrapping="Wrap" Foreground="{DynamicResource Tx}" />

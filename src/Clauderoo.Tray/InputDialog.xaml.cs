@@ -72,12 +72,12 @@ sealed partial class InputDialog : ClauderooWindow
         var dlg = new InputDialog(title, prompt, validate, hint, lowercase);
         if (!string.IsNullOrEmpty(initial))
         {
-            dlg.Box.Text = initial;
+            dlg.Box.Text = lowercase ? initial.ToLowerInvariant() : initial; // as the box would have typed it
             dlg.Box.SelectAll();
         }
         dlg.CheckInput();
         bool? ok;
-        if (owner == null)
+        if (owner == null || owner.Handle == IntPtr.Zero)
         {
             dlg.Topmost = true;
             ok = WpfHost.ShowDialog(dlg);

@@ -255,6 +255,24 @@ public class SmallDialogTests
     });
 
     [Fact]
+    public void Input_LowercasesThePrefill_WhenAsked() => Run(() =>
+    {
+        Later(() =>
+        {
+            var d = Open<InputDialog>();
+            Assert.Equal("old-name", d.InputText);
+            Press(d.Descendants<WpfButton>().Single(b => b.IsCancel));
+        });
+        Assert.Null(InputDialog.Ask("Rename", "Name:", null, "Old-Name", null, null, lowercase: true));
+        Later(() =>
+        {
+            Assert.Equal("Old-Name", Open<InputDialog>().InputText);
+            Press(Open<InputDialog>().Descendants<WpfButton>().Single(b => b.IsCancel));
+        });
+        Assert.Null(InputDialog.Ask("Rename", "Name:", null, "Old-Name"));
+    });
+
+    [Fact]
     public void Input_CancelAnswersNull_EscIsCancel_AndWithoutARuleAnythingGoes() => Run(() =>
     {
         Later(() =>
@@ -284,6 +302,8 @@ public class SmallDialogTests
         Assert.Equal(McpRegistration.Command(), dlg.CommandText);
         Assert.Contains(McpRegistration.Explanation, dlg.ExplanationText);
         Assert.True(dlg.Command.IsReadOnly);
+        // A box that accepted Return would swallow Enter, and the default Copy button would never get it.
+        Assert.False(dlg.Command.AcceptsReturn);
         Assert.Equal("Command to run", Name(dlg.Command));
     });
 

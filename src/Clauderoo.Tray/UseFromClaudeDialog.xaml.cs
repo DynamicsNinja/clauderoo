@@ -59,6 +59,12 @@ sealed partial class UseFromClaudeDialog : ClauderooWindow
     public static void ShowFor(IWin32Window owner)
     {
         var dlg = new UseFromClaudeDialog(McpRegistration.Command());
-        WpfHost.ShowDialog(dlg, owner.Handle);
+        if (owner.Handle == IntPtr.Zero)
+        {
+            dlg.WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen;
+            dlg.Topmost = true;
+            WpfHost.ShowDialog(dlg);
+        }
+        else WpfHost.ShowDialog(dlg, owner.Handle);
     }
 }

@@ -115,7 +115,7 @@ internal sealed partial class HotkeyDialog : ClauderooWindow
         _open = dlg;
         try
         {
-            if (owner == null)
+            if (owner == null || owner.Handle == IntPtr.Zero)
             {
                 dlg.Topmost = true;
                 WpfHost.ShowDialog(dlg);

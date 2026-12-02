@@ -1,3 +1,7 @@
+using System.Net;
+using System.Reflection;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using Clauderoo.Tray;
 
 namespace Clauderoo.Core.Tests;
@@ -38,5 +42,124 @@ public class UpdateFormTests
         Assert.Contains("_Update now", form.Go.Content.ToString());
         Assert.Equal("Update progress", System.Windows.Automation.AutomationProperties.GetName(form.Bar));
         Assert.Equal("clauderoo — Update", form.Title);
+    });
+
+    // ---------- closing: the window is modeless, so IsCancel does nothing; the buttons and Esc close it themselves ----------
+
+    private sealed class FakeHttp(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => send(request, ct);
+    }
+
+    private static HttpResponseMessage Json(string tag) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent($$"""
+            {"tag_name":"{{tag}}","assets":[
+              {"name":"clauderoo-1-win-x64.zip","browser_download_url":"https://example.test/z.zip"},
+              {"name":"clauderoo-1-win-x64.zip.sha256","browser_download_url":"https://example.test/z.sha"}]}
+            """),
+    };
+
+    /// <summary>The release lookup answers <paramref name="release"/>; a download waits until the window cancels it.</summary>
+    private static Func<HttpMessageHandler> Server(Func<HttpResponseMessage> release) => () => new FakeHttp(async (req, ct) =>
+    {
+        if (req.RequestUri!.AbsoluteUri.Contains("api.github.com")) return release();
+        await Task.Delay(Timeout.Infinite, ct); // the download: never finishes by itself
+        throw new InvalidOperationException();
+    });
+
+    private static UpdateForm Show(Func<HttpMessageHandler> handler, bool askFirst = false, bool autoStart = true)
+    {
+        var form = new UpdateForm("me/clauderoo", () => { }, askFirst) { HandlerFactory = handler, AutoStart = autoStart };
+        form.Left = -20000;
+        form.Top = -20000;
+        form.WindowStartupLocation = System.Windows.WindowStartupLocation.Manual;
+        form.ShowActivated = false;
+        WpfHost.ShowModeless(form);
+        return form;
+    }
+
+    private static void WaitFor(Func<bool> done)
+    {
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (!done())
+        {
+            Assert.True(DateTime.UtcNow < until, "timed out waiting for the window");
+            Sta.DoEvents();
+            Thread.Sleep(10);
+        }
+    }
+
+    private static void Press(UpdateForm f) => f.CloseButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+    private static void Esc(UpdateForm f) => f.RaiseEvent(new System.Windows.Input.KeyEventArgs(Keyboard.PrimaryDevice, System.Windows.PresentationSource.FromVisual(f)!, 0, Key.Escape)
+    {
+        RoutedEvent = Keyboard.PreviewKeyDownEvent,
+    });
+
+    [Fact]
+    public void NotNow_ClosesTheAskFirstPrompt() => Sta.RunWpf(() =>
+    {
+        var form = Show(Server(() => Json("v99.0.0")), askFirst: true);
+        WaitFor(() => form.Go.Visibility == System.Windows.Visibility.Visible);
+        Assert.Equal("Not now", form.CloseButton.Content);
+        Assert.Contains("99.0.0", form.StatusText);
+        Press(form);
+        Assert.True(form.IsClosed);
+    });
+
+    [Fact]
+    public void Cancel_DuringTheDownload_CancelsTheTokenAndCloses() => Sta.RunWpf(() =>
+    {
+        var form = Show(Server(() => Json("v99.0.0")));
+        WaitFor(() => form.StatusText.StartsWith("Downloading"));
+        Assert.Equal("Cancel", form.CloseButton.Content);
+        var token = form.Token;
+        Assert.False(token.IsCancellationRequested);
+        Press(form);
+        Assert.True(form.IsClosed);
+        Assert.True(token.IsCancellationRequested);
+    });
+
+    [Fact]
+    public void Close_AfterUpToDate_AndAfterAFailure_Closes() => Sta.RunWpf(() =>
+    {
+        var upToDate = Show(Server(() => Json("v0.0.0")));
+        WaitFor(() => Equals(upToDate.CloseButton.Content, "Close"));
+        Assert.Contains("up to date", upToDate.StatusText);
+        Press(upToDate);
+        Assert.True(upToDate.IsClosed);
+
+        var failed = Show(Server(() => new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+        WaitFor(() => Equals(failed.CloseButton.Content, "Close"));
+        Assert.Contains("reach GitHub", failed.StatusText);
+        Press(failed);
+        Assert.True(failed.IsClosed);
+    });
+
+    [Fact]
+    public void Esc_Closes() => Sta.RunWpf(() =>
+    {
+        var form = Show(Server(() => Json("v99.0.0")), autoStart: false);
+        Sta.DoEvents();
+        Esc(form);
+        Assert.True(form.IsClosed);
+    });
+
+    [Fact]
+    public void WhileInstalling_EscAndCloseDoNotClose() => Sta.RunWpf(() =>
+    {
+        var form = Show(Server(() => Json("v99.0.0")), autoStart: false);
+        Sta.DoEvents();
+        var installing = typeof(UpdateForm).GetField("_installing", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        installing.SetValue(form, true);
+        Esc(form);
+        Assert.False(form.IsClosed);
+        Press(form);
+        Assert.False(form.IsClosed);
+        Assert.False(form.Token.IsCancellationRequested);
+        installing.SetValue(form, false);
+        Press(form);
+        Assert.True(form.IsClosed);
     });
 }

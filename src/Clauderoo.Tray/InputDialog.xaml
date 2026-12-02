@@ -7,7 +7,7 @@
                  ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterScreen">
     <DockPanel>
         <ui:TitleBar DockPanel.Dock="Top" Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                     ShowMaximize="False" ShowMinimize="False" />
+                     ShowMaximize="False" ShowMinimize="False" Padding="6,4,16,4" />
         <StackPanel Margin="22,8,22,18">
             <TextBlock x:Name="Prompt" TextWrapping="Wrap" Foreground="{DynamicResource Tx}" />
             <TextBox x:Name="Box" Margin="0,10,0,4" TextChanged="OnTextChanged" />

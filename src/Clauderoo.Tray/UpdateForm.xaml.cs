@@ -62,6 +62,27 @@ internal sealed partial class UpdateForm : ClauderooWindow
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
+    // Cancel, Not now, Close and Esc: IsCancel only works for ShowDialog, and this window is shown modeless. While the
+    // install runs OnClosing refuses (and the button is disabled).
+    private void OnClose(object sender, System.Windows.RoutedEventArgs e) => Close();
+
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && !e.Handled)
+        {
+            e.Handled = true;
+            Close();
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
+    /// <summary>Test seam: the HTTP handler the update check and download use (default: a real one).</summary>
+    internal Func<HttpMessageHandler>? HandlerFactory { get; set; }
+
+    /// <summary>Cancelled when the window closes (for tests).</summary>
+    internal CancellationToken Token => _cts.Token;
+
     private void OnGo(object sender, System.Windows.RoutedEventArgs e)
     {
         Go.Visibility = System.Windows.Visibility.Collapsed;
@@ -87,7 +108,7 @@ internal sealed partial class UpdateForm : ClauderooWindow
     {
         var current = AppVersion.Parse(AppVersion.Current) ?? new Version(0, 0);
         var tmp = Path.Combine(Path.GetTempPath(), "clauderoo-upgrade-" + Guid.NewGuid().ToString("N"));
-        using var handler = new SocketsHttpHandler();
+        using HttpMessageHandler handler = HandlerFactory?.Invoke() ?? new SocketsHttpHandler();
         var updater = new Updater(handler, _repo);
         try
         {

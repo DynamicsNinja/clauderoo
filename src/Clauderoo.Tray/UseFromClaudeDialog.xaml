@@ -7,11 +7,11 @@
                  ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterOwner">
     <DockPanel>
         <ui:TitleBar DockPanel.Dock="Top" Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                     ShowMaximize="False" ShowMinimize="False" />
+                     ShowMaximize="False" ShowMinimize="False" Padding="6,4,16,4" />
         <StackPanel Margin="22,8,22,18">
             <TextBlock x:Name="Explanation" TextWrapping="Wrap" Foreground="{DynamicResource Tx}" Margin="0,0,0,8" />
             <!-- Read-only and wrapped, so the whole command is visible however long the install path is. -->
-            <TextBox x:Name="Command" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+            <TextBox x:Name="Command" IsReadOnly="True" TextWrapping="Wrap"
                      FontFamily="Consolas" AutomationProperties.Name="Command to run" Margin="0,0,0,4" />
             <!-- One line is always reserved for "Copied", so the dialog doesn't jump. -->
             <StackPanel Orientation="Horizontal" MinHeight="18" Margin="0,0,0,14">
