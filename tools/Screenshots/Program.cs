@@ -127,6 +127,7 @@ static class Renderer
         if (wpf)
         {
             WpfWindows();
+            ShortcutShots(paths);
             Console.WriteLine($"Done: {outDir}");
             return 0;
         }
@@ -155,10 +156,10 @@ static class Renderer
             // The list follows the rows still checking; scroll back to the top, as someone reading it would.
             All<CheckListView>(w).Single().UserScrollBy(-100_000);
         });
-        ShortcutWindow(world);
+        ShortcutShots(world.Pm.Paths);
         AutoSwitchWindow(world);
         ConversationsWindow(world);
-        LauncherWindow(world);
+        LauncherShot(world);
         TrayMenuImage(world);
         IconStrip();
         Console.WriteLine($"Done: {outDir}");
@@ -179,23 +180,28 @@ static class Renderer
         Shoot(w, file, () => setUp(w), focus: null);
     }
 
-    static void ShortcutWindow(World world)
+    // The Desktop shortcut dialog is WPF: both themes at 100%, 150% and 200%.
+    static void ShortcutShots(ClauderooPaths paths)
     {
-        var desktop = Path.Combine(world.Pm.Paths.UserProfile, "Desktop");
-        using var d = new ShortcutDialog("work", @"C:\src\api", desktop, (_, _) => false, () => "clauderoow.exe", () => { },
-            _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, world.Pm.Paths, (_, _) => throw new IOException("not here"));
-        d.KindForTest = ShortcutKind.VsCode;
-        d.StartClaudeForTest = true;
-        d.PreviousForTest = "last";
-        d.PictureForTest = "code";
-        d.ColourForTest = "ocean";
-        var create = All<Button>(d).Single(b => b.Text == "&Create");
-        Shoot(d, "shortcut-dialog.png", () =>
+        var desktop = Path.Combine(paths.UserProfile, "Desktop");
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
         {
-            d.FolderForTest = @"C:\src\api"; // re-set after showing: caret at the end, nothing selected
-            // The sample folder isn't on this PC, so Create would be greyed; in real use it exists.
-            create.Enabled = true;
-        }, focus: create);
+            ThemeService.Apply(theme);
+            WpfHost.EnsureStarted();
+            var suffix = theme == AppTheme.Dark ? "dark" : "light";
+            foreach (var scale in WpfScales)
+            {
+                var d = new ShortcutWindow("work", @"C:\src\api", desktop, (_, _) => false, () => "clauderoow.exe", () => { },
+                    _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, paths, (_, _) => throw new IOException("not here"));
+                d.KindForTest = ShortcutKind.VsCode;
+                d.StartClaudeForTest = true;
+                d.PreviousForTest = "last";
+                d.PictureForTest = "code";
+                d.ColourForTest = "ocean";
+                // The sample folder isn't on this PC, so Create would be greyed; in real use it exists.
+                ShootWpf(d, $"shortcut-dialog-{suffix}.png", () => { }, scale);
+            }
+        }
     }
 
     static void AutoSwitchWindow(World world)
@@ -228,7 +234,7 @@ static class Renderer
         }, focus: lv);
     }
 
-    static void LauncherWindow(World world)
+    static void LauncherShot(World world)
     {
         // Extra sample folders for this picture only (in memory: the other windows keep showing one mapped folder).
         var paths = world.Pm.Paths;
@@ -244,10 +250,18 @@ static class Renderer
         state.MarkUsed(@"C:\src\api", now.AddDays(-1).AddHours(-2));
         state.Save(paths); // launcher.json in the temp home
         // The sample folders aren't on this PC; in real use they exist.
-        using var f = new LauncherForm(cfg, paths, world.Usage.Readings, _ => (0, ""), () => now, _ => true);
-        // Focus on the folder list rather than the (empty) search box, so the box shows its "Search folders" cue.
-        var folders = All<ListBox>(f).Single(l => l.AccessibleName == "Folders");
-        Shoot(f, "launcher.png", () => f.SelectRowForTest(0), focus: folders);
+        // WPF: both themes at 100%, 150% and 200% (launcher-light.png, launcher-dark@150.png, ...).
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            WpfHost.EnsureStarted();
+            var suffix = theme == AppTheme.Dark ? "dark" : "light";
+            foreach (var scale in WpfScales)
+            {
+                var f = new LauncherWindow(cfg, paths, world.Usage.Readings, _ => (0, ""), () => now, _ => true);
+                ShootWpf(f, $"launcher-{suffix}.png", () => f.SelectRowForTest(0), scale);
+            }
+        }
     }
 
     static void TrayMenuImage(World world)

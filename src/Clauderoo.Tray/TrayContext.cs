@@ -917,13 +917,13 @@ sealed class TrayContext : ApplicationContext
         try
         {
             if (RequireConfig() is not { } cfg) return;
-            var name = InputDialog.Ask("New profile", "Profile name:", null, null,
-                InputDialog.ProfileNameRule(cfg.Profiles.Keys), InputDialog.ProfileNameHint, lowercase: true);
-            if (string.IsNullOrEmpty(name)) return;
+            if (NewProfileDialog.Ask(cfg.Profiles.Keys) is not { } made) return;
+            var name = made.Name;
             var report = await _gate.RunAsync(() => _pm.Add(name));
             UiWindows.RefreshProfilesList();
             RefreshProfiles();
-            QueueNotices([$"Profile '{name}' created. Start a session in it to sign in.", .. report.Notices], now: true);
+            var created = NewProfileModel.FollowUp(name, made.Provider, canOpenSettings: false);
+            QueueNotices([created, .. report.Notices], now: true);
             Kick();
         }
         catch (Exception e) { ReportError(e); }

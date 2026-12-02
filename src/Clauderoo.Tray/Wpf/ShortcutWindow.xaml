@@ -1,0 +1,166 @@
+<!-- The Desktop shortcut dialog (mockup S.short): folder, what it opens in, previous conversation, name, icon and a larger
+     preview. Segmented controls replace the radio buttons; the logic is the old ShortcutDialog's. -->
+<local:ClauderooWindow x:Class="Clauderoo.Tray.ShortcutWindow" x:ClassModifier="internal"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:local="clr-namespace:Clauderoo.Tray"
+                 Title="Desktop shortcut" Width="600" SizeToContent="Height" ResizeMode="NoResize"
+                 ShowInTaskbar="False" WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True"
+                 AutomationProperties.Name="Desktop shortcut">
+    <local:ClauderooWindow.Resources>
+        <Style x:Key="Caption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,14,0,6" />
+        </Style>
+
+        <!-- A picture tile: a radio button drawn as a square chip, raised and ringed when chosen. -->
+        <Style x:Key="IconTile" TargetType="RadioButton">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Margin" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Chip" Background="Transparent" BorderBrush="{DynamicResource Bd}" BorderThickness="1"
+                                CornerRadius="{DynamicResource RadiusCorner}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Sel}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Sel}" />
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Acc}" />
+                                <Setter Property="IsTabStop" Value="True" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Acc}" />
+                                <Setter TargetName="Chip" Property="BorderThickness" Value="2" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A colour dot: filled with its colour (Background), a ring when chosen, faded while the clauderoo icon is selected. -->
+        <Style x:Key="ColourDot" TargetType="RadioButton">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid SnapsToDevicePixels="True">
+                            <Ellipse x:Name="Focus" Fill="Transparent" Stroke="Transparent" StrokeThickness="2" />
+                            <Ellipse x:Name="Dot" Margin="4" Fill="{TemplateBinding Background}" />
+                            <Ellipse x:Name="Ring" Margin="1" Fill="Transparent" Stroke="Transparent" StrokeThickness="2" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Strong}" />
+                                <Setter Property="IsTabStop" Value="True" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Focus" Property="Stroke" Value="{DynamicResource Acc}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Dot" Property="Opacity" Value="0.3" />
+                                <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Mute}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </local:ClauderooWindow.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ui:TitleBar Grid.Row="0" Title="Desktop shortcut" ShowMinimize="False" ShowMaximize="False" />
+
+        <StackPanel Grid.Row="1" Margin="24,0,24,0">
+            <TextBlock Style="{StaticResource Caption}" Text="Folder" Margin="0,4,0,6" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="Folder" IsReadOnly="True" AutomationProperties.Name="Folder"
+                         FontFamily="{DynamicResource MonoFont}" VerticalContentAlignment="Center" />
+                <Button x:Name="BrowseButton" Grid.Column="1" Style="{StaticResource SubtleButton}" Content="_Browse…"
+                        MinWidth="88" Margin="8,0,0,0" />
+            </Grid>
+
+            <TextBlock Style="{StaticResource Caption}" Text="Opens in" />
+            <ListBox x:Name="KindList" Style="{StaticResource Segmented}" AutomationProperties.Name="Opens in" SelectedIndex="0">
+                <ListBoxItem x:Name="TerminalItem"><AccessText Text="_Terminal" /></ListBoxItem>
+                <ListBoxItem x:Name="VsCodeItem"><AccessText Text="_VS Code" /></ListBoxItem>
+            </ListBox>
+            <ui:ToggleSwitch x:Name="StartClaude" Style="{StaticResource ToggleRow}" Visibility="Collapsed" IsChecked="True"
+                             Margin="0,10,0,0" Content="Start Claude in VS Code's terminal" />
+
+            <StackPanel x:Name="PreviousRow">
+                <TextBlock Style="{StaticResource Caption}" Text="Previous conversation" />
+                <ListBox x:Name="PreviousList" Style="{StaticResource Segmented}" AutomationProperties.Name="Previous conversation"
+                         SelectedIndex="0">
+                    <ListBoxItem Content="Resume the last one" />
+                    <ListBoxItem Content="Ask" />
+                    <ListBoxItem Content="Start new" />
+                </ListBox>
+            </StackPanel>
+
+            <TextBlock Style="{StaticResource Caption}" Text="Name" />
+            <TextBox x:Name="ShortcutName" AutomationProperties.Name="Name" VerticalContentAlignment="Center" />
+
+            <TextBlock Style="{StaticResource Caption}" Text="Icon" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <UniformGrid x:Name="Tiles" Columns="7" KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once" />
+                    <UniformGrid x:Name="Swatches" Columns="10" Margin="0,10,0,0" KeyboardNavigation.DirectionalNavigation="Cycle"
+                               KeyboardNavigation.TabNavigation="Once" />
+                </StackPanel>
+                <Border Grid.Column="1" Width="96" Height="96" Margin="18,0,0,0" VerticalAlignment="Top"
+                        Background="{DynamicResource Surf2}" BorderBrush="{DynamicResource Bd}" BorderThickness="1"
+                        CornerRadius="{DynamicResource RadiusCorner}">
+                    <Image x:Name="Preview" Width="84" Height="84" Stretch="Uniform" AutomationProperties.Name="Icon preview"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                </Border>
+            </Grid>
+
+            <!-- One line is always reserved for the error, so the dialog doesn't jump. -->
+            <StackPanel Orientation="Horizontal" Margin="0,14,0,0" MinHeight="20">
+                <TextBlock x:Name="ErrorGlyph" Text="&#xE783;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           Foreground="{DynamicResource Bad}" VerticalAlignment="Top" Margin="0,2,6,0" Visibility="Collapsed" />
+                <TextBlock x:Name="Error" Foreground="{DynamicResource Bad}" TextWrapping="Wrap" MaxWidth="520"
+                           AutomationProperties.LiveSetting="Assertive" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Visually Cancel, Create; Tab reaches Create first, as in the old dialog. -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,4,24,20">
+            <Button x:Name="CancelButton" Style="{StaticResource SubtleButton}" Content="Cancel" IsCancel="True"
+                    MinWidth="88" Margin="0,0,8,0" TabIndex="1" />
+            <Button x:Name="CreateButton" Style="{StaticResource PrimaryButton}" Content="_Create" IsDefault="True" MinWidth="88"
+                    TabIndex="0" />
+        </StackPanel>
+    </Grid>
+</local:ClauderooWindow>
