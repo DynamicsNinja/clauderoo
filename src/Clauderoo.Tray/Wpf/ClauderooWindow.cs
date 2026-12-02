@@ -9,7 +9,9 @@ namespace Clauderoo.Tray;
 /// Its constructor starts WPF (<see cref="WpfHost.EnsureStarted"/>) before the base constructors and the derived
 /// constructor's InitializeComponent run: a window's StaticResource styles (Styles.xaml) need the application's resources while it
 /// is being built, and WPF otherwise starts only on the first <see cref="WpfHost.ShowModeless"/> or ShowDialog, after
-/// the window exists. Construct windows on the tray's UI thread, as EnsureStarted requires.
+/// the window exists. Construct windows on the tray's UI thread, as EnsureStarted requires. Derived classes must not
+/// use field initializers that need the application's resources (styles, tokens, brushes): field initializers run
+/// before the base constructor chain, so before WPF has started.
 /// </para>
 /// <para>
 /// It is a WPF-UI <see cref="FluentWindow"/>, as the design asks of new windows: FluentWindow extends the frame into the

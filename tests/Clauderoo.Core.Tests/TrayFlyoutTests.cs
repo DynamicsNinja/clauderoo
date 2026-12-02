@@ -475,20 +475,72 @@ public class TrayFlyoutTests
             var poller = typeof(TrayContext).GetField("_poller", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(context)!;
             var updated = (Action<IReadOnlyDictionary<string, UsageResult>>)poller.GetType()
                 .GetField("Updated", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(poller)!;
-            var results = new Dictionary<string, UsageResult> { ["personal"] = new UsageResult.Ok(FlyoutSamples.Reading("personal", 42, 63)) };
+            // Fresh readings (an old one adds "As of" to the details), the same reset times each poll.
+            var resets = DateTimeOffset.Now.AddHours(3);
+            UsageResult Fresh(double five, double seven) => new UsageResult.Ok(new UsageReading("personal", DateTimeOffset.Now, "Max",
+                [new UsageWindow("5h", five, resets), new UsageWindow("7d", seven, resets.AddDays(1))]));
+            var results = new Dictionary<string, UsageResult> { ["personal"] = Fresh(42, 63) };
             Task.Run(() => updated(results)).Wait();
             Pump(() => flyout.Model!.Tiles.Single().FiveHour != null);
             Assert.Equal(42, flyout.Model!.Tiles.Single().FiveHour);
 
+            // A later poll with the same numbers: nothing it shows changed, so no rebind (focus stays put).
+            var bound = flyout.Model;
+            Thread.Sleep(20);
+            results = new Dictionary<string, UsageResult> { ["personal"] = Fresh(42, 63) };
+            Task.Run(() => updated(results)).Wait();
+            Pump(() => false, 300);
+            Assert.Same(bound, flyout.Model);
+
             // Not while a tile's ⋯ menu is open: the menu would lose its tile.
             var before = flyout.Model;
             typeof(TrayFlyout).GetProperty(nameof(TrayFlyout.IsTileMenuOpen))!.SetValue(flyout, true);
-            results = new Dictionary<string, UsageResult> { ["personal"] = new UsageResult.Ok(FlyoutSamples.Reading("personal", 50, 63)) };
+            results = new Dictionary<string, UsageResult> { ["personal"] = Fresh(50, 63) };
             Task.Run(() => updated(results)).Wait();
             Pump(() => false, 300);
             Assert.Same(before, flyout.Model);
+
+            // Closing the menu catches up once.
+            flyout.OnTileMenuClosed();
+            Assert.NotSame(before, flyout.Model);
+            Assert.Equal(50, flyout.Model!.Tiles.Single().FiveHour);
+            var caughtUp = flyout.Model;
+            flyout.OnTileMenuClosed(); // nothing changed since: no second rebind
+            Assert.Same(caughtUp, flyout.Model);
         }, withProfile: true);
     });
+
+    [Fact]
+    public void LauncherState_Save_KeepsAnotherWritersLastUsed()
+    {
+        using var home = new TempHome();
+        Directory.CreateDirectory(home.Paths.Root);
+        var x = @"C:\src\x";
+        var y = @"C:\src\y";
+        var t0 = FlyoutSamples.Now;
+        var older = new LauncherState();
+        older.MarkUsed(y, t0.AddDays(-1));
+        older.Save(home.Paths);
+
+        var a = LauncherState.Load(home.Paths); // the tray flyout
+        var b = LauncherState.Load(home.Paths); // the launcher window, loaded before A's launch
+        a.MarkUsed(x, t0);
+        a.Save(home.Paths);
+        b.Previous = "new";
+        b.MarkUsed(y, t0.AddHours(-1)); // later than what's on disk
+        b.Save(home.Paths);
+
+        var on = LauncherState.Load(home.Paths);
+        Assert.Equal(t0, on.LastUsed[LauncherModel.Key(x)]);               // A's launch survives B's save
+        Assert.Equal(t0.AddHours(-1), on.LastUsed[LauncherModel.Key(y)]);  // the later time wins
+        Assert.Equal("new", on.Previous);                                  // the last writer's choice
+
+        // An older time never replaces a newer one on disk.
+        var stale = new LauncherState();
+        stale.MarkUsed(x, t0.AddDays(-3));
+        stale.Save(home.Paths);
+        Assert.Equal(t0, LauncherState.Load(home.Paths).LastUsed[LauncherModel.Key(x)]);
+    }
 
     [Fact]
     public void Flyout_FolderFromSearch_UsesTheLauncherPath_AndReportsAFailure() => Sta.RunWpf(() =>

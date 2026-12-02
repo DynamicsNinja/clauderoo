@@ -60,6 +60,15 @@ internal sealed partial class TrayFlyout : ClauderooWindow
     /// <summary>A tile's ⋯ menu is open: the tray doesn't bind the flyout again under it.</summary>
     public bool IsTileMenuOpen { get; private set; }
 
+    /// <summary>A tile's ⋯ menu closed: the tray binds again if the state changed meanwhile.</summary>
+    public event Action? TileMenuClosed;
+
+    internal void OnTileMenuClosed()
+    {
+        IsTileMenuOpen = false;
+        TileMenuClosed?.Invoke();
+    }
+
     /// <summary>The model on show; null before the first bind.</summary>
     internal TrayFlyoutModel? Model => _model;
 
@@ -82,8 +91,7 @@ internal sealed partial class TrayFlyout : ClauderooWindow
         });
         RefreshButton.Visibility = Show(m.CanRefreshUsage);
         RefreshButton.IsEnabled = true;
-        AsOfText.Text = m.UsageAsOf ?? "";
-        AsOfText.Visibility = Show(m.UsageAsOf != null);
+        ShowUsageAsOf(m.UsageAsOf);
         RecentButton.Visibility = Show(m.ShowsRecentMessages);
         UpdateButton.Visibility = Show(m.UpdateText != null);
         UpdateText.Text = m.UpdateText is { } u ? ToWpf(u) : "";
@@ -120,6 +128,13 @@ internal sealed partial class TrayFlyout : ClauderooWindow
         HotkeyChip.Visibility = Show(!string.IsNullOrEmpty(m.LauncherHotkey));
         TileList.ItemsSource = m.Tiles.Select(t => new TileView(t, m.WarnFrom)).ToList();
         UpdateSearch();
+    }
+
+    /// <summary>The newest reading's time next to Refresh usage; updated in place when nothing else changed.</summary>
+    public void ShowUsageAsOf(string? asOf)
+    {
+        AsOfText.Text = asOf ?? "";
+        AsOfText.Visibility = Show(asOf != null);
     }
 
     private static Visibility Show(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
@@ -257,7 +272,7 @@ internal sealed partial class TrayFlyout : ClauderooWindow
         if (sender is not Button { DataContext: TileView t } button || _model is not { } m) return;
         var menu = BuildTileMenu(m, t.Tile);
         menu.Opened += (_, _) => IsTileMenuOpen = true;
-        menu.Closed += (_, _) => IsTileMenuOpen = false;
+        menu.Closed += (_, _) => OnTileMenuClosed();
         menu.PlacementTarget = button;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;

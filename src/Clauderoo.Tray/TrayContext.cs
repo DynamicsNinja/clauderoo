@@ -19,7 +19,7 @@ sealed class TrayContext : ApplicationContext
     private readonly Timer _runningTimer = new() { Interval = 15000 };
     private readonly ContextMenuStrip _settingsMenu = new(); // the flyout's gear
     private TrayFlyout? _flyout; // built once (at the warm-up, or at the first click) and reused
-    private string? _flyoutKey;  // the state the open flyout shows (FlyoutKey), to bind again only on a change
+    private string? _flyoutKey;  // what the open flyout shows (TrayFlyoutModel.ShownKey), to bind again only on a change
     private readonly FolderChecks _folderChecks = new(Directory.Exists); // the flyout's search lists only folders that exist
     /// <summary>For tests: replaces starting a terminal (profile, folder, isolated), so no window opens.</summary>
     internal static Action<string, string?, bool>? StartSessionForTests { get; set; }
@@ -377,35 +377,27 @@ sealed class TrayContext : ApplicationContext
         }));
     }
 
-    private void BindFlyout(TrayFlyout flyout, ClauderooConfig? cfg)
+    private void BindFlyout(TrayFlyout flyout, ClauderooConfig? cfg) => BindFlyout(flyout, FlyoutModel(cfg));
+
+    private void BindFlyout(TrayFlyout flyout, TrayFlyoutModel model)
     {
-        flyout.Bind(FlyoutModel(cfg));
-        _flyoutKey = FlyoutKey();
+        flyout.Bind(model);
+        _flyoutKey = model.ShownKey;
     }
 
     /// <summary>
     /// The open flyout shows the tray's state as it changes (new usage readings, sessions starting or ending, an
-    /// automatic switch): bound again when <see cref="FlyoutKey"/> changed, so nothing flickers or loses focus
-    /// otherwise. Not while a tile's ⋯ menu is open, which would lose its tile.
+    /// automatic switch): bound again only when what it shows changed (<see cref="TrayFlyoutModel.ShownKey"/>), so a
+    /// poll with the same numbers doesn't rebuild it or drop the focus; the "as of" time is updated in place. Not
+    /// while a tile's ⋯ menu is open, which would lose its tile: closing the menu catches up (TileMenuClosed).
     /// </summary>
     private void RebindOpenFlyout()
     {
         if (_flyout is not { IsVisible: true, IsTileMenuOpen: false } open) return;
-        if (FlyoutKey() == _flyoutKey) return;
-        BindFlyout(open, LoadConfig());
+        var model = FlyoutModel(LoadConfig());
+        if (model.ShownKey == _flyoutKey) open.ShowUsageAsOf(model.UsageAsOf);
+        else BindFlyout(open, model);
     }
-
-    /// <summary>
-    /// What the flyout shows that can change while it's open: profiles (and the default), sessions running, usage,
-    /// problems, the settings' state and the hotkey.
-    /// </summary>
-    private string FlyoutKey() =>
-        string.Join("|", _profiles.Select(p => $"{p}")) + "#" + string.Join(",", _running.OrderBy(r => r.Key).Select(r => $"{r.Key}={r.Value}"))
-        + "#" + string.Join(",", _usage.Readings.OrderBy(r => r.Key).Select(r =>
-            $"{r.Key}@{r.Value.FetchedAt.Ticks}:" + string.Join("/", r.Value.Windows.Select(w => $"{w.Name}={w.Percent}"))))
-        + "#" + string.Join(",", _usage.Results.OrderBy(r => r.Key).Select(r => $"{r.Key}={r.Value.GetType().Name}"))
-        + "#" + string.Join("|", _problems.Select(TrayText.Key)) + "#" + _recent.Count
-        + "#" + _configError?.Issue + "#" + _launcherHotkey.Registered;
 
     private TrayFlyout EnsureFlyout()
     {
@@ -415,6 +407,7 @@ sealed class TrayContext : ApplicationContext
         // window with no template (empty, 745 px tall) without this.
         WpfHost.EnsureStarted();
         _flyout = new TrayFlyout { OpenSettings = at => Guard(() => ShowSettingsMenu(at)) };
+        _flyout.TileMenuClosed += () => Guard(RebindOpenFlyout); // what changed while the menu was open
         return _flyout;
     }
 

@@ -201,6 +201,19 @@ internal sealed class TrayFlyoutModel
         ];
     }
 
+    /// <summary>
+    /// Everything the flyout shows (but the "as of" time): the status, banner, tiles (names, sublines with the reset
+    /// times, running counts, usage percentages, details), setup card, buttons and hotkey. Equal keys look the same, so
+    /// the tray doesn't bind again for a poll that brought the same numbers.
+    /// </summary>
+    public string ShownKey => string.Join("\n",
+        new[]
+        {
+            Status, StatusLevel.ToString(), Ready.ToString(), ShowsSetupCard.ToString(), CanRefreshUsage.ToString(),
+            UpdateText ?? "", ShowsRecentMessages.ToString(), LauncherHotkey ?? "", WarnFrom.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Banner is { } b ? b.Headline + "|" + b.Detail + "|" + string.Join("|", b.Actions.Select(x => x.Text)) : "",
+        }.Concat(Tiles.Select(t => t.ToString())));
+
     /// <summary>The actions behind the flyout's buttons.</summary>
     public TrayMenuActions Actions => _a;
 }
