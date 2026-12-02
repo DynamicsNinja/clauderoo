@@ -71,6 +71,20 @@ internal static class WpfHost
     }
 
     /// <summary>
+    /// <see cref="EnsureStarted"/>, as an expression: <see cref="ClauderooWindow"/> passes its result to a chained
+    /// constructor, so WPF is started before any base constructor runs. Always null.
+    /// </summary>
+    internal static object? StartedToken()
+    {
+        EnsureStarted();
+        StartedTokenRan?.Invoke();
+        return null;
+    }
+
+    /// <summary>Test seam: runs at the end of <see cref="StartedToken"/>, before the window's base constructors.</summary>
+    internal static Action? StartedTokenRan { get; set; }
+
+    /// <summary>
     /// WPF-UI's theme dictionary. Its ApplicationThemeManager swaps our ThemesDictionary for a plain ResourceDictionary
     /// with the new theme's Source, so it is recognised by its Source too.
     /// </summary>

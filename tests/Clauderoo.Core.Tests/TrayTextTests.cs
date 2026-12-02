@@ -105,8 +105,8 @@ public class TrayTextTests
     public void Tooltip_ThreeLines()
     {
         var t = TrayText.Tooltip(Vertex("work", "acme-prod"), 2, 1);
-        Assert.Equal("clauderoo — double-click starts work\nGoogle Vertex AI · acme-prod\n⚠ 2 problems · ● 1 session running", t);
-        Assert.Equal("clauderoo — double-click starts work\nGoogle Vertex AI · acme-prod\nNo problems",
+        Assert.Equal("clauderoo — default: work\nGoogle Vertex AI · acme-prod\n⚠ 2 problems · ● 1 session running", t);
+        Assert.Equal("clauderoo — default: work\nGoogle Vertex AI · acme-prod\nNo problems",
             TrayText.Tooltip(Vertex("work", "acme-prod"), 0, 0));
     }
 
@@ -132,7 +132,7 @@ public class TrayTextTests
     {
         var t = TrayText.Tooltip(Login("a-rather-long-profile-name-for-work", new string('e', 80) + "@example.com"), 4, 2);
         Assert.EndsWith("⚠ 4 problems · ● 2 sessions running", t);
-        Assert.StartsWith("clauderoo — double-click starts a-rather-long-profile-name-for-work\n", t);
+        Assert.StartsWith("clauderoo — default: a-rather-long-profile-name-for-work\n", t);
     }
 
     [Fact]

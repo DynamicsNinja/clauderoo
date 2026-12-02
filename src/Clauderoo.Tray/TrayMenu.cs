@@ -19,7 +19,9 @@ internal sealed record TrayMenuState(
     string Terminal = TerminalChoice.Wt,
     string Shell = TerminalChoice.Cmd,
     string? LauncherHotkey = null,
-    AppTheme Theme = AppTheme.System)
+    AppTheme Theme = AppTheme.System,
+    TrayFallback? Fallback = null,
+    ClauderooConfig? Config = null)
 {
     /// <summary>Profiles whose usage is tracked: Claude login, home included.</summary>
     public static bool TracksUsage(ProfileInfo p) => p.IsHome || p.Provider == Providers.Login;
@@ -30,6 +32,9 @@ internal sealed record TrayMenuState(
     public static IReadOnlyDictionary<string, int> CountRunning(ProfileManager pm) =>
         pm.Sessions.Running().GroupBy(s => s.Profile).ToDictionary(g => g.Key, g => g.Count());
 }
+
+/// <summary>Why the settings can't be loaded: the fallback menu's and the flyout banner's headline and detail.</summary>
+internal sealed record TrayFallback(ConfigIssue Issue, string Headline, string Detail);
 
 /// <summary>The menu's actions, so the menu can be built (and rendered) without a running tray.</summary>
 internal sealed class TrayMenuActions
@@ -61,9 +66,18 @@ internal sealed class TrayMenuActions
     public Action OpenLauncher { get; init; } = () => { };
     public Action ChooseLauncherHotkey { get; init; } = () => { };
     public Action<AppTheme> SetTheme { get; init; } = _ => { };
+    /// <summary>A session in a mapped folder (profile, folder): the flyout's search.</summary>
+    public Action<string, string> StartFolder { get; init; } = (_, _) => { };
+    /// <summary>The tile menu's Profile settings…: the profile manager (on that profile, once it can open on one).</summary>
+    public Action<string> ProfileSettings { get; init; } = _ => { };
 }
 
-/// <summary>Builds the tray menu. The default profile is bold (double-click starts it) and marked with a star.</summary>
+/// <summary>
+/// Builds the tray's menus: the short right-click menu (<see cref="BuildShort"/>), the menu when the settings can't be
+/// loaded (<see cref="BuildFallback"/>), the Settings menu the flyout's gear opens (<see cref="BuildSettings"/>), and
+/// the full menu (<see cref="Build"/>, whose content now lives in the flyout and those menus). The default profile is
+/// bold and marked with a star.
+/// </summary>
 internal static class TrayMenu
 {
     const int GlyphSize = 16;
@@ -117,12 +131,12 @@ internal static class TrayMenu
         }
         items.Add(new ToolStripSeparator());
 
-        // The most common job first: a session under the default profile (the same as double-clicking the icon).
+        // The most common job first: a session under the default profile.
         if (s.Profiles.FirstOrDefault(p => p.IsDefault) is { } def)
         {
             var go = Item(TrayText.StartDefault(Esc(def.Name)), Neutral(Glyph.Play, dpi), () => a.Start(def.Name));
             go.Font = Bold(menu.Font);
-            go.ToolTipText = "Opens a terminal with Claude under the default profile. Double-clicking the tray icon does the same.";
+            go.ToolTipText = "Opens a terminal with Claude under the default profile.";
             items.Add(go);
         }
 
@@ -152,40 +166,123 @@ internal static class TrayMenu
         // Settings first, then a Troubleshoot group.
         var advanced = new ToolStripMenuItem(SettingsMenu) { Image = Neutral(Glyph.Settings, dpi) };
         PrepareDropDown(advanced, dpi);
+        AddSettingsItems(advanced.DropDownItems, s, a, dpi);
+        items.Add(advanced);
+
+        items.Add(new ToolStripSeparator());
+        items.Add(ExitItem(a, dpi));
+    }
+
+    /// <summary>
+    /// The Settings menu on its own, as the flyout's gear opens it: the same items as the full menu's Settings submenu
+    /// (until the Settings page replaces it).
+    /// </summary>
+    public static void BuildSettings(ContextMenuStrip menu, TrayMenuState s, TrayMenuActions a)
+    {
+        Reset(menu);
+        AddSettingsItems(menu.Items, s, a, menu.DeviceDpi);
+    }
+
+    /// <summary>Settings: the toggles and choices first, then a Troubleshoot group, then the version.</summary>
+    static void AddSettingsItems(ToolStripItemCollection items, TrayMenuState s, TrayMenuActions a, int dpi)
+    {
         var auto = Toggle("Start with &Windows", s.AutoStartOn, a.SetAutoStart);
-        advanced.DropDownItems.Add(auto);
+        items.Add(auto);
         var autoSwitch = Toggle(TrayText.AutoSwitchMenu(s.AutoSwitch), s.AutoSwitch is { Enabled: true }, a.SetAutoSwitch);
         autoSwitch.ToolTipText = "When the default profile nears a usage limit, new terminals use another profile with room. "
                                  + "Change the threshold and order in Manage profiles.";
-        advanced.DropDownItems.Add(autoSwitch);
-        advanced.DropDownItems.Add(SessionsOpenIn(s, a, dpi));
-        advanced.DropDownItems.Add(ThemeMenu(s, a, dpi));
+        items.Add(autoSwitch);
+        items.Add(SessionsOpenIn(s, a, dpi));
+        items.Add(ThemeMenu(s, a, dpi));
         var hotkey = Item("Folder launcher &hotkey…", Neutral(Glyph.Settings, dpi), a.ChooseLauncherHotkey);
         hotkey.ToolTipText = "The shortcut that opens Open a folder… from anywhere.";
-        advanced.DropDownItems.Add(hotkey);
+        items.Add(hotkey);
         if (s.UpdateChecksAvailable)
         {
             var checks = Toggle("Check for &updates automatically", s.UpdateChecksOn, a.SetUpdateChecks);
-            checks.ToolTipText = "Every few hours; a new version shows as Update to vX in this menu.";
-            advanced.DropDownItems.Add(checks);
-            advanced.DropDownItems.Add(Item("Check for updates &now…", Neutral(Glyph.Download, dpi), a.CheckUpdatesNow));
+            checks.ToolTipText = "Every few hours; a new version shows as Update to vX in the flyout and the right-click menu.";
+            items.Add(checks);
+            items.Add(Item("Check for updates &now…", Neutral(Glyph.Download, dpi), a.CheckUpdatesNow));
         }
-        advanced.DropDownItems.Add(new ToolStripSeparator());
+        items.Add(new ToolStripSeparator());
         var trouble = new ToolStripMenuItem("Troubleshoot") { Enabled = false, Image = Neutral(Glyph.Repair, dpi), AccessibleRole = AccessibleRole.StaticText };
-        advanced.DropDownItems.Add(trouble);
+        items.Add(trouble);
         var doctor = Item("&Check this PC…", Neutral(Glyph.Diagnostic, dpi), a.CheckThisPc);
         doctor.ToolTipText = "Checks Claude Code, PATH, the MCP server and every profile's links (like 'cr doctor'). Changes nothing.";
-        advanced.DropDownItems.Add(doctor);
+        items.Add(doctor);
         var folder = Item("&Open profiles folder", Neutral(Glyph.Folder, dpi), a.OpenProfilesFolder);
         folder.ToolTipText = "Changes made in these folders may be overwritten by sync.";
-        advanced.DropDownItems.Add(folder);
-        advanced.DropDownItems.Add(new ToolStripSeparator());
-        advanced.DropDownItems.Add(new ToolStripMenuItem(TrayText.VersionLine(AppVersion.Current))
+        items.Add(folder);
+        items.Add(new ToolStripSeparator());
+        items.Add(new ToolStripMenuItem(TrayText.VersionLine(AppVersion.Current))
         {
             Enabled = false, AccessibleRole = AccessibleRole.StaticText,
         });
-        items.Add(advanced);
+    }
 
+    /// <summary>
+    /// The short right-click menu. With problems, their header comes first (it opens the Problems window), and a new
+    /// version is offered with it, as in the full menu. Then: Start the default, Start isolated session, Open a folder…
+    /// (with its hotkey), Continue a conversation…, Manage profiles…, New profile…, Refresh usage, Exit. When the
+    /// settings can't be loaded, the tray uses <see cref="BuildFallback"/> instead.
+    /// </summary>
+    public static void BuildShort(ContextMenuStrip menu, TrayMenuState s, TrayMenuActions a)
+    {
+        Reset(menu);
+        var dpi = menu.DeviceDpi;
+        var items = menu.Items;
+
+        var status = false;
+        if (s.Problems.Count > 0)
+        {
+            var severe = s.Problems.Any(TrayText.IsSevere);
+            var header = Item(TrayText.Header(s.Problems.Count),
+                Glyphs.Get(severe ? Glyph.Error : Glyph.Warning, GlyphSize, dpi, severe ? StatusColors.Fail : StatusColors.Warn),
+                a.ShowProblems);
+            header.Font = Bold(menu.Font);
+            header.AccessibleName = $"{TrayText.Problems(s.Problems.Count)}, show them";
+            items.Add(header);
+            status = true;
+        }
+        if (s.UpdateVersion is { } newer)
+        {
+            var upd = Item(TrayText.UpdateItem(newer), Neutral(Glyph.Download, dpi), a.UpdateNow);
+            upd.Font = Bold(menu.Font);
+            items.Add(upd);
+            status = true;
+        }
+        if (status) items.Add(new ToolStripSeparator());
+
+        if (s.Profiles.FirstOrDefault(p => p.IsDefault) is { } def)
+        {
+            var go = Item(TrayText.StartDefault(Esc(def.Name)), Neutral(Glyph.Play, dpi), () => a.Start(def.Name));
+            go.Font = Bold(menu.Font);
+            go.ToolTipText = "Opens a terminal with Claude under the default profile.";
+            items.Add(go);
+            var isolated = Item("Start &isolated session", Neutral(Glyph.Play, dpi), () => a.StartIsolated(def.Name));
+            isolated.ToolTipText = "Uses a separate settings folder: no shared plugins, skills, hooks or MCP servers.";
+            items.Add(isolated);
+        }
+        var openFolder = Item("Open a &folder…", Neutral(Glyph.FolderOpen, dpi), a.OpenLauncher);
+        openFolder.ShortcutKeyDisplayString = s.LauncherHotkey ?? "";
+        openFolder.ToolTipText = "Pick a folder and a profile, then start a session there.";
+        items.Add(openFolder);
+        var resume = Item("Continue a &conversation…", Neutral(Glyph.History, dpi), a.ContinueConversation);
+        resume.ToolTipText = "Pick a past conversation and carry on with it under another profile.";
+        items.Add(resume);
+        items.Add(new ToolStripSeparator());
+
+        items.Add(Item("&Manage profiles…", Neutral(Glyph.Settings, dpi), a.ShowProfiles));
+        items.Add(Item("&New profile…", Neutral(Glyph.Add, dpi), a.NewProfile));
+        if (s.Profiles.Any(TrayMenuState.TracksUsage))
+        {
+            DateTimeOffset? newest = s.Usage is { Count: > 0 } u ? u.Values.Max(r => r.FetchedAt) : null;
+            var refresh = Item(TrayText.RefreshUsage(newest), Neutral(Glyph.Refresh, dpi), a.RefreshUsage);
+            // Stays open: the menu is redrawn with the new numbers when they arrive.
+            KeepOpen(refresh, () => { refresh.Text = "Refreshing usage…"; refresh.Enabled = false; });
+            refresh.ToolTipText = "Check the usage limits of your Claude-login profiles now.";
+            items.Add(refresh);
+        }
         items.Add(new ToolStripSeparator());
         items.Add(ExitItem(a, dpi));
     }
@@ -202,19 +299,31 @@ internal static class TrayMenu
         items.Add(head);
         items.Add(new ToolStripMenuItem(detail.Replace("&", "&&")) { Enabled = false });
         items.Add(new ToolStripSeparator());
+        foreach (var (text, glyph, run) in FallbackActions(issue, a))
+            items.Add(Item(text, Neutral(glyph, dpi), run));
+        items.Add(new ToolStripSeparator());
+        items.Add(ExitItem(a, dpi));
+    }
+
+    /// <summary>
+    /// What can be done when the settings can't be loaded, in menu order (Exit aside): the fallback menu's items and
+    /// the flyout banner's buttons.
+    /// </summary>
+    internal static IReadOnlyList<(string Text, Glyph Glyph, Action Run)> FallbackActions(ConfigIssue issue, TrayMenuActions a)
+    {
+        var list = new List<(string, Glyph, Action)>();
         switch (issue)
         {
             case ConfigIssue.Missing:
-                items.Add(Item("&Set up clauderoo", Neutral(Glyph.Play, dpi), a.SetUp));
+                list.Add(("&Set up clauderoo", Glyph.Play, a.SetUp));
                 break;
             case ConfigIssue.Damaged:
-                items.Add(Item("&Copy details", Neutral(Glyph.Info, dpi), a.CopyConfigDetails));
-                items.Add(Item("Show the settings &file", Neutral(Glyph.FolderOpen, dpi), a.ShowConfigFile));
+                list.Add(("&Copy details", Glyph.Info, a.CopyConfigDetails));
+                list.Add(("Show the settings &file", Glyph.FolderOpen, a.ShowConfigFile));
                 break;
         }
-        items.Add(Item("&Retry", Neutral(Glyph.Refresh, dpi), a.Retry));
-        items.Add(new ToolStripSeparator());
-        items.Add(ExitItem(a, dpi));
+        list.Add(("&Retry", Glyph.Refresh, a.Retry));
+        return list;
     }
 
     /// <summary>The submenu with the tray's settings and the troubleshooting tools.</summary>
@@ -262,7 +371,7 @@ internal static class TrayMenu
             Image = Glyphs.Get(glyph, GlyphSize, dpi, hasProblems ? StatusColors.Warn : SystemColors.MenuText),
             AccessibleName = label + (p.IsDefault ? ", default" : "") + (nearLimit ? ", near its usage limit" : "")
                              + (hasProblems ? ", has problems" : "") + (running > 0 ? ", " + TrayText.Running(running) : ""),
-            ToolTipText = p.IsDefault ? "Default profile: double-click the tray icon to start it."
+            ToolTipText = p.IsDefault ? "Default profile: new terminals use it."
                 : hasProblems ? "This profile has problems: see the first menu item." : null,
             Tag = new ProfileMark(p.IsDefault, runs),
         };
