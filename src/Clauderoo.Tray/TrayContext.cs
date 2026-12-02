@@ -36,12 +36,6 @@ sealed class TrayContext : ApplicationContext
     private readonly UsagePoller _poller;
     private readonly UsageView _usage = new();
     private string? _watchedKey;
-    private ProfilesForm? _profilesForm;
-    private ProblemsForm? _problemsForm;
-    private ConversationsForm? _conversationsForm;
-    private LauncherForm? _launcherForm;
-    private DoctorForm? _doctorForm;
-    private UpdateForm? _updateForm;
     private readonly EventWaitHandle _restartSignal;
 
     // Current state: kept between syncs, shown by the icon, tooltip, menu and Problems window.
@@ -193,7 +187,7 @@ sealed class TrayContext : ApplicationContext
             _configError = new ConfigError(issue, headline, detail, e.Message);
             _profiles = [];
             _problems = [];
-            _problemsForm?.ShowConfigError(headline);
+            UiWindows.ShowProblemsConfigError(headline);
             UpdateStatus();
             if (issue == ConfigIssue.Missing && previous?.Issue != ConfigIssue.Missing)
                 Balloon($"{headline}. Click the tray icon to set it up.", ToolTipIcon.Info);
@@ -237,11 +231,7 @@ sealed class TrayContext : ApplicationContext
     {
         var list = lines.ToList();
         if (list.Count == 0) return;
-        if (_problemsForm is { IsDisposed: false, Visible: true } form)
-        {
-            form.AddRecent(list);
-            return;
-        }
+        if (UiWindows.TryAddRecent(list)) return;
         _recent.AddRange(list);
         if (_recent.Count > RecentMax) _recent.RemoveRange(0, _recent.Count - RecentMax);
     }
@@ -250,7 +240,7 @@ sealed class TrayContext : ApplicationContext
     {
         _problems = problems;
         var fresh = _alerted.NewOnly(problems.Select(TrayText.Key));
-        _problemsForm?.SetProblems(problems);
+        UiWindows.SetProblems(problems);
         UpdateStatus();
         var first = !_seeded;
         _seeded = true;
@@ -391,6 +381,7 @@ sealed class TrayContext : ApplicationContext
             SetShell = sh => _ = SetLaunchSettingsAsync(null, sh),
             OpenLauncher = () => Guard(OpenLauncher),
             ChooseLauncherHotkey = () => _ = ChooseLauncherHotkeyAsync(),
+            SetTheme = t => _ = SetThemeAsync(t),
         };
 
         var cfg = LoadConfig();
@@ -398,6 +389,7 @@ sealed class TrayContext : ApplicationContext
         {
             try { EnsureWatchers(cfg); } catch (Exception e) when (e is IOException or ArgumentException) { }
             _launcherHotkey.Sync(Hotkey.FromConfig(cfg.LauncherHotkey)); // a hand-edited config.json
+            SyncTheme(cfg);
             RefreshProfiles();
         }
         if (_configError is { } err)
@@ -415,7 +407,8 @@ sealed class TrayContext : ApplicationContext
             _usage.Readings, _usage.Results, DateTimeOffset.Now, cfg?.AutoSwitch,
             cfg is null ? TerminalChoice.Wt : TerminalChoice.TerminalOf(cfg),
             cfg is null ? TerminalChoice.Cmd : TerminalChoice.ShellOf(cfg),
-            LauncherHotkey: _launcherHotkey.Registered?.ToString()), actions); // what pressing it does now, not just the setting
+            LauncherHotkey: _launcherHotkey.Registered?.ToString(), // what pressing it does now, not just the setting
+            Theme: ThemeService.Parse(cfg?.Theme)), actions);
     }
 
     // The fetch runs on a worker thread; the result comes back through the poller's Updated event.
@@ -496,16 +489,7 @@ sealed class TrayContext : ApplicationContext
     {
         if (string.IsNullOrEmpty(AppVersion.Repo))
             throw new ClauderooException("This build wasn't made from a GitHub release, so it can't update itself.");
-        if (_updateForm is not { IsDisposed: false } form)
-        {
-            form = new UpdateForm(AppVersion.Repo, () => Guard(RestartSelf), askFirst, found => Guard(() => RecordCheck(found)));
-            var created = form;
-            form.FormClosed += (_, _) => { if (_updateForm == created) _updateForm = null; created.Dispose(); };
-            _updateForm = form;
-            form.Show();
-        }
-        if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
-        form.Activate();
+        UiWindows.ShowUpdate(AppVersion.Repo, () => Guard(RestartSelf), askFirst, found => Guard(() => RecordCheck(found)));
     }
 
     /// <summary>
@@ -518,7 +502,7 @@ sealed class TrayContext : ApplicationContext
         var exe = File.Exists(installed) ? installed : Path.Combine(AppContext.BaseDirectory, "clauderoow.exe");
         AppLog.Info($"Tray: restarting from {exe}");
         Process.Start(new ProcessStartInfo(exe, TrayInstance.RestartedArgument) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
-        _updateForm?.Close();
+        UiWindows.CloseUpdate();
         Exit();
     }
 
@@ -528,14 +512,7 @@ sealed class TrayContext : ApplicationContext
     /// </summary>
     private void Exit()
     {
-        _problemsForm?.Close();
-        _conversationsForm?.Close();
-        _launcherForm?.Close();
-        if (_profilesForm is { IsDisposed: false } profiles)
-        {
-            profiles.Close();
-            if (!profiles.IsDisposed && profiles.Visible) return;
-        }
+        if (!UiWindows.CloseForExit()) return;
         ExitThread();
     }
 
@@ -551,43 +528,18 @@ sealed class TrayContext : ApplicationContext
     }
 
     // Single Profiles window: opened on first use, brought to the front afterwards.
-    private void ShowProfiles()
-    {
-        if (_profilesForm is { IsDisposed: false })
-        {
-            _profilesForm.ShowAndActivate(reload: true);
-            return;
-        }
-        if (RequireConfig() == null) return;
-        var form = new ProfilesForm(_pm, StartFromProfiles, () => Guard(ShowProblems), _usage, _gate,
-            autoSwitchChanged: () => _ = AutoSwitchAsync());
-        form.FormClosed += (_, _) =>
-        {
-            if (_profilesForm == form) _profilesForm = null;
-            Kick(); // pick up what was changed there
-        };
-        _profilesForm = form;
-        form.ShowAndActivate(reload: false);
-    }
+    private void ShowProfiles() =>
+        UiWindows.ShowProfiles(_pm, StartFromProfiles, () => Guard(ShowProblems), _usage, _gate,
+            autoSwitchChanged: () => _ = AutoSwitchAsync(), ready: () => RequireConfig() != null, closed: Kick);
 
     // Single picker window, like Profiles: opened on first use, brought to the front afterwards.
-    private void ShowConversations()
-    {
-        if (_conversationsForm is { IsDisposed: false } open)
-        {
-            _ = open.ShowAndActivate();
-            return;
-        }
-        if (RequireConfig() == null) return;
-        var form = new ConversationsForm(
+    private void ShowConversations() =>
+        UiWindows.ShowConversations(
             // Reads conversation files: on a worker thread, the result comes back to the UI thread.
             () => Task.Run(() => ConversationIndex.List(_pm)),
             () => _pm.List(),
-            ContinueConversation);
-        form.FormClosed += (_, _) => { if (_conversationsForm == form) _conversationsForm = null; };
-        _conversationsForm = form;
-        _ = form.ShowAndActivate();
-    }
+            ContinueConversation,
+            ready: () => RequireConfig() != null);
 
     // Copies the conversation into the chosen profile (worker thread), then opens a new tab running
     // `clauderoo run <profile> -- --resume <id>` in the conversation's own folder; that tab injects a token profile's
@@ -623,35 +575,12 @@ sealed class TrayContext : ApplicationContext
     }
 
     // The read-only `cr doctor` checklist in a window; one at a time.
-    private void ShowDoctor()
-    {
-        if (_doctorForm is not { IsDisposed: false } form)
-        {
-            form = new DoctorForm(_paths, _pm.Env);
-            var created = form;
-            form.FormClosed += (_, _) => { if (_doctorForm == created) _doctorForm = null; created.Dispose(); };
-            _doctorForm = form;
-            form.Show();
-        }
-        if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
-        form.Activate();
-    }
+    private void ShowDoctor() => UiWindows.ShowDoctor(_paths, _pm.Env);
 
     private void ShowProblems()
     {
-        var form = _problemsForm;
-        if (form is not { IsDisposed: false })
-        {
-            form = new ProblemsForm(FixAsync, () => Guard(ShowProfiles));
-            var created = form;
-            form.FormClosed += (_, _) => { if (_problemsForm == created) _problemsForm = null; };
-            _problemsForm = form;
-        }
-        if (_configError is { } err) form.ShowConfigError(err.Headline);
-        else form.SetProblems(_problems);
-        form.AddRecent(_recent);
+        UiWindows.ShowProblems(FixAsync, () => Guard(ShowProfiles), _configError?.Headline, _problems, _recent);
         _recent.Clear(); // seen: the window keeps them while it's open
-        form.ShowAndActivate();
     }
 
     /// <summary>
@@ -786,7 +715,7 @@ sealed class TrayContext : ApplicationContext
         {
             var report = await _gate.RunAsync(() => _pm.SetDefaultByUser(name));
             RefreshProfiles();
-            if (_profilesForm is { IsDisposed: false } f) f.RefreshList();
+            UiWindows.RefreshProfilesList();
             QueueNotices([$"Default is now {name}. New terminals will use it.", .. report.Notices], now: true);
             Kick();
         }
@@ -800,20 +729,9 @@ sealed class TrayContext : ApplicationContext
     /// Opens the folder launcher (from the tray menu or the hotkey); one at a time, brought to the front when it is
     /// already open. Called while handling WM_HOTKEY, so Windows lets this process take the foreground.
     /// </summary>
-    private void OpenLauncher()
-    {
-        if (_launcherForm is not { IsDisposed: false } form)
-        {
-            if (RequireConfig() is not { } cfg) return;
-            // The readings the tray already holds (seeded from the usage cache): no network, no waiting on its lock.
-            form = new LauncherForm(cfg, _paths, _usage.Readings, ShortcutLaunch.RunCliHidden, () => DateTimeOffset.Now, Directory.Exists);
-            var created = form;
-            form.FormClosed += (_, _) => { if (_launcherForm == created) _launcherForm = null; };
-            _launcherForm = form;
-        }
-        form.ShowAndActivate();
-        SetForegroundWindow(form.Handle);
-    }
+    private void OpenLauncher() =>
+        // The readings the tray already holds (seeded from the usage cache): no network, no waiting on its lock.
+        UiWindows.ShowLauncher(RequireConfig, _paths, _usage.Readings, ShortcutLaunch.RunCliHidden, () => DateTimeOffset.Now, Directory.Exists);
 
     private Hotkey? ReadLauncherHotkey()
     {
@@ -846,6 +764,27 @@ sealed class TrayContext : ApplicationContext
             await _launcherHotkey.ChangeAsync(value, stored => _gate.RunAsync(() => { _pm.SetLauncherHotkey(stored); return true; }));
         }
         catch (Exception e) { ReportError(e); }
+    }
+
+    // ---------- theme ----------
+
+    /// <summary>Settings › Theme: saved inside the write gate, then applied to the WPF windows.</summary>
+    private async Task SetThemeAsync(AppTheme theme)
+    {
+        try
+        {
+            if (RequireConfig() == null) return;
+            await _gate.RunAsync(() => { _pm.SetTheme(ThemeService.ToConfig(theme)); return true; }); // resumes on the UI thread
+            ThemeService.Apply(theme);
+        }
+        catch (Exception e) { ReportError(e); }
+    }
+
+    /// <summary>A hand-edited config.json: the WPF windows follow its theme.</summary>
+    private static void SyncTheme(ClauderooConfig cfg)
+    {
+        var theme = ThemeService.Parse(cfg.Theme);
+        if (theme != ThemeService.Setting) ThemeService.Apply(theme);
     }
 
     // ---------- auto-switch ----------
@@ -905,7 +844,7 @@ sealed class TrayContext : ApplicationContext
         {
             case Decision.SwitchTo to:
                 RefreshProfiles();
-                if (_profilesForm is { IsDisposed: false } form) form.RefreshList();
+                UiWindows.RefreshProfilesList();
                 Balloon(TrayText.AutoSwitchBalloon(to.Reason, to.Profile), ToolTipIcon.Info);
                 if (o.Report != null) QueueNotices(o.Report.Notices); // after the switch balloon, not over it
                 Kick();
@@ -953,7 +892,7 @@ sealed class TrayContext : ApplicationContext
                 InputDialog.ProfileNameRule(cfg.Profiles.Keys), InputDialog.ProfileNameHint, lowercase: true);
             if (string.IsNullOrEmpty(name)) return;
             var report = await _gate.RunAsync(() => _pm.Add(name));
-            if (_profilesForm is { IsDisposed: false } f) f.RefreshList();
+            UiWindows.RefreshProfilesList();
             RefreshProfiles();
             QueueNotices([$"Profile '{name}' created. Start a session in it to sign in.", .. report.Notices], now: true);
             Kick();
@@ -1124,14 +1063,9 @@ sealed class TrayContext : ApplicationContext
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             DisposeWatchers();
             _hotkey.Dispose();
-            _profilesForm?.Dispose();
-            _problemsForm?.Dispose();
-            _conversationsForm?.Dispose();
-            _launcherForm?.Dispose();
-            _doctorForm?.Dispose();
+            UiWindows.DisposeAll();
             _manageSignal.Dispose();
             _restartSignal.Dispose();
-            _updateForm?.Dispose();
             _poller.Dispose();      // stops the loop first, then the client it uses
             _usageClient.Dispose();
             _usageHandler.Dispose();

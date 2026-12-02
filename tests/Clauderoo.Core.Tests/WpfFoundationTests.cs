@@ -1,0 +1,336 @@
+using System.Reflection;
+using System.Windows.Markup;
+using System.Windows.Media;
+using Color = System.Windows.Media.Color;
+using ColorConverter = System.Windows.Media.ColorConverter;
+using FontFamily = System.Windows.Media.FontFamily;
+using Clauderoo.Tray;
+using WpfApplication = System.Windows.Application;
+using WpfBorder = System.Windows.Controls.Border;
+using WpfWindow = System.Windows.Window;
+
+namespace Clauderoo.Core.Tests;
+
+/// <summary>The WPF foundation: theme setting, theme service and tokens, shared styles, the host, and the tray's Theme menu.</summary>
+[Collection(WpfCollection.Name)]
+public class WpfFoundationTests
+{
+    // The token values from the design (docs/superpowers/plans/2026-12-02-modern-ui.md, Global Constraints).
+    private static readonly Dictionary<string, string> LightTokens = new()
+    {
+        ["Bg"] = "#f3f3f3", ["Surf"] = "#fbfbfb", ["Surf2"] = "#ffffff", ["Bd"] = "#e5e5e5", ["Bd2"] = "#d0d0d0",
+        ["Tx"] = "#1b1b1f", ["Strong"] = "#1b1b1f", ["Sub"] = "#5c5c5c", ["Mute"] = "#8a8a8a", ["Acc"] = "#0067c0",
+        ["AccTx"] = "#ffffff", ["Sel"] = "#e6e6e6", ["Track"] = "#e1e1e1", ["Ok"] = "#0f7b0f", ["Warn"] = "#9d5d00",
+        ["Bad"] = "#c42b1c",
+    };
+
+    private static readonly Dictionary<string, string> DarkTokens = new()
+    {
+        ["Bg"] = "#0f1115", ["Surf"] = "#12151a", ["Surf2"] = "#171a20", ["Bd"] = "#1f232b", ["Bd2"] = "#2a2e37",
+        ["Tx"] = "#c9cdd5", ["Strong"] = "#ffffff", ["Sub"] = "#7b818c", ["Mute"] = "#5f6570", ["Acc"] = "#d9734a",
+        ["AccTx"] = "#14100d", ["Sel"] = "#1c2029", ["Track"] = "#1f232b", ["Ok"] = "#3fb950", ["Warn"] = "#d29922",
+        ["Bad"] = "#f85149",
+    };
+
+    private static readonly string[] StyleKeys =
+        ["Card", "SettingRow", "ToggleRow", "ProfileTile", "StatTile", "Segmented", "MonoText", "LabelPill",
+         "PrimaryButton", "SubtleButton", "Avatar"];
+
+    private static Color Hex(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+
+    private static Color BrushColor(string key) => Assert.IsType<SolidColorBrush>(WpfApplication.Current.FindResource(key)).Color;
+
+    /// <summary>A small borderless window off screen, so tests don't flash or take the focus.</summary>
+    private static WpfWindow TestWindow(object content) => new()
+    {
+        Content = content, Width = 200, Height = 200, Left = -20000, Top = -20000,
+        WindowStartupLocation = System.Windows.WindowStartupLocation.Manual,
+        WindowStyle = System.Windows.WindowStyle.None, ShowInTaskbar = false, ShowActivated = false,
+    };
+
+    // ---------- setting ----------
+
+    [Fact]
+    public void ThemeService_Parse_NullAndUnknownAreSystem() => Sta.Run(() =>
+    {
+        Assert.Equal(AppTheme.System, ThemeService.Parse(null));
+        Assert.Equal(AppTheme.System, ThemeService.Parse(""));
+        Assert.Equal(AppTheme.System, ThemeService.Parse("purple"));
+        Assert.Equal(AppTheme.System, ThemeService.Parse("system"));
+        Assert.Equal(AppTheme.Light, ThemeService.Parse("light"));
+        Assert.Equal(AppTheme.Dark, ThemeService.Parse("dark"));
+        Assert.Equal(AppTheme.Dark, ThemeService.Parse("Dark")); // hand-edited
+    });
+
+    [Fact]
+    public void ThemeService_ToConfig_SystemIsNull() => Sta.Run(() =>
+    {
+        Assert.Null(ThemeService.ToConfig(AppTheme.System));
+        Assert.Equal("light", ThemeService.ToConfig(AppTheme.Light));
+        Assert.Equal("dark", ThemeService.ToConfig(AppTheme.Dark));
+        foreach (var t in Enum.GetValues<AppTheme>()) Assert.Equal(t, ThemeService.Parse(ThemeService.ToConfig(t)));
+    });
+
+    [Fact]
+    public void Config_Theme_RoundTrips_And_OldConfigWithoutItLoads() => Sta.Run(() =>
+    {
+        using var home = new TempHome();
+        var pm = new ProfileManager(home.Paths, new FakeEnv(), () => DateTime.Now);
+        pm.Init();
+        // A config written before the setting existed: no "theme" at all.
+        Assert.DoesNotContain("\"theme\"", File.ReadAllText(home.Paths.ConfigFile));
+        Assert.Null(ConfigStore.Load(home.Paths)!.Theme);
+
+        pm.SetTheme("dark");
+        Assert.Equal("dark", pm.Config.Theme);
+        Assert.Contains("\"theme\": \"dark\"", File.ReadAllText(home.Paths.ConfigFile));
+        Assert.Equal("dark", ConfigStore.Load(home.Paths)!.Theme);
+
+        pm.SetTheme(null); // System: not written
+        Assert.Null(pm.Config.Theme);
+        Assert.DoesNotContain("\"theme\"", File.ReadAllText(home.Paths.ConfigFile));
+    });
+
+    [Fact]
+    public void SetTheme_DoesNotAppearIn_CrConfigOutput() => Sta.Run(() =>
+    {
+        var (pm, home, _) = CliTerminalTests.Make();
+        using var _h = home;
+        pm.SetTheme("dark");
+        var text = CliTerminalTests.Run(pm, "config");
+        Assert.Equal(0, text.code);
+        Assert.DoesNotContain("theme", text.o, StringComparison.OrdinalIgnoreCase);
+        var json = CliTerminalTests.Run(pm, "config", "--json");
+        Assert.Equal(0, json.code);
+        Assert.DoesNotContain("theme", json.o, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, CliTerminalTests.Run(pm, "config", "theme", "light").code); // and it can't be set there
+        Assert.Equal("dark", pm.Config.Theme);
+    });
+
+    // ---------- theme service ----------
+
+    [Fact]
+    public void ThemeService_Light_ResolvesTokens() => Sta.RunWpf(() =>
+    {
+        ThemeService.Apply(AppTheme.Light);
+        Assert.False(ThemeService.IsDark);
+        Assert.Equal(AppTheme.Light, ThemeService.Setting);
+        Assert.Equal(Hex("#0067c0"), BrushColor("Acc"));
+        Assert.Equal(Hex("#f3f3f3"), BrushColor("Bg"));
+        foreach (var (key, hex) in LightTokens) Assert.True(Hex(hex) == BrushColor(key), key);
+        Assert.Equal(8.0, (double)WpfApplication.Current.FindResource("Radius"));
+        // Light shows numbers and paths in the UI font.
+        Assert.Equal(System.Windows.SystemFonts.MessageFontFamily.Source,
+            ((FontFamily)WpfApplication.Current.FindResource("MonoFont")).Source);
+    });
+
+    [Fact]
+    public void ThemeService_Dark_ResolvesTokens() => Sta.RunWpf(() =>
+    {
+        ThemeService.Apply(AppTheme.Dark);
+        Assert.True(ThemeService.IsDark);
+        Assert.Equal(AppTheme.Dark, ThemeService.Setting);
+        Assert.Equal(Hex("#d9734a"), BrushColor("Acc"));
+        Assert.Equal(Hex("#0f1115"), BrushColor("Bg"));
+        foreach (var (key, hex) in DarkTokens) Assert.True(Hex(hex) == BrushColor(key), key);
+        Assert.Equal(9.0, (double)WpfApplication.Current.FindResource("Radius"));
+        Assert.Equal("Cascadia Mono, Consolas", ((FontFamily)WpfApplication.Current.FindResource("MonoFont")).Source);
+    });
+
+    [Fact]
+    public void ThemeService_System_FollowsWindowsAppMode() => Sta.RunWpf(() =>
+    {
+        var saved = ThemeService.SystemPrefersDark;
+        try
+        {
+            ThemeService.SystemPrefersDark = () => true;
+            ThemeService.Apply(AppTheme.System);
+            Assert.True(ThemeService.IsDark);
+            Assert.Equal(Hex("#0f1115"), BrushColor("Bg"));
+
+            ThemeService.SystemPrefersDark = () => false;
+            ThemeService.Refresh(); // what a Windows app-mode change does
+            Assert.False(ThemeService.IsDark);
+            Assert.Equal(Hex("#f3f3f3"), BrushColor("Bg"));
+
+            ThemeService.Apply(AppTheme.Dark); // an explicit choice ignores the app mode
+            ThemeService.Refresh();
+            Assert.True(ThemeService.IsDark);
+        }
+        finally { ThemeService.SystemPrefersDark = saved; }
+    });
+
+    [Fact]
+    public void ThemeService_Switch_UpdatesOpenWindowResources() => Sta.RunWpf(() =>
+    {
+        ThemeService.Apply(AppTheme.Light);
+        var border = (WpfBorder)XamlReader.Parse(
+            "<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Background='{DynamicResource Bg}' />");
+        var w = TestWindow(border);
+        var changed = 0;
+        void OnChanged() => changed++;
+        ThemeService.Changed += OnChanged;
+        try
+        {
+            w.Show();
+            Sta.DoEvents();
+            Assert.Equal(Hex("#f3f3f3"), Assert.IsType<SolidColorBrush>(border.Background).Color);
+
+            ThemeService.Apply(AppTheme.Dark);
+            Sta.DoEvents();
+            Assert.Equal(Hex("#0f1115"), Assert.IsType<SolidColorBrush>(border.Background).Color);
+            Assert.Equal(1, changed);
+        }
+        finally
+        {
+            ThemeService.Changed -= OnChanged;
+            w.Close();
+        }
+    });
+
+    [Fact]
+    public void ThemeService_HighContrast_UsesSystemColors() => Sta.RunWpf(() =>
+    {
+        var saved = ThemeService.HighContrast;
+        try
+        {
+            ThemeService.HighContrast = () => true;
+            ThemeService.Apply(AppTheme.Dark);
+            Assert.Equal(System.Windows.SystemColors.WindowColor, BrushColor("Bg"));
+            Assert.Equal(System.Windows.SystemColors.WindowColor, BrushColor("Surf"));
+            Assert.Equal(System.Windows.SystemColors.WindowTextColor, BrushColor("Tx"));
+            Assert.Equal(System.Windows.SystemColors.HighlightColor, BrushColor("Acc"));
+            Assert.Equal(System.Windows.SystemColors.HighlightTextColor, BrushColor("AccTx"));
+            Assert.Equal(System.Windows.SystemColors.GrayTextColor, BrushColor("Mute"));
+            Assert.Equal(AppTheme.Dark, ThemeService.Setting); // the choice is kept for when high contrast ends
+
+            ThemeService.HighContrast = () => false;
+            ThemeService.Refresh();
+            Assert.Equal(Hex("#0f1115"), BrushColor("Bg"));
+        }
+        finally
+        {
+            ThemeService.HighContrast = saved;
+            ThemeService.Refresh();
+        }
+    });
+
+    // ---------- host ----------
+
+    [Fact]
+    public void WpfHost_ModelessWindow_KeyboardInteropEnabled() => Sta.RunWpf(() =>
+    {
+        WpfHost.EnsureStarted(); // idempotent
+        var app = WpfApplication.Current;
+        WpfHost.EnsureStarted();
+        Assert.Same(app, WpfApplication.Current);
+        Assert.Equal(System.Windows.ShutdownMode.OnExplicitShutdown, app.ShutdownMode);
+
+        var w = TestWindow(new WpfBorder());
+        Assert.False(WpfHost.HasKeyboardInterop(w));
+        try
+        {
+            WpfHost.ShowModeless(w);
+            Sta.DoEvents();
+            Assert.True(WpfHost.HasKeyboardInterop(w));
+            Assert.True(w.IsVisible);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void WpfHost_Backdrop_FallsBackToNone() => Sta.RunWpf(() =>
+    {
+        Assert.Equal(Backdrop.None, WpfHost.EffectiveBackdrop(Backdrop.Mica, build: 19045, transparency: true, highContrast: false));
+        Assert.Equal(Backdrop.None, WpfHost.EffectiveBackdrop(Backdrop.Acrylic, build: 22631, transparency: false, highContrast: false));
+        Assert.Equal(Backdrop.None, WpfHost.EffectiveBackdrop(Backdrop.Mica, build: 22631, transparency: true, highContrast: true));
+        Assert.Equal(Backdrop.Mica, WpfHost.EffectiveBackdrop(Backdrop.Mica, build: 22000, transparency: true, highContrast: false));
+        Assert.Equal(Backdrop.Acrylic, WpfHost.EffectiveBackdrop(Backdrop.Acrylic, build: 26100, transparency: true, highContrast: false));
+        Assert.Equal(Backdrop.None, WpfHost.EffectiveBackdrop(Backdrop.None, build: 26100, transparency: true, highContrast: false));
+
+        // Without a backdrop the window shows the plain bg token.
+        ThemeService.Apply(AppTheme.Light);
+        var w = TestWindow(new WpfBorder());
+        WpfHost.ApplyBackdrop(w, Backdrop.None);
+        Assert.Equal(Hex("#f3f3f3"), Assert.IsType<SolidColorBrush>(w.Background).Color);
+    });
+
+    // ---------- styles ----------
+
+    [Fact]
+    public void Styles_AllKeysResolve_InBothThemes() => Sta.RunWpf(() =>
+    {
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            var panel = new System.Windows.Controls.StackPanel();
+            foreach (var key in StyleKeys)
+            {
+                var style = Assert.IsType<System.Windows.Style>(WpfApplication.Current.FindResource(key));
+                var element = (System.Windows.FrameworkElement)Activator.CreateInstance(style.TargetType)!;
+                element.Style = style;
+                switch (element)
+                {
+                    case System.Windows.Controls.ContentControl c: c.Content = key; break;
+                    case System.Windows.Controls.TextBlock t: t.Text = key; break;
+                    case System.Windows.Controls.ItemsControl i: i.ItemsSource = new[] { "One", "Two" }; break;
+                }
+                panel.Children.Add(element);
+            }
+            var w = TestWindow(panel);
+            try
+            {
+                w.Show();
+                Sta.DoEvents();
+                foreach (System.Windows.FrameworkElement e in panel.Children) Assert.True(e.IsLoaded, e.Style.ToString());
+                var mono = panel.Children.OfType<System.Windows.Controls.TextBlock>().Single();
+                Assert.Equal(((FontFamily)WpfApplication.Current.FindResource("MonoFont")).Source, mono.FontFamily.Source);
+                var card = (WpfBorder)panel.Children[Array.IndexOf(StyleKeys, "Card")];
+                Assert.Equal(BrushColor("Surf"), Assert.IsType<SolidColorBrush>(card.Background).Color);
+
+                // Avatar: a circle in Light, a 10 px rounded square in Dark.
+                var avatar = (WpfBorder)panel.Children[Array.IndexOf(StyleKeys, "Avatar")];
+                var expected = theme == AppTheme.Dark ? 10.0 : avatar.Width / 2;
+                Assert.Equal(expected, avatar.CornerRadius.TopLeft);
+            }
+            finally { w.Close(); }
+        }
+    });
+
+    // ---------- tray ----------
+
+    [Fact]
+    public void TrayMenu_HasThemeSubmenu_WithCurrentChecked() => Sta.Run(() =>
+    {
+        AppTheme? picked = null;
+        using var menu = new ContextMenuStrip();
+        TrayMenu.Build(menu,
+            new TrayMenuState([new ProfileInfo("work", false, true, "w@example.com", [], @"C:\x\work", Providers.Login)],
+                [], new Dictionary<string, int>(), false, Theme: AppTheme.Dark),
+            new TrayMenuActions { SetTheme = t => picked = t });
+        var settings = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == TrayMenu.SettingsMenu);
+        var theme = settings.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "&Theme");
+        var items = theme.DropDownItems.OfType<ToolStripMenuItem>().ToList();
+        Assert.Equal(new[] { "&System", "&Light", "&Dark" }, items.Select(i => i.Text));
+        Assert.Equal(new[] { false, false, true }, items.Select(i => i.Checked));
+
+        items[2].PerformClick(); // already chosen: nothing to do
+        Assert.Null(picked);
+        items[1].PerformClick();
+        Assert.Equal(AppTheme.Light, picked);
+        Assert.Equal(new[] { false, true, false }, items.Select(i => i.Checked)); // the tick moves right away
+    });
+
+    [Fact]
+    public void UiWindows_ExtractionKeepsBehaviour() => Sta.Run(() =>
+    {
+        // Every window the tray opens goes through UiWindows; TrayContext no longer creates or holds any of them.
+        var shows = typeof(UiWindows).GetMethods(BindingFlags.Public | BindingFlags.Static).Select(m => m.Name).ToHashSet();
+        foreach (var name in new[] { "ShowProfiles", "ShowConversations", "ShowLauncher", "ShowUpdate", "ShowDoctor", "ShowProblems" })
+            Assert.Contains(name, shows);
+        var formFields = typeof(TrayContext).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Where(f => typeof(Form).IsAssignableFrom(f.FieldType)).Select(f => f.Name);
+        Assert.Empty(formFields);
+        // The behaviour itself is covered by the existing tests (TrayCoreTests and the window tests), unchanged.
+    });
+}

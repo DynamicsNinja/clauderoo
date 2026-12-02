@@ -18,7 +18,8 @@ internal sealed record TrayMenuState(
     AutoSwitchSettings? AutoSwitch = null,
     string Terminal = TerminalChoice.Wt,
     string Shell = TerminalChoice.Cmd,
-    string? LauncherHotkey = null)
+    string? LauncherHotkey = null,
+    AppTheme Theme = AppTheme.System)
 {
     /// <summary>Profiles whose usage is tracked: Claude login, home included.</summary>
     public static bool TracksUsage(ProfileInfo p) => p.IsHome || p.Provider == Providers.Login;
@@ -59,6 +60,7 @@ internal sealed class TrayMenuActions
     public Action<string> SetShell { get; init; } = _ => { };
     public Action OpenLauncher { get; init; } = () => { };
     public Action ChooseLauncherHotkey { get; init; } = () => { };
+    public Action<AppTheme> SetTheme { get; init; } = _ => { };
 }
 
 /// <summary>Builds the tray menu. The default profile is bold (double-click starts it) and marked with a star.</summary>
@@ -157,6 +159,7 @@ internal static class TrayMenu
                                  + "Change the threshold and order in Manage profiles.";
         advanced.DropDownItems.Add(autoSwitch);
         advanced.DropDownItems.Add(SessionsOpenIn(s, a, dpi));
+        advanced.DropDownItems.Add(ThemeMenu(s, a, dpi));
         var hotkey = Item("Folder launcher &hotkey…", Neutral(Glyph.Settings, dpi), a.ChooseLauncherHotkey);
         hotkey.ToolTipText = "The shortcut that opens Open a folder… from anywhere.";
         advanced.DropDownItems.Add(hotkey);
@@ -335,6 +338,30 @@ internal static class TrayMenu
         {
             var key = shell switch { TerminalChoice.Pwsh => "PowerShell &7", TerminalChoice.PowerShell => "Windows &PowerShell", _ => "&Command Prompt" };
             menu.DropDownItems.Add(Choice(shells, key, s.Shell == shell, () => a.SetShell(shell)));
+        }
+        return menu;
+    }
+
+    /// <summary>Settings › Theme: the look of the new windows, a radio-style choice that stays open.</summary>
+    static ToolStripMenuItem ThemeMenu(TrayMenuState s, TrayMenuActions a, int dpi)
+    {
+        var menu = new ToolStripMenuItem("&Theme")
+        {
+            ToolTipText = "Light or dark windows. System follows Windows' app mode.",
+        };
+        PrepareDropDown(menu, dpi);
+        var group = new List<ToolStripMenuItem>();
+        foreach (var (theme, text) in new[] { (AppTheme.System, "&System"), (AppTheme.Light, "&Light"), (AppTheme.Dark, "&Dark") })
+        {
+            var i = new ToolStripMenuItem(text) { Checked = s.Theme == theme };
+            group.Add(i);
+            KeepOpen(i, () =>
+            {
+                if (i.Checked) return;
+                foreach (var other in group) other.Checked = other == i;
+                a.SetTheme(theme);
+            });
+            menu.DropDownItems.Add(i);
         }
         return menu;
     }

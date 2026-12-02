@@ -1,0 +1,30 @@
+<!-- Light (Windows 11 style) theme tokens. Colours live only here, in the other theme file and in Styles.xaml.
+     Windows use them with {DynamicResource Key}, so a theme change recolours open windows. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <SolidColorBrush x:Key="Bg" Color="#f3f3f3" /> <!-- window background -->
+    <SolidColorBrush x:Key="Surf" Color="#fbfbfb" /> <!-- cards and panels -->
+    <SolidColorBrush x:Key="Surf2" Color="#ffffff" /> <!-- raised surfaces: inputs, tiles -->
+    <SolidColorBrush x:Key="Bd" Color="#e5e5e5" /> <!-- borders -->
+    <SolidColorBrush x:Key="Bd2" Color="#d0d0d0" /> <!-- stronger borders, hover -->
+    <SolidColorBrush x:Key="Tx" Color="#1b1b1f" /> <!-- body text -->
+    <SolidColorBrush x:Key="Strong" Color="#1b1b1f" /> <!-- headings, names -->
+    <SolidColorBrush x:Key="Sub" Color="#5c5c5c" /> <!-- secondary text -->
+    <SolidColorBrush x:Key="Mute" Color="#8a8a8a" /> <!-- hints, disabled -->
+    <SolidColorBrush x:Key="Acc" Color="#0067c0" /> <!-- accent -->
+    <SolidColorBrush x:Key="AccTx" Color="#ffffff" /> <!-- text on the accent -->
+    <SolidColorBrush x:Key="Sel" Color="#e6e6e6" /> <!-- selected and hover background -->
+    <SolidColorBrush x:Key="Track" Color="#e1e1e1" /> <!-- usage-bar track -->
+    <SolidColorBrush x:Key="Ok" Color="#0f7b0f" /> <!-- healthy -->
+    <SolidColorBrush x:Key="Warn" Color="#9d5d00" /> <!-- near a limit -->
+    <SolidColorBrush x:Key="Bad" Color="#c42b1c" /> <!-- error, over a limit -->
+
+    <!-- Corner radius of cards, tiles and buttons (a double; RadiusCorner is the same as a CornerRadius). -->
+    <sys:Double x:Key="Radius">8</sys:Double>
+    <CornerRadius x:Key="RadiusCorner">8</CornerRadius>
+
+    <!-- Light shows numbers and paths in the UI font. -->
+    <x:Static x:Key="MonoFont" Member="SystemFonts.MessageFontFamily" />
+</ResourceDictionary>

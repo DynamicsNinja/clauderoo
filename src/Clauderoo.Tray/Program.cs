@@ -32,9 +32,27 @@ static class Program
 
         Clauderoo.Core.AppLog.Start(Clauderoo.Core.ClauderooPaths.ForCurrentUser(), "tray");
         ApplicationConfiguration.Initialize();
+        StartWpf();
         using var context = new TrayContext(openProfiles: manage);
         Application.Run(context);
         return 0;
+    }
+
+    /// <summary>
+    /// The WPF side (see WpfHost), on this thread, in the saved theme. A failure is logged and the tray carries on:
+    /// the WinForms windows don't need it.
+    /// </summary>
+    private static void StartWpf()
+    {
+        string? theme = null;
+        try { theme = Clauderoo.Core.ConfigStore.Load(Clauderoo.Core.ClauderooPaths.ForCurrentUser())?.Theme; }
+        catch (Exception e) when (e is Clauderoo.Core.ClauderooException or IOException or UnauthorizedAccessException) { /* System */ }
+        try
+        {
+            ThemeService.Apply(ThemeService.Parse(theme));
+            WpfHost.EnsureStarted();
+        }
+        catch (Exception e) { Clauderoo.Core.AppLog.Warn($"Tray: starting WPF failed: {e.GetType().Name}: {e.Message}"); }
     }
 
     private static bool WaitFor(Mutex mutex, TimeSpan timeout)

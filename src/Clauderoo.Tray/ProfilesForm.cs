@@ -1,5 +1,8 @@
 using Clauderoo.Core;
 using Microsoft.Win32;
+// WPF (UseWPF) adds its own file dialogs to Microsoft.Win32: this window uses the WinForms ones.
+using OpenFileDialog = System.Windows.Forms.OpenFileDialog;
+using SaveFileDialog = System.Windows.Forms.SaveFileDialog;
 
 namespace Clauderoo.Tray;
 

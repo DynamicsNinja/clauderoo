@@ -1,0 +1,30 @@
+<!-- Dark (developer-tool style) theme tokens. Colours live only here, in the other theme file and in Styles.xaml.
+     Windows use them with {DynamicResource Key}, so a theme change recolours open windows. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <SolidColorBrush x:Key="Bg" Color="#0f1115" /> <!-- window background -->
+    <SolidColorBrush x:Key="Surf" Color="#12151a" /> <!-- cards and panels -->
+    <SolidColorBrush x:Key="Surf2" Color="#171a20" /> <!-- raised surfaces: inputs, tiles -->
+    <SolidColorBrush x:Key="Bd" Color="#1f232b" /> <!-- borders -->
+    <SolidColorBrush x:Key="Bd2" Color="#2a2e37" /> <!-- stronger borders, hover -->
+    <SolidColorBrush x:Key="Tx" Color="#c9cdd5" /> <!-- body text -->
+    <SolidColorBrush x:Key="Strong" Color="#ffffff" /> <!-- headings, names -->
+    <SolidColorBrush x:Key="Sub" Color="#7b818c" /> <!-- secondary text -->
+    <SolidColorBrush x:Key="Mute" Color="#5f6570" /> <!-- hints, disabled -->
+    <SolidColorBrush x:Key="Acc" Color="#d9734a" /> <!-- accent -->
+    <SolidColorBrush x:Key="AccTx" Color="#14100d" /> <!-- text on the accent -->
+    <SolidColorBrush x:Key="Sel" Color="#1c2029" /> <!-- selected and hover background -->
+    <SolidColorBrush x:Key="Track" Color="#1f232b" /> <!-- usage-bar track -->
+    <SolidColorBrush x:Key="Ok" Color="#3fb950" /> <!-- healthy -->
+    <SolidColorBrush x:Key="Warn" Color="#d29922" /> <!-- near a limit -->
+    <SolidColorBrush x:Key="Bad" Color="#f85149" /> <!-- error, over a limit -->
+
+    <!-- Corner radius of cards, tiles and buttons (a double; RadiusCorner is the same as a CornerRadius). -->
+    <sys:Double x:Key="Radius">9</sys:Double>
+    <CornerRadius x:Key="RadiusCorner">9</CornerRadius>
+
+    <!-- Dark shows numbers and paths in a monospaced font. -->
+    <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
+</ResourceDictionary>
