@@ -105,9 +105,26 @@ internal static class UiWindows
 
     /// <summary>
     /// The one main window (T17 creates it, with the tray's services, and assigns it here). Until then there is none,
-    /// and <see cref="ShowConversations"/> throws.
+    /// and <see cref="ShowConversations"/> throws. <see cref="ShowAutoSwitch"/> creates it when it's missing.
     /// </summary>
     internal static MainWindow? Main { get; set; }
+
+    // ---------- Auto-switch ----------
+
+    /// <summary>
+    /// The Auto-switch page of the main window: opened on first use, brought to the front afterwards (asking first when
+    /// the page shown has unsaved edits). <paramref name="services"/> is asked only when the window isn't open.
+    /// </summary>
+    public static void ShowAutoSwitch(Func<ShellServices> services)
+    {
+        if (Main == null)
+        {
+            var window = new MainWindow(services());
+            window.Closed += (_, _) => { if (Main == window) Main = null; };
+            Main = window;
+        }
+        Main!.Open(page: "auto-switch");
+    }
 
     // ---------- folder launcher ----------
 

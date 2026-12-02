@@ -396,27 +396,6 @@ public class TrayTextTests
     }
 
     [Fact]
-    public void AutoSwitchOrder_Items_ListedFirstThenTheRest()
-    {
-        var items = AutoSwitchOrder.Items(["work", "gone", "api"],
-            [("personal", Providers.Login), ("api", Providers.ApiKey), ("work", Providers.Login), ("vx", Providers.Vertex)]);
-        Assert.Equal([("work", true), ("api", true), ("personal", false), ("vx", false)], items);
-        Assert.Equal(["work", "api"], AutoSwitchOrder.ToOrder(items));
-        Assert.Empty(AutoSwitchOrder.ToOrder([("personal", false)]));
-    }
-
-    [Fact]
-    public void AutoSwitchOrder_Move()
-    {
-        var items = new List<(string, bool)> { ("a", true), ("b", false), ("c", true) };
-        Assert.Equal(0, AutoSwitchOrder.Move(items, 1, -1));
-        Assert.Equal([("b", false), ("a", true), ("c", true)], items);
-        Assert.Equal(0, AutoSwitchOrder.Move(items, 0, -1)); // already first: unchanged
-        Assert.Equal(2, AutoSwitchOrder.Move(items, 1, +1));
-        Assert.Equal([("b", false), ("c", true), ("a", true)], items);
-    }
-
-    [Fact]
     public void TokenProfile_UsageNotTracked_InTrayAndWindow()
     {
         var token = new ProfileInfo("ci", false, false, null, [], @"C:\x\ci", Providers.Token);

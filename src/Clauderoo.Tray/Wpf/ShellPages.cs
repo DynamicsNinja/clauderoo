@@ -118,6 +118,15 @@ internal sealed class ShellServices(ProfileManager pm)
     /// <summary>Called after the Auto-switch settings were saved (the tray decides again).</summary>
     public Action? AutoSwitchChanged { get; init; }
 
+    /// <summary>
+    /// Raised by the tray after it changed the config on its own (the auto-switch toggle). A clean page shows the new
+    /// state; a page with edits keeps them. Subscribers marshal to the UI thread themselves.
+    /// </summary>
+    public event Action? ConfigChanged;
+
+    /// <summary>Raises <see cref="ConfigChanged"/>.</summary>
+    public void RaiseConfigChanged() => ConfigChanged?.Invoke();
+
     /// <summary>Runs the CLI hidden (folder launches), as the launcher and desktop shortcuts do.</summary>
     public Func<IReadOnlyList<string>, (int Code, string Err)> RunCli { get; init; } = ShortcutLaunch.RunCliHidden;
 
@@ -174,7 +183,7 @@ internal static class ShellPages
     {
         ["folders-launcher"] = () => new PlaceholderPage("Folders & launcher"),
         ["conversations"] = () => new ConversationsPage(S),
-        ["auto-switch"] = () => new PlaceholderPage("Auto-switch"),
+        ["auto-switch"] = () => new AutoSwitchPage(S),
         ["settings"] = () => new PlaceholderPage("Settings"),
     };
 
