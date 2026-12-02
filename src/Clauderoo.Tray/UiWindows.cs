@@ -13,7 +13,7 @@ internal static class UiWindows
     private static ProfilesForm? _profiles;
     private static ProblemsForm? _problems;
     private static ConversationsForm? _conversations;
-    private static LauncherForm? _launcher;
+    private static LauncherWindow? _launcher;
     private static DoctorForm? _doctor;
     private static UpdateForm? _update;
 
@@ -109,16 +109,16 @@ internal static class UiWindows
     public static void ShowLauncher(Func<ClauderooConfig?> config, ClauderooPaths paths, IReadOnlyDictionary<string, UsageReading> usage,
         Func<IReadOnlyList<string>, (int Code, string Err)> runCli, Func<DateTimeOffset> now, Func<string, bool> dirExists)
     {
-        if (_launcher is not { IsDisposed: false } form)
+        if (_launcher is not { IsClosed: false } form)
         {
             if (config() is not { } cfg) return;
-            form = new LauncherForm(cfg, paths, usage, runCli, now, dirExists);
+            form = new LauncherWindow(cfg, paths, usage, runCli, now, dirExists);
             var created = form;
-            form.FormClosed += (_, _) => { if (_launcher == created) _launcher = null; };
+            form.Closed += (_, _) => { if (_launcher == created) _launcher = null; };
             _launcher = form;
         }
         form.ShowAndActivate();
-        SetForegroundWindow(form.Handle);
+        SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(form).Handle);
     }
 
     // ---------- update ----------
@@ -183,7 +183,7 @@ internal static class UiWindows
         _profiles?.Dispose();
         _problems?.Dispose();
         _conversations?.Dispose();
-        _launcher?.Dispose();
+        _launcher?.Close(); // a WPF window has no Dispose
         _doctor?.Dispose();
         _update?.Dispose();
     }
