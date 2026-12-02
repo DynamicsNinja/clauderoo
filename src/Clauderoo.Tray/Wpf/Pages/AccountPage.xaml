@@ -209,27 +209,31 @@
             </DockPanel>
         </Border>
 
-        <!-- Check setup: the buttons, the status line, then the results as check rows. -->
-        <StackPanel x:Name="CheckSection" Margin="0,4,0,8">
-            <TextBlock Text="Check setup" FontWeight="SemiBold" Foreground="{DynamicResource Strong}" Margin="2,0,0,6" />
-            <WrapPanel Margin="0,0,0,6">
-                <Button x:Name="CheckButton" Style="{StaticResource SubtleButton}" Margin="0,0,8,4" Click="OnCheck" />
-                <!-- No access key: every letter of "Live check" is taken by another control. -->
-                <CheckBox x:Name="LiveCheckBox" Content="Include a live test" Margin="0,0,12,4" VerticalAlignment="Center"
-                          Foreground="{DynamicResource Tx}" Checked="OnLiveChanged" Unchecked="OnLiveChanged" />
-                <Button x:Name="CopyButton" Style="{StaticResource SubtleButton}" Content="Cop_y results" Margin="0,0,8,4"
-                        Click="OnCopy" AutomationProperties.Name="Copy results" />
-                <Button x:Name="SignInButton" Style="{StaticResource SubtleButton}" Content="Sign _in to Google…" Margin="0,0,8,4"
-                        Click="OnSignIn" AutomationProperties.Name="Sign in to Google" />
-            </WrapPanel>
-            <TextBlock x:Name="LiveNote" Style="{StaticResource Help}" Margin="2,0,0,6" />
-            <DockPanel x:Name="CheckStatusRow" Margin="2,0,0,6">
-                <TextBlock x:Name="CheckStatusGlyph" DockPanel.Dock="Left" Margin="0,0,6,0" FontWeight="Bold" />
-                <TextBlock x:Name="CheckStatusText" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
-                           AutomationProperties.LiveSetting="Polite" />
-            </DockPanel>
-            <local:CheckRowList x:Name="CheckList" MaxContentHeight="260" />
-        </StackPanel>
+        <!-- Check setup, in a card as the mockup: its title (with "· n of m done" while it runs), the buttons, the
+             status line, then the results as check rows. -->
+        <Border x:Name="CheckSection" Style="{StaticResource Card}" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock x:Name="CheckTitle" Text="Check setup" FontWeight="SemiBold" Foreground="{DynamicResource Strong}"
+                           Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
+                <WrapPanel Margin="0,0,0,4">
+                    <Button x:Name="CheckButton" Style="{StaticResource SubtleButton}" Margin="0,0,8,4" Click="OnCheck" />
+                    <!-- No access key: every letter of "Live check" is taken by another control. -->
+                    <CheckBox x:Name="LiveCheckBox" Content="Include a live test" Margin="0,0,12,4" VerticalAlignment="Center"
+                              Foreground="{DynamicResource Tx}" Checked="OnLiveChanged" Unchecked="OnLiveChanged" />
+                    <Button x:Name="CopyButton" Style="{StaticResource SubtleButton}" Content="Cop_y results" Margin="0,0,8,4"
+                            Click="OnCopy" AutomationProperties.Name="Copy results" />
+                    <Button x:Name="SignInButton" Style="{StaticResource SubtleButton}" Content="Sign _in to Google…" Margin="0,0,8,4"
+                            Click="OnSignIn" AutomationProperties.Name="Sign in to Google" />
+                </WrapPanel>
+                <TextBlock x:Name="LiveNote" Style="{StaticResource Help}" Margin="0,0,0,6" />
+                <DockPanel x:Name="CheckStatusRow" Margin="0,2,0,6">
+                    <TextBlock x:Name="CheckStatusGlyph" DockPanel.Dock="Left" Margin="0,0,6,0" FontWeight="Bold" />
+                    <TextBlock x:Name="CheckStatusText" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
+                <local:CheckRowList x:Name="CheckList" MaxContentHeight="260" Margin="0,2,0,0" />
+            </StackPanel>
+        </Border>
 
         <!-- Where Start session opens: saved right away, like a folder mapping. -->
         <Border x:Name="StartDirRow" Style="{StaticResource SettingRow}">

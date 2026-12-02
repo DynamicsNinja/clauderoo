@@ -298,6 +298,12 @@
                     <Setter TargetName="CheckGlyph" Property="Text" Value="✕" />
                     <Setter TargetName="CheckGlyph" Property="Foreground" Value="{DynamicResource Bad}" />
                 </DataTrigger>
+                <!-- A check that ran but couldn't verify (a key or token without the live test), as the old list's ⓘ. -->
+                <DataTrigger Binding="{Binding Check.Unverified}" Value="True">
+                    <Setter TargetName="CheckBadge" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="CheckGlyph" Property="Text" Value="ⓘ" />
+                    <Setter TargetName="CheckGlyph" Property="Foreground" Value="{DynamicResource Mute}" />
+                </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
 

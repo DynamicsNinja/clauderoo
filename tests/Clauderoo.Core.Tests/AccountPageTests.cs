@@ -491,14 +491,16 @@ public class AccountPageTests
         Sta.DoEvents();
 
         // Running: the rows in check order, the count, and Check and Copy off.
-        Assert.Equal("Checking… 0 of 2 done", page.CheckStatusText.Text);
+        // The count is in the card's title, as the mockup's "Check setup · 5 of 9 done".
+        Assert.Equal("Check setup · 0 of 2 done", page.CheckTitle.Text);
+        Assert.False(Shown(page.CheckStatusRow));
         Assert.True(Shown(page.CheckList));
         Assert.Equal(["gcloud installed", "Vertex AI permission on my-gcp-project"], page.CheckList.RowsForTest.Select(r => r.Label));
         Assert.False(page.CheckButton.IsEnabled);
         Assert.False(page.CopyButton.IsEnabled);
         Assert.False(Shown(page.ModelsFields)); // the list needs the room: the models fold away
         report!.Report(new CheckItem(CheckStatus.Ok, "gcloud installed", null) { Key = "gcloud" });
-        PumpUntil(() => page.CheckStatusText.Text == "Checking… 1 of 2 done");
+        PumpUntil(() => page.CheckTitle.Text == "Check setup · 1 of 2 done");
 
         release.SetResult();
         PumpUntil(() => rig.Checks.RunningFor == null);
@@ -506,6 +508,8 @@ public class AccountPageTests
         var rec = rig.Checks.Last("work")!;
         Assert.Equal("1 problem found.", rec.Message);
         Assert.Equal($"1 problem found.  Last checked {SetupChecks.When(rec.At)}.", page.CheckStatusText.Text);
+        Assert.Equal("Check setup", page.CheckTitle.Text);
+        Assert.IsType<Border>(page.CheckSection); // a card, as the mockup
         Assert.Equal("✕", page.CheckStatusGlyph.Text);
         Assert.Equal(CheckStatus.Fail, page.CheckList.RowsForTest[0].Item!.Status); // problems first
         Assert.True(page.CheckButton.IsEnabled);
@@ -758,4 +762,77 @@ public class AccountPageTests
         }
         ThemeService.Apply(AppTheme.Light);
     });
+
+    // ---------- fix round 1 ----------
+
+    [Fact]
+    public void UnverifiedCheck_ShowsInfoBadge_InTheSidebar() => Sta.RunWpf(() =>
+    {
+        var (pm, home, _) = Make();
+        using var _h = home;
+        pm.SetProvider("work", Providers.ApiKey, apiKey: Key);
+        var checks = new SetupChecks();
+        var w = new MainWindow(new ShellServices(pm) { TryRunning = _ => [], RunCli = _ => (0, ""), Checks = checks }, new FakePrompts());
+        try
+        {
+            Show(w);
+            w.Open("work", "account");
+            Sta.DoEvents();
+            var page = Assert.IsType<AccountPage>(w.Model.Page);
+            page.PlainCheck = _ => new CheckResult(true, "API key saved (not verified: tick Include a live test to try it).", Verified: false);
+            page.RunCheck();
+            PumpUntil(() => checks.RunningFor == null);
+            Sta.DoEvents();
+
+            var info = pm.List().Single(p => p.Name == "work");
+            var badge = w.Model.Profiles.Single(p => p.Name == "work").Check!;
+            Assert.True(badge.Unverified);
+            Assert.Equal(new ShellCheck(null, ""), checks.Badge(info));
+            var shown = Visible<TextBlock>(w.ProfileList).Where(t => t.Name == "CheckBadge")
+                .Select(t => string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text))).ToList();
+            Assert.Equal("ⓘ ", Assert.Single(shown));
+            Assert.Equal("ⓘ", page.CheckStatusGlyph.Text);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void SaveAndCheck_ShowsTheRestartNote() => Sta.RunWpf(() =>
+    {
+        var (pm, home, _) = Make();
+        using var _h = home;
+        var rig = new Rig(pm);
+        var model = new MainShellModel(rig.Services, _ => LeaveAnswer.Discard, new FakePrompts(),
+            tab: k => k == "account" ? new AccountPage(rig.Services) : new FakePage(k));
+        model.Reload("work");
+        model.ApplyRunning([new RunningSession("work", 42, DateTime.UtcNow)]);
+        var page = Assert.IsType<AccountPage>(model.Page);
+        Assert.Equal("", model.RestartNote);
+        page.ChooseProvider(Providers.Token);
+        page.TokenBox.Password = Token;
+        page.PlainCheck = _ => new CheckResult(true, "ok");
+        Invoke(page.CheckButton); // Save and check: saved by the page, not the footer
+        PumpUntil(() => rig.Checks.RunningFor == null);
+        Assert.Equal(Providers.Token, Providers.Of(pm.Get("work")));
+        Assert.Equal("Running sessions pick up changes when restarted.", model.RestartNote);
+    });
+
+    [Fact]
+    public void RunningCheck_MatchesTheProfile_IgnoringCase() => Sta.RunWpf(() =>
+    {
+        var (pm, home, _) = Make();
+        using var _h = home;
+        var rig = new Rig(pm);
+        var release = new TaskCompletionSource();
+        rig.Checks.StartPlain("WORK", Providers.Login, () => { release.Task.Wait(); return new CheckResult(true, "ok"); });
+        var page = rig.Page("work");
+        Assert.Equal("Checking…", page.CheckStatusText.Text);
+        Assert.False(page.CheckButton.IsEnabled);
+        release.SetResult();
+        PumpUntil(() => rig.Checks.RunningFor == null);
+    });
+
+    [Fact]
+    public void WhatsShared_PointsAtTheSharingTab() =>
+        Assert.EndsWith("select the profile and open its Sharing tab.", AccountPage.WhatsSharedText);
 }

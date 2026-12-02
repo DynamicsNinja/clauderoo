@@ -36,7 +36,7 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         "Each profile keeps its own sign-in, provider and environment variables. Change a shared thing in your home " +
         "profile and every profile gets it.\n\n" +
         "To give a profile its own copy of something, or leave single skills, MCP servers or plugins out of it, select " +
-        "the profile and choose Sharing….";
+        "the profile and open its Sharing tab.";
 
     internal const string CheckText = "_Check setup";
     internal const string SaveAndCheckText = "Save and _check";
@@ -169,6 +169,7 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         }
         Refill();
         ShowReport([report.Problems.Count > 0 ? "Saved, with problems:" : "Saved.", .. report.Notices.Distinct()], report.Problems);
+        _s.PageSaved(); // the restart note, also when Save and check saved (not the footer)
         return true;
     }
 
@@ -445,7 +446,10 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
             Checks.StartChecklist(name, provider, (ct, progress) => run(name, ct, progress), finished);
         }
         else if (LiveCheckBox.IsChecked == true && provider is Providers.ApiKey or Providers.Token)
-            Checks.StartChecklist(name, provider, (ct, progress) => LiveCheckAsync(name, provider, ct, progress), finished);
+        {
+            var (exe, runner) = (_liveExe, _liveRun); // captured: the running check doesn't keep the page alive
+            Checks.StartChecklist(name, provider, (ct, progress) => LiveCheckAsync(name, provider, exe, runner, ct, progress), finished);
+        }
         else
         {
             var check = PlainCheck ?? s.Pm.Check;
@@ -455,13 +459,14 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
 
     // The live check of an API key or token, through the hidden CLI (the tray never reads a secret itself). The CLI
     // reports at the end only, so the planned rows wait as Pending and the test itself as Running until then.
-    private async Task<IReadOnlyList<CheckItem>> LiveCheckAsync(string name, string provider, CancellationToken ct,
+    private static async Task<IReadOnlyList<CheckItem>> LiveCheckAsync(string name, string provider, string? exe,
+        LiveCheck.Runner? runner, CancellationToken ct,
         IProgress<CheckItem> progress)
     {
         var plan = ProfileManager.SecretCheckPlan(provider);
         foreach (var (key, label) in plan)
             progress.Report(new CheckItem(key == "live" ? CheckStatus.Running : CheckStatus.Pending, label, null) { Key = key });
-        var (items, error) = await LiveCheck.RunAsync(name, ct, _liveExe, _liveRun).ConfigureAwait(false);
+        var (items, error) = await LiveCheck.RunAsync(name, ct, exe, runner).ConfigureAwait(false);
         if (items == null) throw new ClauderooException(error ?? "The check couldn't run.");
         foreach (var item in items) progress.Report(item);
         return items;
@@ -477,11 +482,14 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
             return;
         }
         var c = Checks;
-        if (c.RunningFor == _name)
+        CheckTitle.Text = "Check setup";
+        if (IsCheckingHere(c))
         {
             if (SelectedProvider == c.RunningProvider && c.Progress is { Total: > 0 } live)
             {
-                ShowStatus(null, live.StatusText);
+                // The count is in the card's title, as the mockup: "Check setup · 5 of 9 done".
+                CheckTitle.Text = $"Check setup · {live.Done} of {live.Total} done";
+                ShowStatus(null, "", none: true);
                 ShowCheckList(live.Rows, live: true);
             }
             else
@@ -534,10 +542,14 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         CheckList.Visibility = Vis(show);
     }
 
+    // Profile names are case-insensitive, as the checks' records.
+    private bool IsCheckingHere(SetupChecks c) =>
+        c.RunningFor != null && string.Equals(c.RunningFor, _name, StringComparison.OrdinalIgnoreCase);
+
     private void UpdateActionStates()
     {
         var c = Checks;
-        var checkingHere = c.RunningFor != null && c.RunningFor == _name;
+        var checkingHere = IsCheckingHere(c);
         CheckButton.IsEnabled = LiveCheckBox.IsEnabled = c.RunningFor == null;
         CopyButton.IsEnabled = _name != null && !checkingHere && c.RecordFor(_name, SelectedProvider) != null;
     }

@@ -60,6 +60,12 @@ internal sealed class ShellServices(ProfileManager pm)
     public Action ProfilesChanged { get; set; } = () => { };
 
     /// <summary>
+    /// A page saved the profile's edits itself (Account's Save and check), not through the footer: the shell shows its
+    /// restart note as after a footer Save. The shell's model sets it; it's a no-op for a page on its own.
+    /// </summary>
+    public Action PageSaved { get; set; } = () => { };
+
+    /// <summary>
     /// The Account page's setup checks: each profile's last one, and the one running (T10). Default the tray's own
     /// (<see cref="SetupChecks.Shared"/>, kept for the life of the process); a test gives its own.
     /// </summary>

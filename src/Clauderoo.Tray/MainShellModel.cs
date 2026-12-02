@@ -11,7 +11,11 @@ internal enum LeaveAnswer { Save, Discard, Cancel }
 /// A profile's last setup check, for the sidebar: its status (null: no result) and the short text next to the glyph
 /// (the time of an OK check, as the old list showed). T10 supplies it through <see cref="ShellServices.LastCheck"/>.
 /// </summary>
-internal sealed record ShellCheck(CheckStatus? Status, string Text);
+internal sealed record ShellCheck(CheckStatus? Status, string Text)
+{
+    /// <summary>A check that ran but couldn't verify the sign-in (a key or token without the live test): ⓘ in the sidebar.</summary>
+    public bool Unverified => Status == null;
+}
 
 /// <summary>
 /// A profile in the sidebar. Updated in place (running count, usage line, default star, check), so a refresh doesn't
@@ -116,6 +120,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         _tab = tab ?? (k => ShellPages.ProfileTab(k)());
         _app = app ?? (k => ShellPages.AppPage(k)());
         if (_s.Usage != null) _s.Usage.Changed += OnUsageChanged;
+        _s.PageSaved = MarkSaved;
         RefreshRunning = () =>
         {
             IReadOnlyList<RunningSession>? now;
@@ -408,12 +413,20 @@ internal sealed class MainShellModel : INotifyPropertyChanged
     {
         if (Page is not { } page) return true;
         if (!page.Save()) return false;
-        _saved = Current != null;
+        MarkSaved();
         RefreshKeepingPage();
         return true;
     }
 
     public void Revert() => Page?.Revert();
+
+    // The profile shown was saved here (the footer, or a page's own save such as Save and check): once its sessions
+    // are running, the restart note shows.
+    private void MarkSaved()
+    {
+        _saved = Current != null;
+        Raise(nameof(RestartNote));
+    }
 
     /// <summary>Starts a session of the profile shown, after asking about unsaved edits. Its failure is thrown.</summary>
     public bool StartSession()
