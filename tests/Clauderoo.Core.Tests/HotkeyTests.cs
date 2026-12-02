@@ -109,24 +109,12 @@ public class HotkeyTests
     {
         var opened = 0;
         using var menu = new ContextMenuStrip();
-        TrayMenu.Build(menu, new TrayMenuState([Login("work")], [], new Dictionary<string, int>(), false, LauncherHotkey: hotkey),
+        TrayMenu.BuildShort(menu, new TrayMenuState([Login("work")], [], new Dictionary<string, int>(), false, LauncherHotkey: hotkey),
             new TrayMenuActions { OpenLauncher = () => opened++ });
         var item = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "Open a &folder…");
         Assert.Equal(hotkey ?? "", item.ShortcutKeyDisplayString ?? "");
         item.PerformClick();
         Assert.Equal(1, opened);
-    }
-
-    [Fact]
-    public void Menu_Settings_HasFolderLauncherHotkey()
-    {
-        var clicked = 0;
-        using var menu = new ContextMenuStrip();
-        TrayMenu.Build(menu, new TrayMenuState([Login("work")], [], new Dictionary<string, int>(), false),
-            new TrayMenuActions { ChooseLauncherHotkey = () => clicked++ });
-        var settings = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == TrayMenu.SettingsMenu);
-        settings.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "Folder launcher &hotkey…").PerformClick();
-        Assert.Equal(1, clicked);
     }
 
     [Fact]
@@ -371,7 +359,7 @@ public class HotkeyTests
         {
             using var menu = new ContextMenuStrip();
             // What TrayContext.RebuildMenu passes.
-            TrayMenu.Build(menu, new TrayMenuState([Login("work")], [], new Dictionary<string, int>(), false,
+            TrayMenu.BuildShort(menu, new TrayMenuState([Login("work")], [], new Dictionary<string, int>(), false,
                 LauncherHotkey: c.Registered?.ToString()), new TrayMenuActions());
             return menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "Open a &folder…").ShortcutKeyDisplayString ?? "";
         }
@@ -385,7 +373,7 @@ public class HotkeyTests
     public void Menu_OpenAFolder_AccessKeyIsUniqueInItsMenu()
     {
         using var menu = new ContextMenuStrip();
-        TrayMenu.Build(menu, new TrayMenuState([Login("work")], [], new Dictionary<string, int>(), false, RecentCount: 1,
+        TrayMenu.BuildShort(menu, new TrayMenuState([Login("work")], [], new Dictionary<string, int>(), false, RecentCount: 1,
             UpdateVersion: "9.9.9", UpdateChecksAvailable: true), new TrayMenuActions());
         var keys = menu.Items.OfType<ToolStripMenuItem>()
             .Select(i => System.Text.RegularExpressions.Regex.Match(i.Text ?? "", "&([^&])"))

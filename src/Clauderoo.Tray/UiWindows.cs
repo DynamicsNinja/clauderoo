@@ -16,6 +16,7 @@ internal static class UiWindows
     private static LauncherWindow? _launcher;
     private static DoctorForm? _doctor;
     private static UpdateForm? _update;
+    private static MainWindow? _main;
 
     // ---------- Profiles ----------
 
@@ -43,6 +44,25 @@ internal static class UiWindows
     public static void RefreshProfilesList()
     {
         if (_profiles is { IsDisposed: false } f) f.RefreshList();
+    }
+
+    // ---------- main window ----------
+
+    /// <summary>
+    /// The main window on <paramref name="profile"/> and <paramref name="page"/> (see <see cref="MainWindow.Open"/>):
+    /// made on first use with <paramref name="services"/> once <paramref name="ready"/>, brought to the front afterwards.
+    /// </summary>
+    public static void ShowMain(Func<ShellServices> services, string? profile, string? page, Func<bool> ready)
+    {
+        if (_main is not { } w)
+        {
+            if (!ready()) return;
+            w = new MainWindow(services());
+            var created = w;
+            w.Closed += (_, _) => { if (_main == created) _main = null; };
+            _main = w;
+        }
+        w.Open(profile, page);
     }
 
     // ---------- Problems ----------
@@ -159,7 +179,7 @@ internal static class UiWindows
     // ---------- exit ----------
 
     /// <summary>
-    /// Closes the windows before exiting. False when the Profiles window stayed open (unsaved changes, Cancel): the
+    /// Closes the windows before exiting. False when the Profiles or main window stayed open (unsaved changes, Cancel): the
     /// tray keeps running.
     /// </summary>
     public static bool CloseForExit()
@@ -167,6 +187,11 @@ internal static class UiWindows
         _problems?.Close();
         _conversations?.Close();
         _launcher?.Close();
+        if (_main is { } main)
+        {
+            main.Close(); // asks about unsaved edits first
+            if (main.IsVisible) return false;
+        }
         if (_profiles is { IsDisposed: false } profiles)
         {
             profiles.Close();
@@ -184,6 +209,7 @@ internal static class UiWindows
         _launcher?.Close(); // a WPF window has no Dispose
         _doctor?.Dispose();
         _update?.Close(); // a WPF window: closing is its disposal
+        _main?.Close();
     }
 
     [DllImport("user32.dll")]

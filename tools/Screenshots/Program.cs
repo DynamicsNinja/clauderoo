@@ -271,36 +271,23 @@ static class Renderer
         using var host = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000), Size = new Size(10, 10) };
         host.Show();
         using var menu = new ContextMenuStrip();
-        TrayMenu.Build(menu, state, new TrayMenuActions());
-        var personal = menu.Items.OfType<ToolStripMenuItem>().First(i => i.Text!.StartsWith("personal"));
+        // The right-click menu: the short one (the profiles are the flyout's, the settings the main window's).
+        TrayMenu.BuildShort(menu, state, new TrayMenuActions());
         menu.Show(new Point(0, 0));
-        Pump(() => false, 300);
-        personal.Select();
-        personal.ShowDropDown();
         Pump(() => false, 500);
 
-        var main = Capture(menu.Handle, crop: false);
-        var sub = Capture(personal.DropDown.Handle, crop: false);
-        var mainAt = menu.Bounds.Location;
-        var subAt = personal.DropDown.Bounds.Location;
+        using var main = Capture(menu.Handle, crop: false);
         menu.Close();
         Pump(() => false, 100);
 
         var margin = Scale(20);
-        var left = Math.Min(mainAt.X, subAt.X);
-        var top = Math.Min(mainAt.Y, subAt.Y);
-        var right = Math.Max(mainAt.X + main.Width, subAt.X + sub.Width);
-        var bottom = Math.Max(mainAt.Y + main.Height, subAt.Y + sub.Height);
-        using var canvas = new Bitmap(right - left + 2 * margin, bottom - top + 2 * margin);
+        using var canvas = new Bitmap(main.Width + 2 * margin, main.Height + 2 * margin);
         using (var g = Graphics.FromImage(canvas))
         {
             g.Clear(Color.FromArgb(243, 243, 243));
-            g.DrawImage(main, mainAt.X - left + margin, mainAt.Y - top + margin);
-            g.DrawImage(sub, subAt.X - left + margin, subAt.Y - top + margin);
+            g.DrawImage(main, margin, margin);
         }
         Save(canvas, "tray-menu.png");
-        main.Dispose();
-        sub.Dispose();
         host.Close();
     }
 

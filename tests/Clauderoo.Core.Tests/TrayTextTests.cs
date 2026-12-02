@@ -78,15 +78,21 @@ public class TrayTextTests
         using var menu = new ContextMenuStrip();
         var state = new TrayMenuState([Login("work", "w@example.com", isDefault: true)], [],
             new Dictionary<string, int>(), false);
-        TrayMenu.Build(menu, state, new TrayMenuActions { StartIsolated = n => started = n });
+        TrayMenu.BuildShort(menu, state, new TrayMenuActions { StartIsolated = n => started = n });
 
-        var profile = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text!.StartsWith("work"));
-        var sub = profile.DropDownItems.OfType<ToolStripMenuItem>().ToList();
-        var iso = Assert.Single(sub, i => i.Text == "Start &isolated session");
-        Assert.Equal(1, sub.FindIndex(i => i == iso)); // right after "Start session"
+        // The short menu: right after "Start work", for the default.
+        var items = menu.Items.OfType<ToolStripMenuItem>().ToList();
+        var iso = Assert.Single(items, i => i.Text == "Start &isolated session");
+        Assert.Equal("&Start work", items[items.IndexOf(iso) - 1].Text);
         Assert.False(string.IsNullOrEmpty(iso.ToolTipText));
         iso.PerformClick();
         Assert.Equal("work", started);
+        // Each profile's own: the flyout tile's menu, right after "Start session".
+        var m = TrayFlyoutModel.From(state, new TrayMenuActions { StartIsolated = n => started = "tile " + n });
+        var tileMenu = m.TileMenu(m.Tiles.Single(t => t.Name == "work"));
+        Assert.Equal("Start &isolated session", tileMenu[1].Text);
+        tileMenu[1].Run!();
+        Assert.Equal("tile work", started);
     }
 
     [Fact]
@@ -431,15 +437,16 @@ public class TrayTextTests
         // A reading stored under its name (say, from before it became a token profile) isn't shown.
         var now = DateTimeOffset.Now;
         var stale = Usage(now, W("5h", 42));
-        using var menu = new ContextMenuStrip();
         var state = new TrayMenuState([Login("work", "w@example.com", isDefault: true), token], [],
             new Dictionary<string, int>(), false,
             Usage: new Dictionary<string, UsageReading> { ["ci"] = stale with { Profile = "ci" } }, Now: now);
-        TrayMenu.Build(menu, state, new TrayMenuActions());
-        var item = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text!.StartsWith("ci"));
-        Assert.DoesNotContain("42%", item.Text);
-        var rows = item.DropDownItems.OfType<ToolStripMenuItem>().Where(i => !i.Enabled).Select(i => i.Text).ToList();
+        // The flyout's tile (the old menu's profile item): no percentages, and its details say why.
+        var tile = TrayFlyoutModel.From(state).Tiles.Single(t => t.Name == "ci");
+        Assert.Null(tile.FiveHour);
+        Assert.Null(tile.SevenDay);
+        Assert.DoesNotContain("42%", tile.Subline);
+        var rows = tile.Details!.Split('\n');
         Assert.Contains("Usage isn't tracked for Claude token.", rows);
-        Assert.DoesNotContain(rows, r => r!.Contains("42%"));
+        Assert.DoesNotContain(rows, r => r.Contains("42%"));
     }
 }

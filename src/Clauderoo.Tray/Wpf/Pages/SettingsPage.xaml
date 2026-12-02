@@ -1,0 +1,277 @@
+<!-- The Settings app page (mockup S.set): the app-level settings and actions that lived in the tray's Settings submenu
+     and the old Profiles window's File and Tools menus. Every setting applies at once, as the tray items did: no Save. -->
+<UserControl x:Class="Clauderoo.Tray.SettingsPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Focusable="False">
+    <UserControl.Resources>
+        <Style x:Key="RowGlyph" TargetType="ui:SymbolIcon">
+            <Setter Property="DockPanel.Dock" Value="Left" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+        </Style>
+        <Style x:Key="RowTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Strong}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="RowNote" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+        <Style x:Key="GroupHeading" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="2,14,0,6" />
+        </Style>
+        <Style x:Key="RowActions" TargetType="StackPanel">
+            <Setter Property="DockPanel.Dock" Value="Right" />
+            <Setter Property="Orientation" Value="Horizontal" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="12,0,0,0" />
+        </Style>
+        <Style x:Key="Choice" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Width" Value="200" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- A text button, as the mockup's .btn.sub. -->
+        <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource SubtleButton}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource Acc}" />
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <!-- Theme: System, Light, Dark; applied to every open window at once. -->
+        <Border x:Name="ThemeRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="DarkTheme24" Style="{StaticResource RowGlyph}" />
+                <ListBox x:Name="ThemeList" DockPanel.Dock="Right" Style="{StaticResource Segmented}" Margin="12,0,0,0"
+                         VerticalAlignment="Center" AutomationProperties.Name="Theme" SelectionChanged="OnThemePicked">
+                    <ListBoxItem Content="System" AutomationProperties.Name="System" />
+                    <ListBoxItem Content="Light" AutomationProperties.Name="Light" />
+                    <ListBoxItem Content="Dark" AutomationProperties.Name="Dark" />
+                </ListBox>
+                <StackPanel VerticalAlignment="Center">
+                    <Label x:Name="ThemeCaption" Padding="0" Target="{Binding ElementName=ThemeList}">
+                        <AccessText Text="T_heme" Style="{x:Null}" Foreground="{DynamicResource Strong}" />
+                    </Label>
+                    <TextBlock Text="Light or dark windows. System follows Windows' app mode." Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- The folder launcher's hotkey: what's registered now, and the dialog to change it. -->
+        <Border x:Name="HotkeyRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Keyboard24" Style="{StaticResource RowGlyph}" />
+                <StackPanel Style="{StaticResource RowActions}">
+                    <Border Style="{StaticResource LabelPill}" Margin="0,0,10,0">
+                        <TextBlock x:Name="HotkeyText" Style="{StaticResource MonoText}" Foreground="{DynamicResource SelTx}" />
+                    </Border>
+                    <Button x:Name="HotkeyButton" Style="{StaticResource SubtleButton}" Content="Chan_ge…" Click="OnChangeHotkey"
+                            AutomationProperties.Name="Change the folder launcher hotkey" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Folder launcher hotkey" Style="{StaticResource RowTitle}" />
+                    <TextBlock Text="The shortcut that opens Open a folder… from anywhere." Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Start at sign-in: the same Run key as the tray's old Start with Windows. -->
+        <ui:ToggleSwitch x:Name="AutoStartToggle" Style="{StaticResource ToggleRow}" Checked="OnAutoStartToggled" Unchecked="OnAutoStartToggled"
+                         AutomationProperties.Name="Start at sign-in">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Play24" Style="{StaticResource RowGlyph}" />
+                <StackPanel VerticalAlignment="Center">
+                    <AccessText Text="Start at sign-_in" Foreground="{DynamicResource Strong}" />
+                    <TextBlock Text="Run the clauderoo tray when you sign in to Windows." Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </ui:ToggleSwitch>
+
+        <!-- Where Start session opens Claude: the terminal, then the shell (cr config terminal / shell). -->
+        <Border x:Name="TerminalRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="WindowConsole20" Style="{StaticResource RowGlyph}" />
+                <ComboBox x:Name="TerminalBox" DockPanel.Dock="Right" Margin="12,0,0,0" Style="{StaticResource Choice}"
+                          AutomationProperties.Name="New sessions open in" SelectionChanged="OnTerminalPicked" />
+                <StackPanel VerticalAlignment="Center">
+                    <Label Padding="0" Target="{Binding ElementName=TerminalBox}">
+                        <AccessText Text="Te_rminal" Foreground="{DynamicResource Strong}" />
+                    </Label>
+                    <TextBlock Text="Where Start session opens Claude. Same as 'cr config terminal'." Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border x:Name="ShellRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Code24" Style="{StaticResource RowGlyph}" />
+                <ComboBox x:Name="ShellBox" DockPanel.Dock="Right" Margin="12,0,0,0" Style="{StaticResource Choice}"
+                          AutomationProperties.Name="Shell for new sessions" SelectionChanged="OnShellPicked" />
+                <StackPanel VerticalAlignment="Center">
+                    <Label Padding="0" Target="{Binding ElementName=ShellBox}">
+                        <AccessText Text="Sh_ell" Foreground="{DynamicResource Strong}" />
+                    </Label>
+                    <TextBlock Text="The shell new sessions run in. Same as 'cr config shell'." Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Updates: only in a build made from a GitHub release, as the tray's items were. -->
+        <ui:ToggleSwitch x:Name="UpdateChecksToggle" Style="{StaticResource ToggleRow}" Checked="OnUpdateChecksToggled" Unchecked="OnUpdateChecksToggled"
+                         AutomationProperties.Name="Check for updates automatically">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="ArrowSync24" Style="{StaticResource RowGlyph}" />
+                <StackPanel VerticalAlignment="Center">
+                    <AccessText Text="Check for _updates automatically" Foreground="{DynamicResource Strong}" />
+                    <TextBlock Text="Every few hours; a new version shows as Update to vX in the flyout and the right-click menu."
+                               Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </ui:ToggleSwitch>
+        <Border x:Name="CheckNowRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="ArrowDownload24" Style="{StaticResource RowGlyph}" />
+                <StackPanel Style="{StaticResource RowActions}">
+                    <Button x:Name="CheckNowButton" Style="{StaticResource SubtleButton}" Content="Check no_w…" Click="OnCheckNow"
+                            AutomationProperties.Name="Check for updates now" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Check for updates now" Style="{StaticResource RowTitle}" />
+                    <TextBlock Text="Looks for a new version, and installs it when you choose Update now." Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Profiles: moving them between PCs, removed copies, and Claude's access to clauderoo. -->
+        <TextBlock Text="Profiles" Style="{StaticResource GroupHeading}" />
+        <Border x:Name="ImportRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="ArrowImport24" Style="{StaticResource RowGlyph}" />
+                <StackPanel Style="{StaticResource RowActions}">
+                    <Button x:Name="ImportFileButton" Style="{StaticResource SubtleButton}" Content="Fro_m a file…" Click="OnImportFile"
+                            AutomationProperties.Name="Import profiles from a file" />
+                    <Button x:Name="ImportLinkButton" Style="{StaticResource SubtleButton}" Content="From a lin_k…" Margin="6,0,0,0"
+                            Click="OnImportLink" AutomationProperties.Name="Import profiles from a link"
+                            ToolTip="Download a shared export from an https link." />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Import profiles" Style="{StaticResource RowTitle}" />
+                    <TextBlock Text="From an export file, or a shared export at an https link." Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <!-- A grid, not a dock: the option on the left comes before the choice and the button in the tab order. -->
+        <Border x:Name="ExportRow" Style="{StaticResource SettingRow}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:SymbolIcon Symbol="ArrowUpload24" Style="{StaticResource RowGlyph}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="Export profiles" Style="{StaticResource RowTitle}" />
+                    <CheckBox x:Name="ExportEnvBox" Margin="0,4,0,0" AutomationProperties.Name="Include environment variables">
+                        <AccessText Text="Include en_vironment variables" />
+                    </CheckBox>
+                    <TextBlock x:Name="ExportEnvNote" Style="{StaticResource RowNote}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Style="{StaticResource RowActions}">
+                    <ComboBox x:Name="ExportWhichBox" Style="{StaticResource Choice}" Width="230"
+                              AutomationProperties.Name="Profiles to export" />
+                    <Button x:Name="ExportButton" Style="{StaticResource SubtleButton}" Content="E_xport…" Margin="6,0,0,0"
+                            Click="OnExport" AutomationProperties.Name="Export profiles" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Border x:Name="RemovedRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="ArrowUndo24" Style="{StaticResource RowGlyph}" />
+                <StackPanel Style="{StaticResource RowActions}">
+                    <Button x:Name="RemovedButton" Style="{StaticResource SubtleButton}" Content="Rest_ore removed profiles…"
+                            Click="OnRestoreRemoved" AutomationProperties.Name="Restore removed profiles" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Removed profiles" Style="{StaticResource RowTitle}" />
+                    <TextBlock Text="Restore or permanently delete removed profiles." Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border x:Name="ConnectRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="PlugConnected24" Style="{StaticResource RowGlyph}" />
+                <StackPanel Style="{StaticResource RowActions}">
+                    <Button x:Name="ConnectButton" Style="{StaticResource SubtleButton}" Content="_Connect…" Click="OnConnectClaude"
+                            AutomationProperties.Name="Connect Claude to clauderoo (MCP)" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Connect Claude to clauderoo (MCP)" Style="{StaticResource RowTitle}" />
+                    <TextBlock Text="Shows the command that lets a Claude session list profiles, check usage and hand prompts to another profile."
+                               Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Troubleshoot, as the tray's group was: Check this PC and the profiles folder. -->
+        <TextBlock Text="Troubleshoot" Style="{StaticResource GroupHeading}" />
+        <Border x:Name="DoctorRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Stethoscope24" Style="{StaticResource RowGlyph}" />
+                <StackPanel Style="{StaticResource RowActions}">
+                    <Button x:Name="DoctorButton" Style="{StaticResource SubtleButton}" Content="Check this _PC…" Click="OnCheckThisPc"
+                            AutomationProperties.Name="Check this PC" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Check this PC" Style="{StaticResource RowTitle}" />
+                    <TextBlock Text="Checks Claude Code, PATH, the MCP server and every profile's links (like 'cr doctor'). Changes nothing."
+                               Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border x:Name="ProfilesFolderRow" Style="{StaticResource SettingRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Folder24" Style="{StaticResource RowGlyph}" />
+                <StackPanel Style="{StaticResource RowActions}">
+                    <Button x:Name="ProfilesFolderButton" Style="{StaticResource SubtleButton}" Content="Open profiles fo_lder"
+                            Click="OnOpenProfilesFolder" AutomationProperties.Name="Open profiles folder" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Profiles folder" Style="{StaticResource RowTitle}" />
+                    <TextBlock Text="Changes made in these folders may be overwritten by sync." Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- The version, and About. -->
+        <Border x:Name="AboutRow" Style="{StaticResource SettingRow}" Margin="0,14,0,4">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Info24" Style="{StaticResource RowGlyph}" />
+                <StackPanel Style="{StaticResource RowActions}">
+                    <Button x:Name="AboutButton" Style="{StaticResource LinkButton}" Content="_About clauderoo" Click="OnAbout"
+                            AutomationProperties.Name="About clauderoo" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="VersionText" Style="{StaticResource RowTitle}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- What the last action did. -->
+        <DockPanel Margin="2,8,0,0">
+            <Button x:Name="ResultLink" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Open Problems…"
+                    Visibility="Collapsed" Click="OnResultLink" VerticalAlignment="Top" />
+            <TextBlock x:Name="ResultText" TextWrapping="Wrap" Foreground="{DynamicResource Tx}" VerticalAlignment="Center"
+                       AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+    </StackPanel>
+</UserControl>
