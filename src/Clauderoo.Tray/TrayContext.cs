@@ -1116,7 +1116,13 @@ sealed class TrayContext : ApplicationContext
     private void OnWatcherError() => Post(() => { DisposeWatchers(); _watchedKey = null; Kick(); });
 
     // Watcher events arrive on thread-pool threads; post to the UI thread to (re)start the timer.
-    private void Kick() => Post(() => { _debounce.Stop(); _debounce.Start(); });
+    // Also when the main window closes, which can be during Dispose: a disposed tray starts nothing.
+    private void Kick() => Post(() =>
+    {
+        if (_disposed) return;
+        _debounce.Stop();
+        _debounce.Start();
+    });
 
     private void Post(Action action)
     {
