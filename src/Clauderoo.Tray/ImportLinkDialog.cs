@@ -223,7 +223,8 @@ internal sealed class ImportLinkDialog : Form
             var json = await _fetch(url, header, cts.Token);
             if (cts.IsCancellationRequested) return;
             var preview = _preview(json, force);
-            var text = ProfileManager.FormatPreview(preview, ImportSource.Mask(url), Encoding.UTF8.GetByteCount(json));
+            var text = ProfileManager.FormatPreview(preview, ImportSource.Mask(url), Encoding.UTF8.GetByteCount(json),
+                "tick Update existing profiles");
             _json = json;
             _maskedLink = ImportSource.Mask(url);
             _previewBox.Text = text;

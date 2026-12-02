@@ -242,7 +242,7 @@ public partial class ProfileManager
                     var name = Str(p, "name") ?? "";
                     var reason = skipped.Count > 0 ? skipped[0] : "not importable";
                     if (reason.StartsWith(name + ": ", StringComparison.Ordinal)) reason = reason[(name.Length + 2)..];
-                    if (reason.StartsWith("already exists", StringComparison.Ordinal)) reason = "exists; --force updates it";
+                    if (reason.StartsWith("already exists", StringComparison.Ordinal)) reason = ExistsForceHint;
                     profiles.Add(new PreviewProfile(name, PreviewAction.Skip, reason, [], null, false));
                     continue;
                 }
@@ -321,11 +321,13 @@ public partial class ProfileManager
         }
     }
 
+    private const string ExistsForceHint = "exists; --force updates it";
+
     /// <summary>
     /// The compact text for a preview, shared by the CLI and the tray. <paramref name="sourceMasked"/> is the already masked link
     /// (or null to leave the Source line out); <paramref name="bytes"/> is the download size. Never contains env values.
     /// </summary>
-    public static string FormatPreview(ImportPreview p, string? sourceMasked, long? bytes)
+    public static string FormatPreview(ImportPreview p, string? sourceMasked, long? bytes, string forceHint = "--force updates it")
     {
         var lines = new List<string>();
         if (sourceMasked != null)
@@ -336,7 +338,7 @@ public partial class ProfileManager
         {
             var mark = x.Action switch { PreviewAction.Create => "+", PreviewAction.Update => "~", _ => "=" };
             var head = $"{mark} {x.Name.PadRight(width)}  ";
-            if (x.Action == PreviewAction.Skip) { lines.Add($"{head}skip ({x.ProviderText})"); continue; }
+            if (x.Action == PreviewAction.Skip) { lines.Add($"{head}skip ({x.ProviderText.Replace("--force updates it", forceHint, StringComparison.Ordinal)})"); continue; }
             var line = head + x.ProviderText;
             if (x.EnvNames.Count > 0) line += $"   env: {string.Join(", ", x.EnvNames)}";
             if (x.StartDir != null) line += $"   start: {x.StartDir}" + (x.StartDirNote != null ? $" ({x.StartDirNote})" : "");

@@ -99,6 +99,21 @@ public class ImportLinkDialogTests
     }
 
     [Fact]
+    public async Task Preview_ExistingProfile_PointsAtTheCheckbox_NotTheCliFlag()
+    {
+        using var dlg = new ImportLinkDialog(
+            (_, _, _) => Task.FromResult("{}"),
+            (_, _) => new ImportPreview(
+                [new PreviewProfile("team", PreviewAction.Skip, "exists; --force updates it", [], null, false)], [], [], false),
+            (_, _) => Done());
+        dlg.LinkForTest = Link;
+        await dlg.PreviewForTest();
+
+        Assert.Contains("skip (exists; tick Update existing profiles)", dlg.PreviewTextForTest);
+        Assert.DoesNotContain("--force", dlg.PreviewTextForTest);
+    }
+
+    [Fact]
     public async Task Preview_Error_ShownInDialog()
     {
         var calls = new Calls { FetchError = new ClauderooException("The link returned 404 Not Found.") };
