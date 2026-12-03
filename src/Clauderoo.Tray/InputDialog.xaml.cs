@@ -24,7 +24,7 @@ sealed partial class InputDialog : ClauderooWindow
 
     /// <summary>
     /// A prompt as the dialog's labels read (C-19): no trailing colon, and a quoted name in curly quotes, so callers'
-    /// "New name for 'work':" shows as New name for “work”.
+    /// "New name for 'work':" shows as New name for “work”. The shell's own prompts are already written so.
     /// </summary>
     internal static string LabelText(string prompt)
     {

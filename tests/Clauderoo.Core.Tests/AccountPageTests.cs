@@ -456,7 +456,7 @@ public class AccountPageTests
         PumpUntil(() => rig.Checks.RunningFor == null);
         Assert.Equal("Not signed in. Signed in elsewhere; signed in.", rig.Checks.Last("work")!.Message);
         Assert.Equal(CheckStatus.Fail, rig.Checks.Last("work")!.Status);
-        Assert.Equal("✕", page.CheckStatusGlyph.Text);
+        Assert.Equal(StateGlyphs.Error, page.CheckStatusGlyph.Text);
     });
 
     // ---------- Check setup for Vertex ----------
@@ -514,7 +514,7 @@ public class AccountPageTests
         Assert.Equal($"1 problem found.  Last checked {SetupChecks.When(rec.At)}.", page.CheckStatusText.Text);
         Assert.Equal("Check setup", page.CheckTitle.Text);
         Assert.IsType<Border>(page.CheckSection); // a card, as the mockup
-        Assert.Equal("✕", page.CheckStatusGlyph.Text);
+        Assert.Equal(StateGlyphs.Error, page.CheckStatusGlyph.Text);
         Assert.Equal(CheckStatus.Fail, page.CheckList.RowsForTest[0].Item!.Status); // problems first
         Assert.True(page.CheckButton.IsEnabled);
         Assert.True(page.CopyButton.IsEnabled);
@@ -611,7 +611,7 @@ public class AccountPageTests
         PumpUntil(() => rig.Checks.RunningFor == null);
         Sta.DoEvents();
         Assert.StartsWith("Works, with 1 warning.  Last checked ", again.CheckStatusText.Text);
-        Assert.Equal("!", again.CheckStatusGlyph.Text);
+        Assert.Equal(StateGlyphs.Warning, again.CheckStatusGlyph.Text);
         Assert.True(other.CheckButton.IsEnabled);
     });
 
@@ -796,7 +796,7 @@ public class AccountPageTests
             var shown = Visible<TextBlock>(w.ProfileList).Where(t => t.Name == "CheckBadge")
                 .Select(t => string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text))).ToList();
             Assert.Equal("ⓘ ", Assert.Single(shown));
-            Assert.Equal("ⓘ", page.CheckStatusGlyph.Text);
+            Assert.Equal(StateGlyphs.Info, page.CheckStatusGlyph.Text);
         }
         finally { w.Close(); }
     });

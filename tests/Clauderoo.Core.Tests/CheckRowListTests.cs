@@ -37,7 +37,7 @@ public class CheckRowListTests
         list.SetItems([Ok("A"), Ok("B"), Warn("W"), Fail("F"), new CheckItem(CheckStatus.Skipped, "S", "Skipped") { Key = "S" }]);
 
         Assert.Equal(["F", "W", "", "S"], list.RowsForTest.Select(r => r.Label));
-        Assert.Equal(["✕", "!", "✓", "–"], list.RowsForTest.Select(r => r.Glyph));
+        Assert.Equal([StateGlyphs.Error, StateGlyphs.Warning, StateGlyphs.Success, StateGlyphs.Skipped], list.RowsForTest.Select(r => r.Glyph));
         Assert.Equal(["Fail", "Warn", "Ok", "Skip"], list.RowsForTest.Select(r => r.Kind));
         Assert.Equal("2 checks passed  ▸", list.RowsForTest[2].SummaryText);
         Assert.True(list.RowsForTest[2].IsSummary);
@@ -106,7 +106,7 @@ public class CheckRowListTests
         Assert.DoesNotContain(list.RowsForTest, r => r.IsSummary);
         Assert.Equal(["Ok", "Wait"], list.RowsForTest.Select(r => r.Kind));
         Assert.Equal("Testing…", list.RowsForTest[1].Hint);
-        Assert.Equal("…", list.RowsForTest[1].Glyph);
+        Assert.Equal(StateGlyphs.Pending, list.RowsForTest[1].Glyph);
     });
 
     [Fact]
@@ -152,8 +152,8 @@ public class CheckRowListTests
             var texts = Descendants<System.Windows.Controls.TextBlock>(list).Select(t => t.Text).ToList();
             Assert.Contains("Claude Code installed", texts);
             Assert.Contains("gcloud missing", texts);
-            Assert.Contains("✕", texts);
-            Assert.Contains("✓", texts);
+            Assert.Contains(StateGlyphs.Error, texts);
+            Assert.Contains(StateGlyphs.Success, texts);
             Assert.Contains("Show details", texts.Concat(Descendants<System.Windows.Controls.Button>(list).Select(b => b.Content as string ?? "")));
         }
         finally { w.Close(); }

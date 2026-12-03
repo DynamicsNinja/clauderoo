@@ -54,7 +54,12 @@ internal sealed class CheckRow : INotifyPropertyChanged
         _ => "Skip",
     };
 
-    public string Glyph => Kind switch { "Ok" => "✓", "Warn" => "!", "Fail" => "✕", "Wait" => "…", _ => "–" };
+    /// <summary>The state's Segoe Fluent glyph (<see cref="StateGlyphs"/>), as the dialogs' state icons.</summary>
+    public string Glyph => Kind switch
+    {
+        "Ok" => StateGlyphs.Success, "Warn" => StateGlyphs.Warning, "Fail" => StateGlyphs.Error, "Wait" => StateGlyphs.Pending,
+        _ => StateGlyphs.Skipped,
+    };
 
     public string Label => _item?.Label ?? "";
     public string Hint => _item?.Hint ?? "";

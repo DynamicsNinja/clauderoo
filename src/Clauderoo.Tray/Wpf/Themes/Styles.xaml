@@ -766,9 +766,9 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ContentControl">
                     <DockPanel>
-                        <TextBlock x:Name="Glyph" DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
-                                   Margin="0,2,6,0" VerticalAlignment="Top" Visibility="Collapsed"
-                                   Foreground="{TemplateBinding Foreground}" />
+                        <local:DecorativeGlyph x:Name="Glyph" DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
+                                              Margin="0,2,6,0" VerticalAlignment="Top" Visibility="Collapsed"
+                                              Foreground="{TemplateBinding Foreground}" />
                         <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" TextWrapping="Wrap"
                                    Foreground="{TemplateBinding Foreground}" />
                     </DockPanel>

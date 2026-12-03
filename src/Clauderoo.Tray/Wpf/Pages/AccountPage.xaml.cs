@@ -517,7 +517,7 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         UpdateActionStates();
     }
 
-    // The status line: a glyph by status (ⓘ for none), coloured as the check rows.
+    // The status line: the check rows' Fluent glyph by status (Info for none), coloured as they are.
     private void ShowStatus(CheckStatus? status, string text, bool none = false)
     {
         var changed = CheckStatusText.Text != text;
@@ -525,10 +525,10 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         CheckStatusRow.Visibility = Vis(!none && text.Length > 0);
         var (glyph, brush) = status switch
         {
-            CheckStatus.Ok => ("✓", "Ok"),
-            CheckStatus.Warn => ("!", "Warn"),
-            CheckStatus.Fail => ("✕", "Bad"),
-            _ => ("ⓘ", "Mute"),
+            CheckStatus.Ok => (StateGlyphs.Success, "Ok"),
+            CheckStatus.Warn => (StateGlyphs.Warning, "Warn"),
+            CheckStatus.Fail => (StateGlyphs.Error, "Bad"),
+            _ => (StateGlyphs.Info, "Mute"),
         };
         CheckStatusGlyph.Text = glyph;
         CheckStatusGlyph.SetResourceReference(TextBlock.ForegroundProperty, brush);

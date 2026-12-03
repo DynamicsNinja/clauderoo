@@ -29,8 +29,11 @@
                     <ColumnDefinition Width="24" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="Mark" Text="{Binding Glyph}" FontWeight="Bold" FontSize="14" VerticalAlignment="Top"
-                           Foreground="{DynamicResource Ok}" />
+                <!-- The state's Fluent glyph, as the dialogs' (StateGlyphs), in the state's colour. Decoration: the row's
+                     name says it (AccessName). -->
+                <local:DecorativeGlyph x:Name="Mark" Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}"
+                                       FontSize="{StaticResource IconSize}" VerticalAlignment="Top" Margin="0,1,0,0"
+                                       Foreground="{DynamicResource Ok}" />
                 <StackPanel Grid.Column="1">
                     <Button Style="{StaticResource SummaryButton}" Content="{Binding SummaryText}" Click="OnToggleSummary"
                             Visibility="{Binding SummaryVisible}" AutomationProperties.Name="{Binding AccessName}" />

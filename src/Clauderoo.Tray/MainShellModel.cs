@@ -529,7 +529,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         ClearStatus();
         var oldName = info.Name;
         if (BlockIfRunning(oldName, "renamed")) return;
-        var newName = _prompts.AskName("Rename profile", $"New name for '{oldName}':", oldName,
+        var newName = _prompts.AskName("Rename profile", $"New name for “{oldName}”", oldName,
             InputDialog.ProfileNameRule(_infos.Select(i => i.Name), oldName));
         if (string.IsNullOrEmpty(newName)) return;
         _s.BeforeProfileMoves?.Invoke(oldName);
@@ -610,7 +610,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         if (Current is not { } info || _prompts == null || !ConfirmLeave()) return;
         ClearStatus();
         var source = info.Name;
-        var name = _prompts.AskName("Duplicate profile", $"Name for the copy of '{source}':", null,
+        var name = _prompts.AskName("Duplicate profile", $"Name for the copy of “{source}”", null,
             InputDialog.ProfileNameRule(_infos.Select(i => i.Name)));
         if (string.IsNullOrEmpty(name)) return;
         var r = _s.Write(() => _pm.Clone(source, name));

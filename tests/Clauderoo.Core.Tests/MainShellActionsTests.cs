@@ -76,7 +76,7 @@ public class MainShellActionsTests
         Assert.Equal([("work", "job")], renamed); // T10 re-keys its check records
 
         var (title, prompt, initial, rule) = Assert.Single(prompts.NameAsks);
-        Assert.Equal(("Rename profile", "New name for 'work':", "work"), (title, prompt, initial));
+        Assert.Equal(("Rename profile", "New name for “work”", "work"), (title, prompt, initial));
         Assert.Equal("", rule("work")); // unchanged: OK stays off, nothing to say
         Assert.Equal("There is already a profile named 'personal'.", rule("personal"));
         Assert.True(pm.Config.Profiles.ContainsKey("job"));
@@ -239,7 +239,7 @@ public class MainShellActionsTests
         prompts.Names.Enqueue("work-2");
         m.Duplicate();
         var (title, prompt, initial, rule) = Assert.Single(prompts.NameAsks);
-        Assert.Equal(("Duplicate profile", "Name for the copy of 'work':", (string?)null), (title, prompt, initial));
+        Assert.Equal(("Duplicate profile", "Name for the copy of “work”", (string?)null), (title, prompt, initial));
         Assert.Equal("There is already a profile named 'work'.", rule("work"));
         Assert.True(pm.Config.Profiles.ContainsKey("work-2"));
         Assert.Equal("work-2", m.SelectedProfile);

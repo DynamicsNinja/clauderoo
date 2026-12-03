@@ -3,10 +3,15 @@ using System.Windows.Controls;
 
 namespace Clauderoo.Tray;
 
-/// <summary>The Segoe Fluent glyphs of the message states, the same as FieldMessage's (Styles.xaml).</summary>
+/// <summary>
+/// The Segoe Fluent glyphs of the message states, the same as FieldMessage's (Styles.xaml); and, for a check's row
+/// (CheckRowList), still checking (the "More" dots) and skipped (a dash); Info, a status that's neither (Account's
+/// check line before a check).
+/// </summary>
 internal static class StateGlyphs
 {
-    public const string Error = "\uE783", Warning = "\uE7BA", Success = "\uE73E";
+    public const string Error = "\uE783", Warning = "\uE7BA", Success = "\uE73E", Pending = "\uE712", Skipped = "\uE738",
+        Info = "\uE946";
 }
 
 /// <summary>

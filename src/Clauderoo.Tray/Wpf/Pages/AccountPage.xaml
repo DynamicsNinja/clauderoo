@@ -214,7 +214,8 @@
                 </WrapPanel>
                 <TextBlock x:Name="LiveNote" Style="{StaticResource Caption}" Margin="0,0,0,6" />
                 <DockPanel x:Name="CheckStatusRow" Margin="0,2,0,6">
-                    <TextBlock x:Name="CheckStatusGlyph" DockPanel.Dock="Left" Margin="0,0,6,0" FontWeight="Bold" />
+                    <local:DecorativeGlyph x:Name="CheckStatusGlyph" DockPanel.Dock="Left" Margin="0,1,6,0" VerticalAlignment="Top"
+                                           FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSize}" />
                     <TextBlock x:Name="CheckStatusText" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
                                AutomationProperties.LiveSetting="Polite" />
                 </DockPanel>
