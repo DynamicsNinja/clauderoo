@@ -59,11 +59,19 @@ internal static class ConversationPicker
         return null;
     }
 
-    /// <summary>"Today 09:05", "Yesterday 23:59", otherwise the date and time. Both arguments are local times.</summary>
-    public static string WhenLabel(DateTime when, DateTime now) =>
-        when.Date == now.Date ? "Today " + when.ToString("HH:mm")
-        : when.Date == now.Date.AddDays(-1) ? "Yesterday " + when.ToString("HH:mm")
-        : when.ToString("yyyy-MM-dd HH:mm");
+    /// <summary>
+    /// "Today 09:05", "Yesterday 23:59", "16 Nov 22:15" this year, "16 Nov 2025" before (A-24: one readable form, not an
+    /// ISO stamp beside them). Month names are English by default, as the rest of the UI ("Yesterday" beside a local
+    /// month name would mix two languages); <paramref name="culture"/> can say otherwise. Both times are local.
+    /// </summary>
+    public static string WhenLabel(DateTime when, DateTime now, System.Globalization.CultureInfo? culture = null)
+    {
+        culture ??= System.Globalization.CultureInfo.InvariantCulture;
+        return when.Date == now.Date ? "Today " + when.ToString("HH:mm", culture)
+            : when.Date == now.Date.AddDays(-1) ? "Yesterday " + when.ToString("HH:mm", culture)
+            : when.Year == now.Year ? when.ToString("d MMM HH:mm", culture)
+            : when.ToString("d MMM yyyy", culture);
+    }
 
     public static string ProfileLabel(Conversation c) => c.Isolated ? c.Profile + " (isolated)" : c.Profile;
 

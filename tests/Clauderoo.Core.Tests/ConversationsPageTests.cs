@@ -9,6 +9,8 @@ using Label = System.Windows.Controls.Label;
 using ListView = System.Windows.Controls.ListView;
 using ListViewItem = System.Windows.Controls.ListViewItem;
 using TextBox = System.Windows.Controls.TextBox;
+using TextBlock = System.Windows.Controls.TextBlock;
+using Point = System.Windows.Point;
 
 namespace Clauderoo.Core.Tests;
 
@@ -95,7 +97,8 @@ public class ConversationsPageTests
         Assert.Equal("Add retry logic to the upload client", rows[0].Prompt);
         Assert.Equal("(no text)", rows[3].Prompt);
         Assert.Equal("ci (isolated)", rows[3].Profile);
-        Assert.Equal("4 conversations.", r.Page.Status);
+        Assert.Equal("4 conversations", r.Page.Status); // a count fragment, no full stop (A-26)
+        Assert.Equal("", r.Page.EmptyStateText);
     });
 
     [Fact]
@@ -141,7 +144,10 @@ public class ConversationsPageTests
     {
         using var r = new Rig(() => Task.FromResult<IReadOnlyList<Conversation>>([]));
         r.Loaded();
-        Assert.Equal("No conversations found yet.", r.Page.Status);
+        // On the table, not under it (A-23); the status line has no count to give.
+        Assert.Equal(ConversationsPage.NoneTitle, r.Page.EmptyStateText);
+        Assert.Equal("", r.Page.Status);
+        Assert.False(((Button)r.Page.FindName("ClearSearchButton")).IsVisible);
         Assert.False(r.Page.ContinueEnabled);
     });
 
@@ -179,15 +185,21 @@ public class ConversationsPageTests
         r.Loaded();
         r.Page.SearchText = "README";
         Assert.Single(r.Page.Rows);
-        Assert.Equal("1 of 4 conversations.", r.Page.Status);
+        Assert.Equal("1 of 4 conversations", r.Page.Status);
         r.Page.SearchText = "retry upload"; // every word, any order
         Assert.Single(r.Page.Rows);
         r.Page.SearchText = "zzz";
         Assert.Empty(r.Page.Rows);
-        Assert.Equal("Nothing matches your search.", r.Page.Status);
-        r.Page.SearchText = "";
+        Assert.Equal(ConversationsPage.NoMatchTitle, r.Page.EmptyStateText);
+        Assert.Equal("0 of 4 conversations", r.Page.Status);
+        // Clear search, on the empty state, brings every row back.
+        var clear = (Button)r.Page.FindName("ClearSearchButton");
+        Assert.Equal(Visibility.Visible, clear.Visibility);
+        MainShellTests.Invoke(clear);
+        Assert.Equal("", r.Page.SearchText);
         Assert.Equal(4, r.Page.Rows.Count);
-        Assert.Equal("4 conversations.", r.Page.Status);
+        Assert.Equal("", r.Page.EmptyStateText);
+        Assert.Equal("4 conversations", r.Page.Status);
     });
 
     [Fact]
@@ -200,7 +212,7 @@ public class ConversationsPageTests
         r.Page.Filter = "personal";
         Assert.Equal(2, r.Page.Rows.Count);
         Assert.All(r.Page.Rows, row => Assert.Equal("personal", row.Profile));
-        Assert.Equal("2 of 4 conversations.", r.Page.Status);
+        Assert.Equal("2 of 4 conversations", r.Page.Status);
         r.Page.Filter = "All profiles";
         Assert.Equal(4, r.Page.Rows.Count);
     });
@@ -413,11 +425,53 @@ public class ConversationsPageTests
         Assert.Equal("Conversations", System.Windows.Automation.AutomationProperties.GetName((DependencyObject)r.Page.FindName("List")));
         Assert.Equal("Continue as", System.Windows.Automation.AutomationProperties.GetName((DependencyObject)r.Page.FindName("AsBox")));
         Assert.Equal("Continue", System.Windows.Automation.AutomationProperties.GetName((DependencyObject)r.Page.FindName("GoButton")));
-        Assert.Equal("_Continue ↵", ((Button)r.Page.FindName("GoButton")).Content);
+        // Continue with the Enter key cap (A-25), its access key on the C.
+        var go = (Button)r.Page.FindName("GoButton");
+        Assert.Equal("_Continue", Descendants<AccessText>(go).Single().Text);
         var labels = Descendants<Label>(r.Page).Select(l => l.Content as string).ToList();
+        Assert.Contains("Continue _as", labels);
+        // The search box and the filter have no visible label (A-22): Alt+S and Alt+P still reach them.
+        r.Host.Activate();
+        Sta.DoEvents();
+        var scope = PresentationSource.FromVisual(r.Page);
         Assert.Contains("_Search", labels);
         Assert.Contains("_Profile", labels);
-        Assert.Contains("Continue _as", labels);
+        Assert.True(AccessKeyManager.IsKeyRegistered(scope, "S"));
+        AccessKeyManager.ProcessKey(scope, "S", false);
+        Sta.DoEvents();
+        Assert.True(((TextBox)r.Page.FindName("SearchBox")).IsKeyboardFocusWithin);
+        AccessKeyManager.ProcessKey(scope, "P", false);
+        Sta.DoEvents();
+        Assert.True(((System.Windows.Controls.ComboBox)r.Page.FindName("FilterBox")).IsKeyboardFocusWithin);
+    });
+
+    [Fact]
+    public void Conversations_Footer_OneRowWhenItFits_ElseTheControlsGoUnder_NeverClipped() => Sta.RunWpf(() =>
+    {
+        // A-25: the count on the left, Continue as and Continue on the right; at the window's minimum width (a page
+        // of about 470) a long status goes above them rather than squeezing or clipping them.
+        foreach (var width in new[] { 900.0, 470.0 })
+        {
+            using var r = new Rig();
+            r.Host.Width = width;
+            r.Loaded();
+            r.Page.Select(0);
+            r.Page.UpdateLayout();
+            var go = (Button)r.Page.FindName("GoButton");
+            var status = (TextBlock)r.Page.FindName("StatusText");
+            var right = go.TranslatePoint(new Point(go.ActualWidth, 0), r.Page).X;
+            Assert.True(right <= r.Page.ActualWidth + 0.5, $"Continue is inside the page at {width}");
+            Assert.Equal(r.Page.ActualWidth, right, 1.0); // on the right edge
+            var statusBottom = status.TranslatePoint(new Point(0, status.ActualHeight), r.Page).Y;
+            var goTop = go.TranslatePoint(new Point(0, 0), r.Page).Y;
+            var statusRight = status.TranslatePoint(new Point(status.ActualWidth, 0), r.Page).X;
+            var asLeft = ((FrameworkElement)r.Page.FindName("AsBox")).TranslatePoint(new Point(0, 0), r.Page).X;
+            Assert.True(statusRight <= asLeft || statusBottom <= goTop + 0.5, $"the status doesn't run under the controls at {width}");
+            // The table's columns fit its card: no clipped header (First prompt), no horizontal scroll bar.
+            var list = (ListView)r.Page.FindName("List");
+            var columns = ((GridView)list.View).Columns.Sum(c => c.ActualWidth);
+            Assert.True(columns <= list.ActualWidth, $"columns {columns} fit the table {list.ActualWidth} at {width}");
+        }
     });
 
     [Fact]

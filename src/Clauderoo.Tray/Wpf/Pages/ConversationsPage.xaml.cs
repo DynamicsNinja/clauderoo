@@ -73,7 +73,11 @@ internal partial class ConversationsPage : System.Windows.Controls.UserControl, 
         try { loaded = await _s.LoadConversations(); } // on a background task; resumes on the UI thread
         catch (Exception e)
         {
-            if (id == _loadId && !_gone) SetStatus("Couldn't list conversations: " + e.Message, false);
+            if (id == _loadId && !_gone)
+            {
+                EmptyState.Visibility = Visibility.Collapsed; // the status says what went wrong
+                SetStatus("Couldn't list conversations: " + e.Message, false);
+            }
             return;
         }
         if (id != _loadId || _gone) return;
@@ -140,11 +144,36 @@ internal partial class ConversationsPage : System.Windows.Controls.UserControl, 
         }
         finally { _filling = false; }
         OnSelection();
-        if (!_busy)
-            SetStatus(_all.Count == 0 ? "No conversations found yet."
-                : _shown.Count == 0 ? "Nothing matches your search."
-                : _shown.Count == _all.Count ? $"{_all.Count} conversations."
-                : $"{_shown.Count} of {_all.Count} conversations.", null);
+        ShowEmptyState();
+        if (!_busy) SetStatus(CountText(_shown.Count, _all.Count), null);
+    }
+
+    /// <summary>The footer's count, a fragment with no full stop (A-26): "4 conversations", "1 of 4 conversations".</summary>
+    internal static string CountText(int shown, int all) =>
+        all == 0 ? ""
+        : shown == all ? TrayText.Plural(all, "conversation", "conversations")
+        : $"{shown} of {all} conversations";
+
+    internal const string NoneTitle = "No conversations yet", NoneDetail = "Sessions you start with clauderoo show up here.";
+    internal const string NoMatchTitle = "No matches", NoMatchDetail = "No conversation's prompt or folder matches.";
+
+    /// <summary>On the table (A-23): nothing at all yet, or nothing that matches (with Clear search when there's a search).</summary>
+    private void ShowEmptyState()
+    {
+        var none = _all.Count == 0;
+        EmptyState.Visibility = _shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyTitle.Text = none ? NoneTitle : NoMatchTitle;
+        EmptyDetail.Text = none ? NoneDetail
+            : SearchBox.Text.Trim().Length > 0 ? NoMatchDetail : "None in this profile.";
+        ClearSearchButton.Visibility = !none && SearchBox.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal string EmptyStateText => EmptyState.Visibility == Visibility.Visible ? EmptyTitle.Text : "";
+
+    private void OnClearSearch(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Text = "";
+        SearchBox.Focus();
     }
 
     private void OnSelection()
@@ -194,13 +223,15 @@ internal partial class ConversationsPage : System.Windows.Controls.UserControl, 
         StatusText.SetResourceReference(TextBlock.ForegroundProperty, ok switch { true => "Ok", false => "Bad", _ => "Sub" });
     }
 
-    // The last column takes what the others leave.
+    // When and Profile keep their widths; Folder takes a third of what's left (120 to 200), First prompt the rest, so
+    // the table fits the card down to the window's minimum width (no clipped header, no horizontal scroll bar).
     private void FitColumns()
     {
         if (List.View is not GridView { Columns.Count: 4 } grid) return;
-        var others = grid.Columns[0].Width + grid.Columns[1].Width + grid.Columns[2].Width;
         // The card's padding and the scroll bar: a little room, so no horizontal scroll bar appears.
-        grid.Columns[3].Width = Math.Max(160, List.ActualWidth - others - 24);
+        var rest = Math.Max(0, List.ActualWidth - 24 - grid.Columns[0].Width - grid.Columns[1].Width);
+        grid.Columns[2].Width = Math.Clamp(rest / 3, 120, 200);
+        grid.Columns[3].Width = Math.Max(80, rest - grid.Columns[2].Width);
     }
 
     // ---------- events ----------
