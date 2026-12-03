@@ -353,6 +353,11 @@ public class FoldersPageTests
         using var _h = home;
         var r = new Rig(pm, true, null);
         var p = r.Page;
+        // The app page opens on its first folder, so its actions work at once (A-08).
+        Assert.Same(p.RowsForTest[0], p.FolderList.SelectedItem);
+        Assert.True(p.RemoveButton.IsEnabled);
+        Assert.True(p.TerminalButton.IsEnabled);
+        p.FolderList.SelectedItem = null;
         Assert.False(p.RemoveButton.IsEnabled);
         Assert.False(p.ShortcutButton.IsEnabled); // which profile? the selected folder's
         var i = p.RowsForTest.ToList().FindIndex(x => x.Dir == Lib);
@@ -454,7 +459,10 @@ public class FoldersPageTests
                 WpfWindowTestUtil.PumpUntil(() => r.Page.RowsForTest.Any(x => x.Missing));
                 Sta.DoEvents();
                 ListBoxItem Item(string dir) => (ListBoxItem)r.Page.FolderList.ItemContainerGenerator.ContainerFromItem(r.Page.RowsForTest.Single(x => x.Dir == dir));
-                var mute = ((System.Windows.Media.SolidColorBrush)Application.Current.FindResource("Mute")).Color;
+                r.Page.FolderList.SelectedItem = null; // the page opens on its first row
+                Sta.DoEvents();
+                // A missing folder's path is Sub (A-19: AA, and the launcher's treatment), with the Missing tag.
+                var mute = ((System.Windows.Media.SolidColorBrush)Application.Current.FindResource("Sub")).Color;
                 var tx = ((System.Windows.Media.SolidColorBrush)Application.Current.FindResource("Tx")).Color;
                 Color Fg(ListBoxItem i) => ((System.Windows.Media.SolidColorBrush)i.Foreground).Color;
                 Assert.Equal(mute, Fg(Item(Gone)));
@@ -537,28 +545,104 @@ public class FoldersPageTests
                     Sta.DoEvents();
                     w.Activate();
                     Sta.DoEvents();
-                    // The actions are the footer, after the list: the profile picker (app page), the list, then
-                    // Add, Remove, Shortcut on the left and Terminal, VS Code on the right.
-                    var item = (UIElement)page.FolderList.ItemContainerGenerator.ContainerFromIndex(0);
-                    Keyboard.Focus(app ? page.AddProfile : item);
+                    // Tab follows what's drawn: Add (with the profile it adds to, on the app page) beside the heading,
+                    // then the list, then the footer: Remove, Shortcut on the left and Terminal, VS Code on the right.
+                    Keyboard.Focus(app ? page.AddProfile : page.AddButton);
                     var order = new List<object>();
-                    for (var i = 0; i < 8; i++)
+                    for (var i = 0; i < 9; i++)
                     {
                         order.Add(Keyboard.FocusedElement);
                         ((UIElement)Keyboard.FocusedElement).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
                     }
-                    var actions = new List<object> { page.AddButton, page.RemoveButton, page.ShortcutButton, page.TerminalButton, page.CodeButton };
                     var at = order.FindIndex(o => o is ListBoxItem);
                     Assert.True(at >= 0);
-                    Assert.Equal(actions, order.Skip(at + 1).Take(5).ToList());
+                    Assert.Same(page.AddButton, order[at - 1]);
+                    if (app) Assert.True(MainWindow.IsInside(order[at - 2] as DependencyObject, page.AddProfile));
+                    var actions = new List<object> { page.RemoveButton, page.ShortcutButton, page.TerminalButton, page.CodeButton };
+                    Assert.Equal(actions, order.Skip(at + 1).Take(4).ToList());
 
                     // The footer doesn't wrap at the window's width: both sides on one row, inside the page.
                     var top = (UIElement e) => e.TranslatePoint(new Point(0, 0), page).Y;
-                    Assert.Equal(top(page.AddButton), top(page.CodeButton), 1);
-                    Assert.Equal(top(page.AddButton), top(page.ShortcutButton), 1);
+                    Assert.Equal(top(page.RemoveButton), top(page.CodeButton), 1);
+                    Assert.Equal(top(page.RemoveButton), top(page.ShortcutButton), 1);
                     Assert.True(page.CodeButton.TranslatePoint(new Point(page.CodeButton.ActualWidth, 0), page).X <= page.ActualWidth + 0.5);
                     Assert.True(page.ShortcutButton.TranslatePoint(new Point(page.ShortcutButton.ActualWidth, 0), page).X
                                 < page.TerminalButton.TranslatePoint(new Point(0, 0), page).X);
+                }
+                finally { w.Close(); }
+            }
+        }
+        ThemeService.Apply(AppTheme.Light);
+    });
+
+    [Fact]
+    public void Remove_OffersUndo_WhichMapsTheFolderBack() => Sta.RunWpf(() =>
+    {
+        // A-32: Remove acts at once, so it can be undone for a while.
+        var (pm, home) = Make();
+        using var _h = home;
+        var r = new Rig(pm, false, "work");
+        r.Page.SelectForTest(r.Page.RowsForTest.ToList().FindIndex(x => x.Dir == Api));
+        Click(r.Page.RemoveButton);
+        Assert.False(pm.Config.Folders.ContainsKey(Api));
+        Assert.True(r.Page.UndoOffered);
+        r.Page.UndoForTest();
+        Assert.Equal("work", pm.Config.Folders[Api]);
+        Assert.Contains(r.Page.RowsForTest, x => x.Dir == Api);
+        Assert.Equal($"{Api} uses work again.", r.Page.ResultText.Text);
+        Assert.False(r.Page.UndoOffered);
+        Assert.Equal(2, r.Changed);
+
+        // It goes after a while, and with the next action.
+        var was = FoldersPage.UndoFor;
+        FoldersPage.UndoFor = TimeSpan.FromMilliseconds(50);
+        try
+        {
+            r.Page.SelectForTest(r.Page.RowsForTest.ToList().FindIndex(x => x.Dir == Api));
+            Click(r.Page.RemoveButton);
+            Assert.True(r.Page.UndoOffered);
+            WpfWindowTestUtil.PumpUntil(() => !r.Page.UndoOffered);
+            Assert.False(r.Page.UndoOffered);
+        }
+        finally { FoldersPage.UndoFor = was; }
+    });
+
+    [Fact]
+    public void Folders_AtTheWindowsMinimumSize_NothingClips_BothThemes() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            foreach (var app in new[] { false, true })
+            {
+                var w = MainShellTests.NewWindow(pm);
+                try
+                {
+                    w.Width = w.MinWidth;
+                    w.Height = w.MinHeight;
+                    MainShellTests.Show(w);
+                    if (app) w.Open(null, "folders-launcher"); else w.Open("work", "folders");
+                    Sta.DoEvents();
+                    var page = Assert.IsType<FoldersPage>(w.Model.Page);
+                    page.UpdateLayout();
+                    var card = page.Table;
+                    bool Inside(FrameworkElement e, FrameworkElement within) =>
+                        e.TranslatePoint(new Point(e.ActualWidth, 0), within).X <= within.ActualWidth + 0.5
+                        && e.TranslatePoint(new Point(0, 0), within).X >= -0.5;
+                    foreach (var b in new FrameworkElement[] { page.RemoveButton, page.ShortcutButton, page.TerminalButton, page.CodeButton })
+                    {
+                        Assert.True(Inside(b, card), $"{b.Name} is inside the card ({theme}, app {app})");
+                        Assert.True(b.ActualWidth + b.Margin.Left + b.Margin.Right >= b.DesiredSize.Width - 0.5, $"{b.Name} isn't squeezed");
+                    }
+                    Assert.True(Inside(page.AddButton, page), "Add folder is inside the page");
+                    // Open stays right of the edit actions, or on a row of its own under them: never on top of them.
+                    var editBottom = page.ShortcutButton.TranslatePoint(new Point(0, page.ShortcutButton.ActualHeight), card).Y;
+                    var openTop = page.TerminalButton.TranslatePoint(new Point(0, 0), card).Y;
+                    var editRight = page.ShortcutButton.TranslatePoint(new Point(page.ShortcutButton.ActualWidth, 0), card).X;
+                    var openLeft = page.TerminalButton.TranslatePoint(new Point(0, 0), card).X;
+                    Assert.True(openTop >= editBottom - 0.5 || openLeft > editRight, "the open pair doesn't overlap the edit pair");
                 }
                 finally { w.Close(); }
             }
