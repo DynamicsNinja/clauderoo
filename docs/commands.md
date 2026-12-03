@@ -16,8 +16,8 @@ All commands work with either `clauderoo` or `cr`.
 | --- | --- |
 | `init [--name <n>] [--home <path>]` | Set up clauderoo around your existing `~/.claude` |
 | `add <name> [--from <profile>]` | Create a profile (names may use `a-z`, `0-9` and `-`). `--from` copies another profile's settings, as `clone` does |
-| `clone <source> <new>` | Create a profile with the same provider, Vertex settings, environment variables and start folder, plus a copy of each item the source owns (for `mcpServers`, only the server list). The sign-in, conversations, folder mappings and any API key or token are never copied: an API-key or token profile's copy uses the Claude login until you set its secret with `cr provider <new> apikey\|token`. The profile manager's **Duplicate…** does the same |
-| `startdir <name> [<dir> \| --clear]` | Show, set or clear the folder that **Start session** (tray and profile manager) opens the profile in. The folder must exist. Without one, sessions open in your user folder. `list` shows it |
+| `clone <source> <new>` | Create a profile with the same provider, Vertex settings, environment variables and start folder, plus a copy of each item the source owns (for `mcpServers`, only the server list). The sign-in, conversations, folder mappings and any API key or token are never copied: an API-key or token profile's copy uses the Claude login until you set its secret with `cr provider <new> apikey\|token`. The main window's **Duplicate…** (in a profile's **⋯** menu) does the same |
+| `startdir <name> [<dir> \| --clear]` | Show, set or clear the folder that **Start session** (tray and main window) opens the profile in. The folder must exist. Without one, sessions open in your user folder. `list` shows it |
 | `list [--json]` | List profiles and the account each one is logged in with, plus the last known 5h/7d usage of Claude-login profiles |
 | `usage [name] [--json]` | Show 5-hour and 7-day usage, reset times, plan and per-model limits for every profile, or just `name`. Fetches live and falls back to the last reading ("as of hh:mm") when offline or rate-limited. Vertex, API-key and Claude-token profiles show "Usage isn't tracked for …". `--json` prints `{profiles:[{name, status, plan, fetchedAt, windows:[{name, percent, resetsAt}], message}]}` |
 | `rename <old> <new> [--force]` | Rename a profile. Its folder, config, secrets and env var move together. Close the profile's Claude sessions first and restart them with `cr start <new>`. `--force` skips the shared-plugin-records and running-session checks. Only sessions started by clauderoo are detected |
@@ -41,10 +41,13 @@ All commands work with either `clauderoo` or `cr`.
 | `sessions [profile] [--json]` | List conversations across profiles (home's read-only, isolated folders included), newest first: id, profile, when, folder and your first prompt |
 | `resume <id> --as <profile> [--isolated] [--tab] [-- args]` | Continue a conversation under another profile. The start of the id is enough. It's copied into that profile (a newer or bigger copy there is kept; an older one is saved as `.bak-<time>`), then Claude starts in the conversation's own folder with `--resume`. Anything after `--` is passed on to Claude. It can't copy into the home profile, because clauderoo never writes inside `~/.claude`; `--as <home> --isolated` works, since that folder is clauderoo's |
 
-The tray does the same from **Continue a conversation…**. The window lists conversations across your profiles (when, profile, folder and your first prompt; nothing else of a conversation is shown), with a search box and a profile filter. Pick one, choose **Continue as** and press **Continue**: the conversation is copied into that profile and Claude opens in a new tab, in the conversation's own folder, resumed. The home profile appears only as "(isolated)" there, because clauderoo never writes inside `~/.claude`. If the conversation's folder no longer exists, the window says so instead of starting.
+The tray does the same from **Conversations** in the flyout (or **Continue a conversation…** in the right-click menu), which opens the main window's Conversations page. The page lists conversations across your profiles (when, profile, folder and your first prompt; nothing else of a conversation is shown), with a search box and a profile filter. Pick one, choose **Continue as** and press **Continue**: the conversation is copied into that profile and Claude opens in a new tab, in the conversation's own folder, resumed. The home profile appears only as "(isolated)" there, because clauderoo never writes inside `~/.claude`. If the conversation's folder no longer exists, the page says so instead of starting.
 
 <p align="center">
-  <img src="images/conversations.png" width="640" alt="Continue a conversation window listing past conversations from several profiles"><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/conversations-dark.png">
+    <img src="images/conversations.png" width="683" alt="The main window on its Conversations page, listing past conversations from several profiles with the profile to continue as">
+  </picture><br>
   <em>Continue a conversation: pick a past conversation from any profile and carry on with it under another.</em>
 </p>
 
@@ -58,7 +61,7 @@ The tray does the same from **Continue a conversation…**. The window lists con
 | `wt-profiles [--remove]` | Add a Windows Terminal profile for each clauderoo profile, named "Claude · &lt;name&gt;", with its own tab colour and the profile's start folder. They appear in Windows Terminal's new-tab dropdown (open a new Windows Terminal window to see them). Once added, they follow `add`, `rename`, `remove`, `restore`, `import` and the shell setting. `--remove` takes them out again |
 | `code [name] [dir] [--cursor \| --editor <exe>] [--claude [--previous last\|ask\|new]]` | Open VS Code on `dir` (default: the current folder) with the profile's environment, so the Claude Code extension in that window uses the profile. The profile is picked as `start` picks it. `--cursor` opens Cursor; `--editor` takes the path of another VS Code-based editor's `.exe` or `.cmd` launcher. `--claude` also adds a task to the folder's `.vscode/tasks.json` that starts Claude in VS Code's terminal under the same profile when the folder opens (only for windows opened this way, and only in that folder; VS Code asks once to allow automatic tasks). `--previous` (only with `--claude`) resumes the latest conversation of that profile in that folder (`last`), asks first (`ask`), or starts fresh (`new`, the default). If you commit `.vscode/tasks.json`, teammates without clauderoo see a failed task when they open the folder: add the file to `.gitignore` or don't commit it |
 
-The same choices are in the tray under **Settings › New sessions open in**, and each profile's tray menu has **Open in VS Code…** (it opens the profile's start folder, or asks for one).
+The same choices are on the main window's **Settings** page (**Terminal** and **Shell**), and each profile's **⋯** menu in the tray flyout has **Open in VS Code…** (it opens the profile's start folder, or asks for one).
 
 **PowerShell and special characters.** With `pwsh` or `powershell`, the tab gets its commands as one encoded block that neither Windows Terminal nor Command Prompt reads, and every value in it is a quoted literal. So prompts and folders may contain any character, including `" % ! ; & '`. With `cmd`, the old limits stay.
 
@@ -81,7 +84,7 @@ The task `--claude` adds to `.vscode/tasks.json` closes its terminal when there 
 
 The longest mapped folder wins. When you `cr start` in a folder that isn't mapped, clauderoo offers to map it to the profile you're starting (**Y**es, **n**o, or ne**v**er ask for this folder). When you name a profile other than the one the folder is mapped to, it asks first: **y** starts yours anyway, Enter starts the mapped profile instead, **r** remaps the folder to yours. Only `cr start` in a real console asks; `cr run`, new tabs, the tray and scripts never do.
 
-Mappings follow a profile when it's renamed and are dropped when it's removed. You can also edit them on the **Folders** tab of the manager window.
+Mappings follow a profile when it's renamed and are dropped when it's removed. You can also edit them on the **Folders** tab of a profile in the main window.
 
 To open a mapped folder from anywhere, use the [folder launcher](features.md#folder-launcher) (**Ctrl+Alt+C**).
 
@@ -116,7 +119,7 @@ Folder mappings in the file are added for new and existing profiles alike, even 
 
 An import only ever adds owned items. It never gives a profile's own copies back to home, with or without `--force`. A start folder that doesn't exist on this machine is left out and reported. The summary lists what was created, updated and mapped, the names (never the values) of the environment variables that arrived, and anything skipped.
 
-The manager window has the same two actions in its **File** menu. **File › Export…** asks whether to export every profile except home or only the selected one, and whether to include environment variables (with a plain-text warning), then where to save the file (`clauderoo-profiles.json`, or `clauderoo-<name>.json` for one profile). **File › Import › From a file…** opens a file, asks "Update profiles that already exist? Choose No to skip them.", and then shows the same summary.
+The main window's **Settings** page has the same two actions. **Export profiles** lets you pick every profile except home or only one, and whether to include environment variables (with a plain-text warning), then asks where to save the file (`clauderoo-profiles.json`, or `clauderoo-<name>.json` for one profile). **Import profiles › From a file…** opens a file, asks "Update profiles that already exist? Choose No to skip them.", and then shows the same summary.
 
 **Importing from a link.** `cr import https://…` downloads a shared export instead of reading a file. Only `https://` links work. A GitHub file page or a gist link is turned into its raw download. The download is capped at 1 MB and 30 seconds. clauderoo shows what the import would do, then asks `Import this? [y/N]`. Only `y` or `yes` (in any case) imports; anything else imports nothing, and declining exits with code 1. Without a console, add `--yes`. A command whose input or output is redirected (a script, a pipe or a file) counts as having no console.
 
@@ -130,13 +133,13 @@ A key can go in the link (an Azure SAS link, for example) or in one header. Outp
 
 > **Warning:** a key you type in a link is saved in your shell history. Prefer `--header-env` when the server accepts a header.
 
-In the profile manager, **File › Import › From a link…** does the same: paste the link, optionally fill in a header name and its (masked) value, tick **Update existing profiles** if you want `--force`, press **Preview**, then **Import** or **Cancel**. Changing anything after Preview (the link, the header or the tick) needs a new Preview.
+On the Settings page, **Import profiles › From a link…** does the same: paste the link, optionally fill in a header name and its (masked) value, tick **Update existing profiles** if you want `--force`, press **Preview**, then **Import** or **Cancel**. Changing anything after Preview (the link, the header or the tick) needs a new Preview.
 
 **Onboarding a colleague on Vertex.**
 
-1. Export the Vertex profile with `cr export vertex.json work`, or select it and choose **Export…** › **Only work** in the window.
-2. Your colleague imports it (`cr import vertex.json`, or **File › Import › From a file…** in the window).
-3. They sign in to gcloud (**Sign in to Google…** in the window, or `gcloud auth application-default login`).
+1. Export the Vertex profile with `cr export vertex.json work`, or choose **Only work** under **Export profiles** on the Settings page.
+2. Your colleague imports it (`cr import vertex.json`, or **Import profiles › From a file…** on the Settings page).
+3. They sign in to gcloud (**Sign in to Google…** on the profile's Account tab, or `gcloud auth application-default login`).
 4. They run **Check setup** (`cr check <name>`) to confirm everything works.
 
 ## Sharing
@@ -153,13 +156,13 @@ See [Sharing model](how-it-works.md#sharing-model) for how shared items reach ea
 | `shared add <name> [--dir\|--file]` | Share another file or folder of the home profile (directly inside `~/.claude`) with every profile. `--dir`/`--file` is needed only when it isn't there yet. A profile that already has its own item of that name keeps it |
 | `shared remove <name>` | Stop sharing an added item. Each profile's link is removed; a copied file or an owned folder stays as the profile's own. Built-in items can't be removed |
 
-In the manager window, select a profile and choose **Sharing…** to see how each shared item reaches it (shared from home, its own copy, or shared with some entries left out), and to **Own**, **Share again** or **Choose what's shared…** (the same as `exclude`/`include`).
+In the main window, select a profile and open its **Sharing** tab to see how each shared item reaches it (shared from home, its own copy, or shared with some entries left out). A switch on each row makes the profile's own copy (**Own**) or shares it again, and **Choose what's shared…** picks the entries to leave out (the same as `exclude`/`include`).
 
 ## App
 
 | Command | What it does |
 | --- | --- |
-| `manage` | Open the profile manager window |
+| `manage` | Open the main window |
 | `status [--json]` | Show the default profile and any problems (including a missing home Claude folder or a Claude token near the end of its one-year life) |
 | `home [<path>]` | Show the home profile's Claude folder, or point clauderoo at `<path>` after `~/.claude` moved. The folder must look like a Claude config folder (`settings.json`, `.credentials.json`, `projects`, `plugins`…). clauderoo only reads it: every profile's shared links are moved to it and synced again |
 | `logs [--path] [--tail N]` | Show the last N lines of the clauderoo log (default 50), or with `--path` just where it is. See [Log file](how-it-works.md#log-file) |

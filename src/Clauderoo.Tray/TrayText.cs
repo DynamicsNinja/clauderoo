@@ -72,7 +72,11 @@ internal static class TrayText
     /// <summary>The version line at the end of the tray's Settings submenu: "clauderoo 0.4.0".</summary>
     public static string VersionLine(string version) => $"clauderoo {version}";
 
-    /// <summary>The About box in the Profiles window.</summary>
+    /// <summary>The plain titles of a result's problems, each once (the result lines of the main window's pages).</summary>
+    public static List<string> ProblemTitles(IEnumerable<string> problems) =>
+        problems.Select(p => ProblemTranslator.Translate(p).Title).Distinct().ToList();
+
+    /// <summary>The About box (the Settings page's About).</summary>
     public static string About(string version, string? repo) =>
         $"clauderoo {version}\n\nRun Claude Code under several accounts on Windows, side by side." +
         (string.IsNullOrEmpty(repo) ? "\n\nThis build wasn't made from a GitHub release." : $"\n\nhttps://github.com/{repo}");
@@ -158,7 +162,8 @@ internal static class TrayText
 
     /// <summary>
     /// Three lines within <see cref="TooltipMax"/>:
-    /// "clauderoo — double-click starts work" / "Google Vertex AI · my-proj" / "⚠ 2 problems · ● 1 session running".
+    /// "clauderoo — default: work" / "Google Vertex AI · my-proj" / "⚠ 2 problems · ● 1 session running". A left
+    /// click opens the flyout, a right click the short menu: the tooltip names the default, not a click.
     /// </summary>
     public static string Tooltip(ProfileInfo? def, int problems, int running)
     {
@@ -167,7 +172,7 @@ internal static class TrayText
         if (def == null) return Cut("clauderoo — no default profile\n" + status);
 
         var line2 = Describe(def);
-        var line1 = "clauderoo — double-click starts " + def.Name;
+        var line1 = "clauderoo — default: " + def.Name;
         // Fit: shorten the provider line first, then the name line.
         var room = TooltipMax - status.Length - 2;
         if (line1.Length + line2.Length > room)
@@ -284,7 +289,7 @@ internal static class TrayText
     }
 
     /// <summary>
-    /// Where amber starts, the same in the menu and the Profiles window: the auto-switch threshold while auto-switch is
+    /// Where amber starts, the same in the flyout and the main window: the auto-switch threshold while auto-switch is
     /// on (that's when it acts), otherwise 70 %. Red is always 90 % and up.
     /// </summary>
     public static int WarnThreshold(AutoSwitchSettings? s) => s is { Enabled: true } ? s.Threshold : DefaultWarn;
@@ -292,11 +297,6 @@ internal static class TrayText
     public const int DefaultWarn = 70;
 
     // ---------- auto-switch ----------
-
-    static int ThresholdOf(AutoSwitchSettings? s) => s?.Threshold ?? new AutoSwitchSettings().Threshold;
-
-    /// <summary>The Settings submenu's checkbox: "&amp;Auto-switch at 90% usage".</summary>
-    public static string AutoSwitchMenu(AutoSwitchSettings? s) => $"&Auto-switch at {ThresholdOf(s)}% usage";
 
     /// <summary>The balloon after the tray switched the default.</summary>
     public static string AutoSwitchBalloon(string reason, string target) => $"{reason} New terminals now use {target}.";
@@ -308,12 +308,7 @@ internal static class TrayText
     /// <summary>The balloon when the profile switched away from has room again; clicking it makes it the default.</summary>
     public static string RecoveredBalloon(string profile) => $"{profile} has room again. Click here to make it the default.";
 
-    /// <summary>The answer to the Advanced menu's checkbox.</summary>
-    public static string AutoSwitchToggled(AutoSwitchSettings s) => s.Enabled
-        ? $"Auto-switch is on. When the default profile reaches {s.Threshold}% of a limit, new terminals use another profile with room."
-        : "Auto-switch is off.";
-
-    /// <summary>The Profiles window's result line after the Auto-switch dialog was saved.</summary>
+    /// <summary>The Auto-switch page's result line after its settings were saved.</summary>
     public static string AutoSwitchSummary(AutoSwitchSettings s) => s.Enabled
         ? $"Auto-switch is on at {s.Threshold}%. Order: "
           + (s.Order.Count > 0 ? string.Join(", ", s.Order) : "every Claude-login profile, in list order") + "."
@@ -357,7 +352,7 @@ internal static class TrayText
     }
 
     /// <summary>
-    /// The Profiles window's line under the bars: "Plan: Max 5x · as of 15:40", plus "· checked 16:05" when a later
+    /// The main window's line under the bars: "Plan: Max 5x · as of 15:40", plus "· checked 16:05" when a later
     /// check gave no new reading (an expired sign-in, a failed fetch), so a Refresh always shows it ran.
     /// </summary>
     public static string UsageInfo(UsageReading? r, DateTimeOffset? checkedAt, bool signedIn, DateTimeOffset now)
@@ -401,7 +396,7 @@ internal static class TrayText
 
     /// <summary>The once-per-release balloon about a newer version.</summary>
     public static string UpdateBalloon(string version) =>
-        $"clauderoo v{version} is available. Open the tray menu and choose Update to v{version}.";
+        $"clauderoo v{version} is available. Click the clauderoo icon and choose Update to v{version}.";
 
     /// <summary>
     /// The message after an import in the window: what was created, updated and mapped, which variables arrived (names only),

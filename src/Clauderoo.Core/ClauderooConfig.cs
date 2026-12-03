@@ -62,6 +62,12 @@ public class ClauderooConfig
     /// <summary>The tray's global hotkey for the folder launcher, e.g. "Ctrl+Alt+C". Missing means the default; "" means off.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? LauncherHotkey { get; set; }
+    /// <summary>
+    /// The tray windows' theme: "light" or "dark"; missing means System (follow Windows' app mode). Set from the tray
+    /// only: `cr config` neither shows nor sets it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Theme { get; set; }
     public string HomeDir { get; set; } = "";
     public string HomeJson { get; set; } = "";
     public Dictionary<string, ProfileEntry> Profiles { get; set; } = new();

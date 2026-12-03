@@ -1,9 +1,9 @@
 'use strict';
 // The clauderoo promo timeline. Every scene positions itself from the time t alone (seconds), so
-// renderAt(t) always draws the same frame. Times follow the storyboard (~80 s, 11 scenes).
+// renderAt(t) always draws the same frame. The UI scenes are built from the app's real state frames (frames/,
+// made by tools/Screenshots --promo), with a cursor, key caps and a camera drawn on top (~94 s, 14 scenes).
 
-const DURATION = 80;
-const IMG = '../../docs/images/';
+const DURATION = 94.5;
 const frame = document.getElementById('frame');
 const root = document.getElementById('root');
 const capEl = document.getElementById('cap');
@@ -122,33 +122,37 @@ function Term(parent, { title, color, x, y, w, h, font }) {
   };
 }
 
-// ---------- screenshot with a camera ----------
-function Shot(parent, src, w, h) {
-  const e = el('div', 'shot', parent, null, { width: px(w), height: px(h) });
-  const img = el('img', null, e);
-  img.src = IMG + src; img.width = w; img.height = h; img.alt = '';
-  const spot = el('div', 'spot', e);
-  return {
-    el: e, w, h, S: 1, X: 0, Y: 0,
-    // Scale S, with image point F placed at screen point P.
-    set(S, Fp, Pp, alpha = 1) {
-      this.S = S; this.X = Pp[0] - Fp[0] * S; this.Y = Pp[1] - Fp[1] * S;
-      e.style.transform = `translate(${this.X}px,${this.Y}px) scale(${S})`;
-      e.style.opacity = alpha;
-    },
-    cam(keys, t, alpha = 1) { const c = camAt(keys, t); this.set(c.S, c.F, c.P, alpha); },
-    map(x, y) { return [this.X + x * this.S, this.Y + y * this.S]; },
-    // Dim everything but rect r = [x1, y1, x2, y2] (image pixels) and ring it.
-    spot(r, a, dim = .58) {
-      if (!r || a <= 0.001) { spot.style.display = 'none'; return; }
-      Object.assign(spot.style, {
-        display: 'block', left: px(r[0]), top: px(r[1]), width: px(r[2] - r[0]), height: px(r[3] - r[1]),
-        borderRadius: px(8 / this.S), boxShadow: `0 0 0 4000px rgba(12,8,7,${dim * a})`,
-        outline: `${3.5 / this.S}px solid rgba(232,145,111,${a})`, outlineOffset: px(2 / this.S),
-      });
-    },
-  };
+// A code editor opened on a folder, with Claude running in its terminal panel (what Open in VS Code does).
+function Ide(parent, { folder, profile, color, x, y, w, h, font }) {
+  const e = el('div', 'ide', parent, null, { left: px(x), top: px(y), width: px(w), height: px(h) });
+  const L = (n, html) => `<span class="n">${n}</span>${html}`;
+  const code = [
+    L(1, '<span class="k">import</span> { createServer } <span class="k">from</span> <span class="s">"node:http"</span>;'),
+    L(2, ''),
+    L(3, '<span class="c">// The API the company app talks to.</span>'),
+    L(4, '<span class="k">const</span> port = Number(process.env.PORT ?? <span class="s">8080</span>);'),
+    L(5, ''),
+    L(6, '<span class="f">createServer</span>((req, res) => {'),
+    L(7, '  res.<span class="f">writeHead</span>(<span class="s">200</span>, { <span class="s">"content-type"</span>: <span class="s">"application/json"</span> });'),
+    L(8, '  res.<span class="f">end</span>(JSON.<span class="f">stringify</span>({ ok: <span class="k">true</span> }));'),
+    L(9, '}).<span class="f">listen</span>(port);'),
+  ].join('\n');
+  e.innerHTML =
+    `<div class="tb">${esc(folder)} — Visual Studio Code<i><u>—</u><u>☐</u><u>✕</u></i></div>` +
+    `<div class="main"><div class="act"><b class="on"></b><b></b><b></b><b></b></div>` +
+    `<div class="side"><h6>EXPLORER</h6><div class="root">⌄ ${esc(folder.toUpperCase())}</div>` +
+    `<div>› node_modules</div><div>› src</div><div class="sel">server.js</div><div>package.json</div><div>README.md</div></div>` +
+    `<div class="ed"><div class="tabs"><span>server.js</span></div><div class="code">${code}</div>` +
+    `<div class="panel"><div class="ph"><span>PROBLEMS</span><span>OUTPUT</span><span class="on">TERMINAL</span>` +
+    `<em>Claude · ${esc(profile)}</em></div><div class="tslot"></div></div></div></div>`;
+  const panel = e.querySelector('.panel');
+  const t = Term(panel.querySelector('.tslot'), { title: '', color, x: 0, y: 0, w: 0, h: 0, font });
+  Object.assign(t.el.style, { position: 'static', width: 'auto', height: 'auto', background: 'none', border: '0',
+    borderRadius: '0', boxShadow: 'none' });
+  t.el.querySelector('.bar').remove();
+  return { el: e, line(...a) { t.line(...a); return this; }, render: tt => t.render(tt) };
 }
+
 function camAt(keys, t) {
   if (t <= keys[0].t) return keys[0];
   for (let i = 0; i < keys.length - 1; i++) {
@@ -160,13 +164,223 @@ function camAt(keys, t) {
   }
   return keys[keys.length - 1];
 }
-const rectLerp = (a, b, k) => a.map((v, i) => lerp(v, b[i], ease(k)));
+
+// ---------- the app's own state frames (tools/Screenshots --promo) ----------
+// frames/frames.json lists every frame per theme: its PNG, its size in DIP, and the anchor rectangles of its controls
+// ([x, y, w, h] in DIP from the window's top left). Windows are drawn from these frames; the cursor aims at the anchors.
+const FRAMES_DIR = 'frames/';
+const FR = (() => {
+  try {
+    const x = new XMLHttpRequest();
+    x.open('GET', FRAMES_DIR + 'frames.json', false);
+    x.send();
+    if (x.status === 0 || x.status === 200) return JSON.parse(x.responseText).frames;
+  } catch { }
+  capEl.textContent = 'No frames: run  dotnet run --project tools/Screenshots -- --promo tools/promo-video/frames  and open this page over http (see README).';
+  capEl.style.fontSize = '30px';
+  throw new Error('frames/frames.json could not be loaded');
+})();
+// 'name:theme' -> manifest entry
+function frameOf(key) {
+  const [n, th] = key.split(':');
+  const f = FR[n] && (FR[n][th] || FR[n].any);
+  if (!f) throw new Error('missing frame ' + key);
+  return f;
+}
+
+// Camera over a scene's world: S is the zoom, world point F lands on screen point P.
+// bounds [w, h]: keep the view inside the world (the desktop scenes), so a zoom never shows past its edges.
+function World(parent, bounds) {
+  const w = el('div', 'world', parent);
+  return {
+    el: w,
+    cam(keys, t) {
+      const c = camAt(keys.map(k => ({ t: k.t, S: k.S, F: k.F, P: k.P || [960, 440] })), t);
+      let x = c.P[0] - c.F[0] * c.S, y = c.P[1] - c.F[1] * c.S;
+      if (bounds) { x = clamp(x, bounds[0] * (1 - c.S), 0); y = clamp(y, bounds[1] * (1 - c.S), 0); }
+      w.style.transform = `translate(${x}px,${y}px) scale(${c.S})`;
+    },
+  };
+}
+
+// A window (or flyout, or dialog) drawn from state frames, at world (x, y), k world pixels per DIP. Every frame is a
+// layer; show() cross-fades between them along a sequence of [time, key, fade].
+function Win(parent, keys, x, y, k, cls = '') {
+  const e = el('div', 'win ' + cls, parent);
+  const L = {};
+  for (const key of keys) {
+    const f = frameOf(key);
+    const img = el('img', null, e, null, { width: px(f.width), height: px(f.height) });
+    img.src = FRAMES_DIR + f.file; img.alt = '';
+    L[key] = { img, f };
+  }
+  let cur = keys[0];
+  const w = {
+    el: e, x, y, k, L,
+    rect(key, name) {
+      if (Array.isArray(name)) return name;
+      const r = frameOf(key).anchors[name];
+      if (!r) throw new Error(`no anchor "${name}" in ${key}`);
+      return r;
+    },
+    // World point inside an anchor (fx, fy: 0..1 across it).
+    at(key, name, fx = .5, fy = .5) {
+      const r = w.rect(key, name);
+      return [w.x + (r[0] + r[2] * fx) * w.k, w.y + (r[1] + r[3] * fy) * w.k];
+    },
+    // Appear / leave: s scales about the centre, dy shifts in DIP.
+    pose(a = 1, s = 1, dy = 0) {
+      const f = L[cur].f;
+      e.style.transform = `translate(${w.x + f.width * w.k * (1 - s) / 2}px,${w.y + (dy + f.height * (1 - s) / 2) * w.k}px) scale(${w.k * s})`;
+      e.style.opacity = a;
+    },
+    // An entry with an origin [x, y] (DIP) reveals the new frame in a soft circle growing from that point instead.
+    show(t, seq) {
+      let i = 0;
+      while (i + 1 < seq.length && t >= seq[i + 1][0]) i++;
+      const [t1, k1, d1 = .2, o] = seq[i];
+      const prev = i > 0 ? seq[i - 1][1] : null;
+      const a = prev && prev !== k1 ? ease(prog(t, t1, d1)) : 1;
+      for (const key in L) {
+        const s = L[key].img.style;
+        s.webkitMaskImage = 'none';
+        if (key === k1) {
+          s.zIndex = 2;
+          if (o && a < 1) {
+            const f = L[key].f, R = Math.hypot(Math.max(o[0], f.width - o[0]), Math.max(o[1], f.height - o[1])) + 36, r = a * R;
+            s.opacity = 1;
+            s.webkitMaskImage = `radial-gradient(circle at ${o[0]}px ${o[1]}px, #000 ${Math.max(0, r - 36)}px, transparent ${r}px)`;
+          } else s.opacity = a;
+        }
+        else if (key === prev && a < 1) { s.opacity = 1; s.zIndex = 1; }
+        else s.opacity = 0;
+      }
+      const f1 = L[k1].f, f0 = prev ? L[prev].f : f1;
+      e.style.width = px(lerp(f0.width, f1.width, a));
+      e.style.height = px(lerp(f0.height, f1.height, a));
+      cur = k1;
+      return k1;
+    },
+    // A plain overlay (hover tint, ring) over a DIP rectangle.
+    box(rect, style) {
+      return el('div', 'ov', e, null, Object.assign({ left: px(rect[0]), top: px(rect[1]), width: px(rect[2]), height: px(rect[3]) }, style));
+    },
+    // A piece of another frame laid over this one (used for keystrokes that have no frame of their own).
+    patch(key, rect) {
+      const f = frameOf(key);
+      const p = el('div', 'ov', e, null, { left: px(rect[0]), top: px(rect[1]), width: px(rect[2]), height: px(rect[3]), overflow: 'hidden' });
+      const img = el('img', null, p, null, { position: 'absolute', left: px(-rect[0]), top: px(-rect[1]), width: px(f.width), height: px(f.height), maxWidth: 'none' });
+      img.src = FRAMES_DIR + f.file; img.alt = '';
+      return p;
+    },
+  };
+  w.pose();
+  return w;
+}
+const HOVER_LIGHT = { background: 'rgba(0,0,0,.045)', borderRadius: '4px' };
+const HOVER_DARK = { background: 'rgba(255,255,255,.065)', borderRadius: '4px' };
+const HOVER_ACCENT = { background: 'rgba(255,255,255,.16)', borderRadius: '4px' };
+// Hover tint on from `on` until just after the click at `off`.
+const hov = (t, on, off) => clamp(prog(t, on, .1)) * (1 - prog(t, off + .2, .15));
+
+// The mouse pointer: a Windows arrow on eased, slightly curved paths, with a press and a ripple per click.
+const ARROW = `<svg viewBox="0 0 13 20" width="22" height="34"><path d="M1 1 L1 16.4 L4.7 13 L7.2 18.7 L9.6 17.7 L7.1 12.1 L12 12.1 Z"
+  fill="#fff" stroke="#111" stroke-width=".9" stroke-linejoin="round"/></svg>`;
+function Cursor(parent, start, moves, clicks, vis) {
+  const ripples = clicks.map(() => el('div', 'ripple', parent));
+  const c = el('div', 'cursor', parent, ARROW);
+  const posAt = t => {
+    let p = start;
+    for (const [at, dur, to] of moves) {
+      if (t <= at) break;
+      const k = ease((t - at) / dur);
+      if (k >= 1) { p = to; continue; }
+      const dx = to[0] - p[0], dy = to[1] - p[1], arc = Math.sin(Math.PI * k) * .07;
+      return [p[0] + dx * k - dy * arc, p[1] + dy * k + dx * arc];
+    }
+    return p;
+  };
+  return {
+    pos: posAt,
+    update(t) {
+      const [x, y] = posAt(t);
+      let press = 0;
+      for (const ct of clicks) press = Math.max(press, prog(t, ct - .06, .06) * (1 - prog(t, ct + .08, .1)));
+      c.style.transform = `translate(${x - 1.7}px,${y - 1.7}px) scale(${1 - .12 * press})`;
+      c.style.opacity = window_(t, vis[0], vis[1], .3);
+      clicks.forEach((ct, i) => {
+        const r = ripples[i], k = prog(t, ct, .5);
+        if (t < ct || k >= 1) { r.style.opacity = 0; return; }
+        const [rx, ry] = posAt(ct), d = lerp(8, 58, eout(k));
+        Object.assign(r.style, { left: px(rx - d / 2), top: px(ry - d / 2), width: px(d), height: px(d), opacity: (1 - k) * .9 });
+      });
+    },
+  };
+}
+
+// Key caps for a shortcut, in screen space: pop in, press in turn, release, fade.
+function Keys(parent, names, { x = 960, y = 400, at, press, release, out }) {
+  const box = el('div', 'kc', parent, null, { left: px(x), top: px(y) });
+  const caps = names.map((n, i) => {
+    if (i) el('div', 'plus', box, '+');
+    return el('div', 'key', box, n);
+  });
+  return t => {
+    const kin = back(prog(t, at, .45)), ko = ease(prog(t, out, .35));
+    box.style.opacity = clamp(prog(t, at, .2)) * (1 - ko);
+    box.style.transform = `translate(-50%,-50%) scale(${lerp(.7, 1, kin) * lerp(1, .92, ko)}) translateY(${-14 * ko}px)`;
+    caps.forEach((c, i) => {
+      const down = prog(t, press + i * .12, .07) * (1 - prog(t, release, .1));
+      c.style.transform = `translateY(${down * 7}px)`;
+      c.style.boxShadow = `0 ${lerp(9, 2, down)}px 0 #120d0c, 0 ${lerp(18, 6, down)}px 30px #000b` +
+        (down > 0 ? `, 0 0 ${26 * down}px rgba(232,145,111,${.5 * down})` : '');
+      c.style.borderColor = down > .5 ? '#E8916F' : '#ffffff22';
+      c.style.color = down > .5 ? '#ffd2bf' : '#f4ece8';
+    });
+  };
+}
+
+// A Windows 11 style desktop at 125 % scaling, 1920x880 so it ends above the caption: wallpaper, a few icons, and the
+// taskbar with clauderoo in the tray.
+const D = 1.25;
+const GLYPH = {
+  folder: `<svg viewBox="0 0 32 32" width="100%" height="100%"><path d="M3 8a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#E8B23A"/><path d="M3 12h26v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#F6C94E"/></svg>`,
+  doc: `<svg viewBox="0 0 32 32" width="100%" height="100%"><path d="M8 3h11l6 6v19a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="#f4f4f4"/><path d="M19 3v6h6" fill="#d4d4d4"/><path d="M11 15h10M11 19h10M11 23h7" stroke="#8aa0b8" stroke-width="1.6"/></svg>`,
+  start: `<svg viewBox="0 0 24 24" width="26" height="26"><rect x="3" y="3" width="8.4" height="8.4" rx="1.6" fill="#62B3F4"/><rect x="12.6" y="3" width="8.4" height="8.4" rx="1.6" fill="#62B3F4"/><rect x="3" y="12.6" width="8.4" height="8.4" rx="1.6" fill="#3C8EDB"/><rect x="12.6" y="12.6" width="8.4" height="8.4" rx="1.6" fill="#3C8EDB"/></svg>`,
+  search: `<svg viewBox="0 0 24 24" width="24" height="24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="#e8e8e8" stroke-width="2"/><path d="M15 15l5 5" stroke="#e8e8e8" stroke-width="2" stroke-linecap="round"/></svg>`,
+  term: `<svg viewBox="0 0 24 24" width="28" height="28"><rect x="2" y="4" width="20" height="16" rx="3" fill="#2b2b2f" stroke="#5a5a62"/><path d="M6 9l3 3-3 3M11 15h6" stroke="#e8e8e8" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>`,
+  code: `<svg viewBox="0 0 24 24" width="28" height="28"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2d7fd3"/><path d="M9.5 8l-4 4 4 4M14.5 8l4 4-4 4" stroke="#fff" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  wifi: `<svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 9.5a13 13 0 0 1 18 0M6 13a8.5 8.5 0 0 1 12 0M9 16.4a4 4 0 0 1 6 0" stroke="#eee" stroke-width="1.7" fill="none" stroke-linecap="round"/><circle cx="12" cy="19.4" r="1.3" fill="#eee"/></svg>`,
+  vol: `<svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="none" stroke="#eee" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" stroke="#eee" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`,
+  chev: `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 14.5l5-5 5 5" stroke="#eee" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+};
+function Desktop(parent, icons = []) {
+  const d = el('div', 'desk', parent);
+  el('div', 'bloom', d, null, { left: '980px', top: '-260px', width: '1300px', height: '900px', background: 'radial-gradient(closest-side, #E8916F66, transparent)' });
+  el('div', 'bloom', d, null, { left: '-300px', top: '420px', width: '1200px', height: '900px', background: 'radial-gradient(closest-side, #4F7FC255, transparent)' });
+  el('div', 'bloom', d, null, { left: '560px', top: '260px', width: '900px', height: '600px', background: 'radial-gradient(closest-side, #8F3F2540, transparent)' });
+  icons.forEach(([g, name], i) => el('div', 'dicon', d, `<div class="dimg">${GLYPH[g]}</div><div>${name}</div>`, { left: '34px', top: px(30 + i * 150) }));
+  const bar = el('div', 'taskbar', d);
+  const mid = el('div', 'tb-mid', bar);
+  for (const g of ['start', 'search', 'folder', 'term', 'code']) el('div', 'tb-ic', mid, g === 'folder' ? `<div style="width:30px;height:30px">${GLYPH.folder}</div>` : GLYPH[g]);
+  el('div', 'tb-ic', mid, LOGO(30));
+  mid.lastChild.style.borderBottom = '3px solid #E8916F'; mid.lastChild.style.boxSizing = 'border-box';
+  const tray = el('div', 'tb-tray', bar);
+  el('div', 'tb-ti', tray, GLYPH.chev);
+  const me = el('div', 'tb-ti', tray, LOGO(24));
+  el('div', 'tb-ti', tray, GLYPH.wifi);
+  el('div', 'tb-ti', tray, GLYPH.vol);
+  el('div', 'tb-clock', tray, '14:25<br>03/12/2026');
+  // The tray icon's centre in world coordinates (the taskbar is 60 px tall at the bottom of the 1920x880 desktop).
+  return { el: d, me, tray: [1704, 850] };
+}
 
 // ---------- scenes ----------
 const scenes = [];
-function scene(s, e, build) {
+// opts.full: the scene uses the whole frame (the desktop scenes); otherwise its stage stops above the caption.
+function scene(s, e, build, opts = {}) {
   const sceneEl = el('div', 'scene');
-  const stage = el('div', 'stage', sceneEl);
+  const stage = el('div', opts.full ? 'stage full' : 'stage', sceneEl);
   const sc = { s, e, el: sceneEl, update: build(stage) };
   scenes.push(sc);
   return sc;
@@ -177,17 +391,20 @@ function sceneAlpha(sc, t) {
   return a;
 }
 
-// Captions (verbatim from the storyboard); scene 2's line is the on-screen tagline, scene 11 has none.
+// Captions; scene 2's line is the on-screen tagline, the end card has none.
 const CAPTIONS = [
   [0.7, 4.75, 'Two Claude accounts. One folder. Logging out all day?'],
   [11.0, 19.6, 'Work and personal, open at the same time.'],
   [21.0, 27.6, 'Set up once. Every profile shares your plugins, skills and MCP servers.'],
-  [29.0, 35.6, 'Four ways to sign in. Keys encrypted with Windows DPAPI.'],
-  [37.0, 44.6, "See every account's limits. Switch automatically when one runs low."],
-  [46.0, 52.6, 'One-click desktop shortcuts, in a terminal or VS Code.'],
-  [53.9, 58.65, 'Pick up right where you left off.'],
-  [60.0, 66.6, 'Ctrl+Alt+C: any project, the right account, from anywhere.'],
-  [67.7, 72.65, 'Hit a limit mid-task? Move the conversation to another account.'],
+  [28.7, 34.6, 'Every account is one click away in the tray.'],
+  [35.6, 42.1, 'Every profile keeps its own sign-in, usage and folders.'],
+  [43.0, 48.1, 'A fresh look for Windows 11, in light or dark.'],
+  [49.0, 53.6, 'Ctrl+K: start, switch or open anything.'],
+  [54.6, 60.1, "See every account's limits. Switch automatically when one runs low."],
+  [61.0, 66.1, 'Ctrl+Alt+C: any project, the right account, from anywhere.'],
+  [67.0, 75.6, 'One-click desktop shortcuts, with an icon of your own.'],
+  [76.9, 81.65, 'Pick up right where you left off.'],
+  [82.7, 87.1, 'Hit a limit mid-task? Move the conversation to another account.'],
 ];
 
 // 1. Hook (0–5 s)
@@ -311,136 +528,362 @@ scene(20, 28, stage => {
   };
 });
 
-// 5. Sign-in (28–36 s)
-scene(28, 36, stage => {
-  const shot = Shot(stage, 'profiles-window.png', 1354, 1007);
+// 5. The tray (28–35 s): click the tray icon, the flyout rises, hover work, click its ▶, a terminal opens.
+scene(28, 35, stage => {
+  const world = World(stage, [1920, 880]);
+  const desk = Desktop(world.el, [['folder', 'Projects'], ['doc', 'Notes']]);
+  const trayHover = el('div', 'ov', desk.me, null, { inset: '0', background: 'rgba(255,255,255,.1)', borderRadius: '6px' });
+  const fx = 1920 - (12 + 396) * D, fy = 820 - 12 * D - 383.33 * D;
+  const fly = Win(world.el, ['tray-flyout:light'], fx, fy, D, 'flyout');
+  const K = 'tray-flyout:light';
+  const tile = fly.box([12.5, 157.5, 371, 52.5], Object.assign({}, HOVER_LIGHT, { borderRadius: '7px' }));
+  const playR = fly.rect(K, 'Start work');
+  const play = fly.box(playR, HOVER_ACCENT);
+  const term = Term(world.el, { title: 'Claude · work', color: '#8FC1F0', x: 330, y: 150, w: 1160, h: 380, font: 28 });
+  term.line(O(32.75, 'Starting Claude as work in C:\\Users\\you. This can take a few seconds...'))
+    .line(O(33.5, ' '))
+    .line(O(33.6, '✻ Welcome to Claude Code!', 'hi'))
+    .line(O(33.9, '  Google Vertex AI · my-gcp-project · europe-west1'));
+  const cur = Cursor(world.el, [1250, 760], [
+    [28.3, .95, [desk.tray[0] + 2, desk.tray[1] - 2]],
+    [30.15, .7, fly.at(K, [200, 183, 0, 0])],
+    [31.05, .45, fly.at(K, 'Start work', .48, .55)],
+  ], [29.55, 31.85], [28.15, 34.6]);
   const keys = [
-    { t: 28, S: .70, F: [677, 503], P: [960, 450] },
-    { t: 29.8, S: .76, F: [677, 503], P: [960, 450] },
-    { t: 31.2, S: 1.25, F: [214, 225], P: [560, 440] },
-    { t: 36, S: 1.3, F: [214, 225], P: [560, 440] },
-  ];
-  const rows = [[125, 'Claude login'], [193, 'Vertex AI'], [261, 'Claude token'], [329, 'API key']];
-  const chips = rows.map(([, n]) => el('div', 'chip', stage, `<i></i>${n}`));
-  const links = rows.map(() => el('div', 'link', stage));
-  return t => {
-    shot.cam(keys, t);
-    shot.spot([22, 92, 407, 360], ease(prog(t, 30.6, .6)));
-    rows.forEach(([y], i) => {
-      const k = back(prog(t, 31.5 + i * .25, .45));
-      const [x0, yy] = shot.map(408, y);
-      const c = chips[i];
-      c.style.left = px(x0 + 46); c.style.top = px(yy - 30);
-      c.style.opacity = clamp(k * 2); c.style.transform = `translateX(${(1 - clamp(k)) * 30}px) scale(${lerp(.8, 1, k)})`;
-      const l = links[i];
-      l.style.left = px(x0 + 6); l.style.top = px(yy - 1.5); l.style.width = px(40 * clamp(k)); l.style.opacity = clamp(k);
-    });
-  };
-});
-
-// 6. Usage + auto-switch (36–45 s)
-scene(36, 45, stage => {
-  const tray = Shot(stage, 'tray-menu.png', 982, 466);
-  const auto = Shot(stage, 'auto-switch.png', 580, 484);
-  const keys = [
-    { t: 36, S: .92, F: [491, 233], P: [960, 440] },
-    { t: 37.2, S: 1.0, F: [491, 233], P: [960, 440] },
-    { t: 38.6, S: 1.45, F: [310, 160], P: [800, 420] },
-    { t: 40.0, S: 1.48, F: [310, 160], P: [800, 420] },
-    { t: 40.9, S: .8, F: [491, 233], P: [620, 440] },
-    { t: 45, S: .82, F: [491, 233], P: [620, 440] },
+    { t: 28, S: 1, F: [960, 440] },
+    { t: 29.6, S: 1, F: [960, 440] },
+    { t: 30.6, S: 1.3, F: [1920, 880], P: [1920, 880] },
+    { t: 32.15, S: 1.3, F: [1920, 880], P: [1920, 880] },
+    { t: 33.1, S: 1, F: [960, 440] },
   ];
   return t => {
-    tray.cam(keys, t);
-    tray.spot([34, 101, 592, 135], ease(prog(t, 38.3, .5)) * (1 - ease(prog(t, 40.0, .6))));
-    const k = eout(prog(t, 40.3, .75));
-    auto.set(lerp(1.08, 1.12, prog(t, 40.3, 4.7)), [290, 242], [lerp(2350, 1420, k), 440], clamp(k * 1.5));
-    auto.spot([16, 96, 474, 142], ease(prog(t, 41.7, .5)), .45);
+    world.cam(keys, t);
+    trayHover.style.opacity = hov(t, 29.25, 29.55);
+    fly.show(t, [[0, K]]);
+    const up = eout(prog(t, 29.62, .32)), down = ease(prog(t, 32.0, .22));
+    fly.pose(clamp(up * 1.4) * (1 - down), 1, (1 - up) * 26 + down * 14);
+    tile.style.opacity = hov(t, 30.85, 31.85);
+    play.style.opacity = hov(t, 31.5, 31.85);
+    const kt = eout(prog(t, 32.3, .45));
+    term.el.style.opacity = kt; term.el.style.transform = `translateY(${(1 - kt) * 24}px) scale(${lerp(.97, 1, kt)})`;
+    term.render(t);
+    cur.update(t);
   };
-});
+}, { full: true });
 
-// 7. Shortcuts (45–53 s)
-scene(45, 53, stage => {
-  const shot = Shot(stage, 'shortcut-dialog.png', 670, 800);
-  const ICONS = [['Code', '#3B82C4'], ['Rocket', '#D97757'], ['Leaf', '#2F9E5B'], ['Cat', '#9B59B6'],
-    ['Coffee', '#8B5E3C'], ['Game', '#5865D9'], ['Book', '#1FA2A0'], ['Heart', '#D9577F']];
-  const icons = ICONS.map(([n, c], i) => el('div', 'abs', stage, hybrid(c, PICS[n], 156),
-    { left: px(1060 + (i % 4) * 196), top: px(220 + Math.floor(i / 4) * 230) }));
-  const opens = [18, 148, 252, 202], grid = [18, 418, 518, 588];
+// The main window's place in the world for the window scenes: 1.2 world pixels per DIP, centred above the caption.
+const MW = [384, 46, 1.2];
+
+// 6. The main window (35–42.5 s): pick work in the sidebar, open its Folders tab, hover the folder, Open in VS Code.
+scene(35, 42.5, stage => {
+  const world = World(stage);
+  const A = 'main-account:light', Wk = 'main-work:light', FH = 'main-folders-hover:light', CH = 'main-folders-code-hover:light';
+  const win = Win(world.el, [A, Wk, FH, CH], ...MW);
+  const workRow = win.rect(A, 'work — Google Vertex AI · my-gcp-project');
+  const rowHover = win.box(workRow, HOVER_LIGHT);
+  const TAB = [322, 122, 78, 36];   // the "Folders (1)" tab (not in the manifest)
+  const tabHover = win.box(TAB, HOVER_LIGHT);
+  const code = win.rect(CH, 'Open in VS Code');
+  const unhover = win.patch(FH, [code[0] - 2, code[1] - 2, code[2] + 4, code[3] + 4]);
+  const term = Ide(world.el, { folder: 'company', profile: 'work', color: '#8FC1F0', x: 300, y: 70, w: 1320, h: 760, font: 21 });
+  term.line(O(40.6, 'Starting Claude as work in C:\\src\\company. This can take a few seconds...'))
+    .line(O(41.1, ' '))
+    .line(O(41.2, '✻ Welcome to Claude Code!', 'hi'));
+  const cur = Cursor(world.el, [1480, 700], [
+    [35.35, .85, win.at(A, workRow, .45, .55)],
+    [36.85, .6, win.at(Wk, TAB, .5, .6)],
+    [37.85, .55, win.at(FH, 'C:\\src\\company, work', .3, .55)],
+    [38.95, .75, win.at(CH, 'Open in VS Code', .55, .55)],
+  ], [36.45, 37.6, 38.6, 40.0], [35.1, 42.1]);
+  const F = win.at(A, [596, 330, 0, 0]);
+  const keys = [
+    { t: 35, S: 1, F: [960, 440] },
+    { t: 38.4, S: 1, F: [960, 440] },
+    { t: 39.4, S: 1.3, F },
+    { t: 40.4, S: 1.3, F },
+    { t: 41.4, S: 1, F: [960, 440] },
+  ];
   return t => {
-    shot.set(lerp(.9, .94, ease(prog(t, 45, 8))), [335, 400], [560, 445]);
-    const a = ease(prog(t, 45.8, .5)) * (1 - ease(prog(t, 51.2, .6)));
-    shot.spot(rectLerp(opens, grid, prog(t, 47.1, .6)), a, .45);
-    icons.forEach((ic, i) => {
-      const k = back(prog(t, 47.4 + i * .3, .5));
-      ic.style.opacity = clamp(prog(t, 47.4 + i * .3, .2));
-      ic.style.transform = `scale(${Math.max(0, k)}) translateY(${Math.sin((t - 50) * 1.6 + i) * 3 * prog(t, 50, 1)}px)`;
-    });
+    world.cam(keys, t);
+    const k = eout(prog(t, 35, .5));
+    win.pose(1, lerp(.98, 1, k));
+    win.show(t, [[0, A], [36.5, Wk], [37.65, FH], [38.65, CH]]);
+    rowHover.style.opacity = hov(t, 36.2, 36.45) * (t < 36.7 ? 1 : 0);
+    tabHover.style.opacity = hov(t, 37.45, 37.6) * (t < 37.85 ? 1 : 0);
+    unhover.style.opacity = t < 38.65 ? 0 : 1 - prog(t, 39.6, .1);
+    const kt = eout(prog(t, 40.2, .45));
+    term.el.style.opacity = kt; term.el.style.transform = `translateY(${(1 - kt) * 30}px) scale(${lerp(.96, 1, kt)})`;
+    term.render(t);
+    cur.update(t);
   };
 });
 
-// 8. Resume (53–59 s)
-scene(53, 59, stage => {
+// 7. NEW: the theme (42.5–48.5 s): Settings › Theme › Dark, and the whole window turns dark under the cursor.
+scene(42.5, 48.5, stage => {
+  const world = World(stage);
+  const A = 'main-account:light', SL = 'main-settings:light', SD = 'main-settings:dark';
+  const win = Win(world.el, [A, SL, SD], ...MW);
+  const set = win.rect(A, 'Settings');
+  const setHover = win.box(set, HOVER_LIGHT);
+  const dark = win.rect(SL, 'Dark');
+  const darkHover = win.box(dark, HOVER_LIGHT);
+  const cur = Cursor(world.el, [1200, 640], [
+    [42.75, .85, win.at(A, set, .4, .55)],
+    [44.45, .9, win.at(SL, dark, .5, .6)],
+  ], [43.95, 45.75], [42.6, 48.1]);
+  const F = win.at(SL, [600, 215, 0, 0]);
+  const keys = [
+    { t: 42.5, S: 1, F: [960, 440] },
+    { t: 44.2, S: 1, F: [960, 440] },
+    { t: 45.25, S: 1.5, F, P: [960, 400] },
+    { t: 46.1, S: 1.5, F, P: [960, 400] },
+    { t: 47.3, S: 1, F: [960, 440] },
+  ];
+  return t => {
+    world.cam(keys, t);
+    win.pose(1, lerp(.98, 1, eout(prog(t, 42.5, .5))));
+    win.show(t, [[0, A], [43.95, SL], [45.8, SD, 1.1, [dark[0] + dark[2] / 2, dark[1] + dark[3] / 2]]]);
+    setHover.style.opacity = hov(t, 43.7, 43.95) * (t < 44.15 ? 1 : 0);
+    darkHover.style.opacity = hov(t, 45.35, 45.6);
+    cur.update(t);
+  };
+});
+
+// 8. NEW: Ctrl+K (48.5–54 s): the bar opens over the window, type "work", the results narrow.
+scene(48.5, 54, stage => {
+  const world = World(stage);
+  const A = 'main-account:dark', C0 = 'main-cmdk:dark', C1 = 'main-cmdk-w:dark', C4 = 'main-cmdk-work:dark';
+  const win = Win(world.el, [A, C0, C1, C4], ...MW);
+  // "wo" and "wor" have no frames: lay the matching slice of the "work" frame's text over the "w" frame.
+  const c1 = win.rect(C1, 'caret')[0], cy = win.rect(C1, 'caret')[1];
+  const ends = [c1 + 8.0, c1 + 12.9];
+  const pw = ends.map(x => win.patch(C4, [c1 - .4, cy - 3, x - c1 + .4, 25]));
+  const caret = win.box([0, cy, 1, 18.6], { background: '#e8e8e8' });
+  const TK = [50.75, 50.95, 51.12, 51.32];
+  const capsUp = Keys(stage, ['Ctrl', 'K'], { x: 960, y: 690, at: 48.95, press: 49.3, release: 49.6, out: 49.75 });
+  const F = win.at(C0, [480, 215, 0, 0]);
+  const keys = [
+    { t: 48.5, S: 1, F: [960, 440] },
+    { t: 49.7, S: 1, F: [960, 440] },
+    { t: 50.6, S: 1.4, F, P: [960, 430] },
+    { t: 52.7, S: 1.4, F, P: [960, 430] },
+    { t: 53.7, S: 1.05, F: [960, 440] },
+  ];
+  return t => {
+    world.cam(keys, t);
+    win.pose(1, lerp(.98, 1, eout(prog(t, 48.5, .5))));
+    win.show(t, [[0, A], [49.5, C0, .18], [TK[0], C1, .06], [TK[3], C4, .06]]);
+    const n = TK.filter(x => t >= x).length;
+    pw[0].style.opacity = n === 2 ? 1 : 0;
+    pw[1].style.opacity = n === 3 ? 1 : 0;
+    caret.style.opacity = n === 2 || n === 3 ? 1 : 0;
+    caret.style.left = px(ends[Math.min(1, Math.max(0, n - 2))]);
+    capsUp(t);
+  };
+});
+
+// 9. Usage + auto-switch (54–60.5 s): personal's 5-hour use climbs to 90 %, the default moves to work.
+scene(54, 60.5, stage => {
+  const world = World(stage);
+  const A = 'main-account:dark', AS = 'main-auto-switch:dark';
+  const win = Win(world.el, [A, AS], ...MW);
+  // Over the 5-hour tile: its number and bar, redrawn as the use climbs.
+  const BG = '#12151a';
+  const cover = win.box([267, 172, 190, 41], { background: BG, borderRadius: '0' });
+  const num = el('div', 'ov usage-num', win.el, '42%', { left: '269.4px', top: '175.2px' });
+  const track = win.box([269.5, 206, 193, 4], { background: '#1f232b', borderRadius: '2px' });
+  const fill = win.box([269.5, 206, 81, 4], { background: '#d9734a', borderRadius: '2px' });
+  const sw = win.rect(A, 'Auto-switch');
+  const swHover = win.box(sw, HOVER_DARK);
+  const toast = el('div', 'toast', stage, `<div class="th">${LOGO(20)}<span>clauderoo</span></div>` +
+    `<b>Switched default to work</b><div>personal reached 90% of its 5-hour limit.</div>`);
+  const cur = Cursor(world.el, win.at(A, [790, 290, 0, 0]), [
+    [57.75, .85, win.at(A, sw, .4, .55)],
+    [59.15, .6, win.at(AS, 'Switch at, percent of a limit', .5, .55)],
+  ], [58.85], [54.2, 60.1]);
+  const F = win.at(A, [596, 192, 0, 0]), F2 = win.at(AS, [600, 260, 0, 0]);
+  const keys = [
+    { t: 54, S: 1, F: [960, 440] },
+    { t: 54.4, S: 1, F: [960, 440] },
+    { t: 55.3, S: 1.5, F, P: [960, 400] },
+    { t: 57.5, S: 1.5, F, P: [960, 400] },
+    { t: 58.4, S: 1, F: [960, 440] },
+    { t: 59.05, S: 1, F: [960, 440] },
+    { t: 60.3, S: 1.22, F: F2 },
+  ];
+  return t => {
+    world.cam(keys, t);
+    win.pose(1, lerp(.98, 1, eout(prog(t, 54, .5))));
+    const page = win.show(t, [[0, A], [58.9, AS]]);
+    const v = Math.round(lerp(42, 90, ease(prog(t, 55.2, 2.0))));
+    num.textContent = v + '%';
+    fill.style.width = px(193 * v / 100);
+    const o = page === A ? 1 : 1 - prog(t, 58.9, .2);
+    for (const e of [cover, num, track, fill]) e.style.opacity = o;
+    num.style.color = v >= 90 ? '#ffb48f' : '#f1f1f1';
+    swHover.style.opacity = hov(t, 58.6, 58.85);
+    const kt = eout(prog(t, 57.35, .45)), ko = ease(prog(t, 60.0, .4));
+    toast.style.opacity = kt * (1 - ko);
+    toast.style.transform = `translateX(${(1 - kt) * 60}px)`;
+    cur.update(t);
+  };
+});
+
+// 10. The launcher (60.5–66.5 s): Ctrl+Alt+C, type "api" as the list filters, Enter, Claude starts.
+scene(60.5, 66.5, stage => {
+  const world = World(stage);
+  const L0 = 'launcher:dark', La = 'launcher-a:dark', Lap = 'launcher-ap:dark', Lapi = 'launcher-api:dark';
+  const win = Win(world.el, [L0, La, Lap, Lapi], 492, 120, 1.3);
+  const caps = Keys(stage, ['Ctrl', 'Alt', 'C'], { x: 960, y: 420, at: 60.65, press: 61.05, release: 61.65, out: 61.75 });
+  const enter = Keys(stage, ['Enter'], { x: 960, y: 96, at: 63.95, press: 64.25, release: 64.55, out: 64.75 });
+  const term = Term(world.el, { title: 'Claude · work', color: '#8FC1F0', x: 360, y: 170, w: 1200, h: 380, font: 28 });
+  term.line(P(64.9), T(64.95, 'cr start', 30))
+    .line(O(65.3, 'Starting Claude as work in C:\\src\\api. This can take a few seconds...'));
+  const F = win.at(L0, [360, 150, 0, 0]);
+  const keys = [
+    { t: 60.5, S: 1, F: [960, 440] },
+    { t: 62.4, S: 1, F: [960, 440] },
+    { t: 63.4, S: 1.18, F, P: [960, 420] },
+    { t: 64.6, S: 1.18, F, P: [960, 420] },
+    { t: 65.4, S: 1, F: [960, 440] },
+  ];
+  return t => {
+    world.cam(keys, t);
+    const k = eout(prog(t, 61.85, .4)), out = ease(prog(t, 64.45, .25));
+    win.pose(clamp(k * 1.3) * (1 - out), lerp(.95, 1, k) * lerp(1, .97, out));
+    win.show(t, [[0, L0], [62.75, La, .06], [62.98, Lap, .06], [63.2, Lapi, .06]]);
+    caps(t); enter(t);
+    const kt = eout(prog(t, 64.65, .45));
+    term.el.style.opacity = kt; term.el.style.transform = `translateY(${(1 - kt) * 24}px) scale(${lerp(.97, 1, kt)})`;
+    term.render(t);
+  };
+});
+
+// 11. The shortcut (66.5–76 s): pick a colour, More icons…, type "rocket", choose it, Create, and it lands on the desktop.
+scene(66.5, 76, stage => {
+  const world = World(stage, [1920, 880]);
+  const desk = Desktop(world.el, [['folder', 'Projects'], ['doc', 'Notes']]);
+  const S0 = 'shortcut:dark', SP = 'shortcut-dot-picked:dark', SM = 'shortcut-more-hover:dark', SR = 'shortcut-rocket:dark', SC = 'shortcut-create-hover:dark';
+  const dlg = Win(world.el, [S0, SP, SM, SR, SC], 1080, 28, 1.05);
+  const dot = dlg.rect(S0, 'Terracotta');
+  const ring = dlg.box([dot[0] - 3, dot[1] - 3, dot[2] + 6, dot[3] + 6], { borderRadius: '50%', boxShadow: '0 0 0 2px rgba(255,255,255,.35)' });
+  const Pk = ['picker:dark', 'picker-r:dark', 'picker-ro:dark', 'picker-rock:dark', 'picker-rocket:dark', 'picker-rocket-chosen:dark'];
+  const pk = Win(world.el, Pk, 1100, 96, 1.05);
+  const cx = k => pk.rect(k, 'caret');
+  const cy = cx(Pk[2])[1];
+  // "roc" and "rocke" have no frames: the next frame's text, revealed up to where the letter ends.
+  const pRoc = pk.patch(Pk[3], [cx(Pk[2])[0] - .4, cy - 3, 7.0, 25]);
+  const pRocke = pk.patch(Pk[4], [cx(Pk[3])[0] - .4, cy - 3, 7.8, 25]);
+  const caret = pk.box([0, cy, 1, 18.6], { background: '#e8e8e8' });
+  const rocket = pk.rect(Pk[5], 'Rocket');
+  const rocketHover = pk.box(rocket, Object.assign({}, HOVER_DARK, { borderRadius: '6px' }));
+  const choose = pk.rect(Pk[5], 'ChooseButton');
+  const chooseHover = pk.box(choose, HOVER_ACCENT);
+  const TT = [69.55, 69.73, 69.9, 70.06, 70.24, 70.42];   // r o c k e t
+  const icon = el('div', 'dicon newicon', desk.el, `<div class="dimg"><img src="${FRAMES_DIR}shortcut-ico-256.png" width="76" height="76" alt=""></div><div>Claude · work · api</div>`,
+    { left: '34px', top: '330px' });
+  const cur = Cursor(world.el, [820, 640], [
+    [66.85, .75, dlg.at(S0, dot, .55, .6)],
+    [68.0, .45, dlg.at(SP, 'More icons', .4, .6)],
+    [70.55, .4, pk.at(Pk[5], rocket, .55, .6)],
+    [71.1, .45, pk.at(Pk[5], choose, .45, .6)],
+    [72.25, .6, dlg.at(SR, 'CreateButton', .45, .6)],
+    [73.4, .7, [430, 560]],
+    [74.55, .8, [122, 398]],
+  ], [67.85, 68.75, 70.95, 71.75, 73.15], [66.6, 76.2]);
+  const Fd = dlg.at(S0, [190, 540, 0, 0]), Fp = pk.at(Pk[0], [280, 170, 0, 0]), Fc = dlg.at(SR, [330, 600, 0, 0]);
+  const keys = [
+    { t: 66.5, S: 1, F: [960, 440] },
+    { t: 66.8, S: 1, F: [960, 440] },
+    { t: 67.6, S: 1.5, F: Fd, P: [900, 430] },
+    { t: 68.75, S: 1.5, F: Fd, P: [900, 430] },
+    { t: 69.45, S: 1.55, F: Fp, P: [960, 410] },
+    { t: 71.85, S: 1.55, F: Fp, P: [960, 410] },
+    { t: 72.55, S: 1.3, F: Fc, P: [1000, 430] },
+    { t: 73.25, S: 1.3, F: Fc, P: [1000, 430] },
+    { t: 74.1, S: 1, F: [960, 440] },
+    { t: 74.4, S: 1, F: [960, 440] },
+    { t: 75.9, S: 1.25, F: [0, 300], P: [0, 300] },
+  ];
+  return t => {
+    world.cam(keys, t);
+    const k = eout(prog(t, 66.5, .45)), gone = ease(prog(t, 73.3, .3));
+    dlg.show(t, [[0, S0], [67.9, SP], [68.45, SM, .1], [68.95, SP, .1], [72.0, SR, .25], [72.82, SC, .1]]);
+    dlg.pose(k * (1 - gone), lerp(.97, 1, k) * lerp(1, .94, gone));
+    ring.style.opacity = hov(t, 67.6, 67.85) * (t < 68.1 ? 1 : 0);
+    const kin = eout(prog(t, 68.9, .3)), kout = ease(prog(t, 71.85, .22));
+    const n = TT.filter(x => t >= x).length;
+    pk.show(t, [[0, Pk[0]], [TT[0], Pk[1], .05], [TT[1], Pk[2], .05], [TT[3], Pk[3], .05], [TT[5], Pk[4], .05], [70.98, Pk[5], .1]]);
+    pk.pose(kin * (1 - kout), lerp(.96, 1, kin) * lerp(1, .97, kout));
+    pRoc.style.opacity = n === 3 ? 1 : 0;
+    pRocke.style.opacity = n === 5 ? 1 : 0;
+    caret.style.opacity = n === 3 || n === 5 ? 1 : 0;
+    caret.style.left = px(n === 3 ? cx(Pk[2])[0] + 6.6 : cx(Pk[3])[0] + 7.4);
+    rocketHover.style.opacity = hov(t, 70.85, 70.95) * (t < 71.0 ? 1 : 0);
+    chooseHover.style.opacity = hov(t, 71.5, 71.75);
+    // The icon drops onto the desktop and settles.
+    const drop = prog(t, 73.55, .55);
+    icon.style.opacity = clamp(drop * 3);
+    icon.style.transform = `translateY(${(1 - back(drop)) * -60}px) scale(${lerp(.6, 1, back(drop))})`;
+    icon.style.background = `rgba(255,255,255,${(t > 73.6 ? .12 * (1 - prog(t, 74.2, .8)) : 0) + .1 * prog(t, 75.25, .12)})`;
+    cur.update(t);
+  };
+}, { full: true });
+
+// 12. Resume (76–82 s): the terminal scene from the first cut, 23 s later.
+scene(76, 82, stage => {
   const term = Term(stage, { title: 'Claude · work', color: '#8FC1F0', x: 210, y: 190, w: 1500, h: 470, font: 31 });
-  term.line(P(53.2), T(53.45, 'cr start work --previous ask', 16))
-    .line(O(55.65, 'Last conversation here: 2 hours ago — "fix the login redirect bug"', 'hi'))
-    .line(O(56.0, 'Resume it? [Y/n] ', 'hi'), T(56.75, 'Y', 10))
-    .line(O(57.25, 'Starting Claude as work in C:\\src\\api. Resuming your conversation from 2 hours ago. This can take a few seconds...'));
+  term.line(P(76.2), T(76.45, 'cr start work --previous ask', 16))
+    .line(O(78.65, 'Last conversation here: 2 hours ago — "fix the login redirect bug"', 'hi'))
+    .line(O(79.0, 'Resume it? [Y/n] ', 'hi'), T(79.75, 'Y', 10))
+    .line(O(80.25, 'Starting Claude as work in C:\\src\\api. Resuming your conversation from 2 hours ago. This can take a few seconds...'));
   return t => {
     term.render(t);
-    const k = eout(prog(t, 53, .5));
+    const k = eout(prog(t, 76, .5));
     term.el.style.transform = `translateY(${(1 - k) * 30}px)`;
   };
 });
 
-// 9. Launcher (59–67 s)
-scene(59, 67, stage => {
-  const keysEl = el('div', 'keys', stage);
-  const caps = [['Ctrl', 230], ['Alt', 200], ['C', 170]].map(([n, w], i) => {
-    if (i) el('div', 'plus', keysEl, '+');
-    return el('div', 'key', keysEl, n, { width: px(w) });
-  });
-  const shot = Shot(stage, 'launcher.png', 964, 677);
-  const company = [278, 108, 943, 176], api = [278, 244, 943, 312];
-  return t => {
-    const kin = back(prog(t, 59.15, .55));
-    const up = ease(prog(t, 61.0, .65));
-    const sc = lerp(.6, 1, kin) * lerp(1, .5, up);
-    keysEl.style.opacity = clamp(prog(t, 59.15, .3));
-    keysEl.style.transform = `translate(-50%, ${lerp(380, 112, up) - 75}px) scale(${sc})`;
-    caps.forEach((c, i) => {
-      const down = prog(t, 59.85 + i * .22, .08) * (1 - prog(t, 60.85, .1));
-      c.style.transform = `translateY(${down * 10}px)`;
-      c.style.boxShadow = `0 ${lerp(12, 2, down)}px 0 #120d0c, 0 ${lerp(22, 6, down)}px 34px #000a` +
-        (down > 0 ? `, 0 0 ${30 * down}px rgba(232,145,111,${.5 * down})` : '');
-      c.style.borderColor = down > .5 ? '#E8916F' : '#ffffff22';
-      c.style.color = down > .5 ? '#ffd2bf' : '#f4ece8';
-    });
-    const k = eout(prog(t, 61.25, .6));
-    shot.set(lerp(.72, .9, k) + .03 * prog(t, 61.85, 5.15), [482, 338], [960, 520], k);
-    const a = ease(prog(t, 62.3, .45));
-    shot.spot(rectLerp(company, api, prog(t, 63.4, .55)), a, .4);
-  };
-});
-
-// 10. Move a conversation (67–73 s)
-scene(67, 73, stage => {
-  const shot = Shot(stage, 'conversations.png', 1294, 767);
+// 13. Conversations (82–87.5 s): hover a row, pick it, Continue, and it carries on as another profile.
+scene(82, 87.5, stage => {
+  const world = World(stage);
+  const C = 'conversations:dark', RH = 'conversations-row-hover:dark', CH = 'conversations-continue-hover:dark';
+  const win = Win(world.el, [C, RH, CH], ...MW);
+  const ROW = [261.5, 232.5, 669, 32.5];   // "Yesterday 21:15 · work · C:\src\api" (rows are not in the manifest)
+  const cont = win.rect(CH, 'Continue'), contAs = win.rect(C, 'Continue as');
+  const x0 = contAs[0] - 4, x1 = cont[0] + cont[2] + 4;
+  const unhover = win.patch(RH, [x0, cont[1] - 3, x1 - x0, cont[3] + 6]);
+  const term = Term(world.el, { title: 'Claude · personal', color: '#F0B8A2', x: 300, y: 240, w: 1260, h: 330, font: 26 });
+  term.el.style.background = '#0e0c0b';
+  term.line(O(84.75, 'Continuing "Why does the health check time out behind the proxy?" as personal in C:\\src\\api...'))
+    .line(O(85.4, ' '))
+    .line(O(85.5, '✻ Welcome back! Picking up where work left off.', 'hi'));
+  const cur = Cursor(world.el, [1500, 300], [
+    [82.25, .7, win.at(C, ROW, .62, .55)],
+    [83.45, .65, win.at(CH, 'Continue', .45, .55)],
+  ], [83.25, 84.4], [82.1, 87.1]);
+  const F = win.at(C, [700, 420, 0, 0]);
   const keys = [
-    { t: 67, S: .78, F: [647, 383], P: [960, 450] },
-    { t: 68.7, S: .82, F: [647, 383], P: [960, 450] },
-    { t: 70.1, S: 1.15, F: [450, 500], P: [800, 470] },
-    { t: 73, S: 1.18, F: [450, 500], P: [800, 470] },
+    { t: 82, S: 1, F: [960, 440] },
+    { t: 83.3, S: 1, F: [960, 440] },
+    { t: 84.15, S: 1.25, F },
+    { t: 84.6, S: 1.25, F },
+    { t: 85.5, S: 1, F: [960, 440] },
   ];
-  const row = [22, 142, 1272, 171], cont = [18, 704, 548, 748];
   return t => {
-    shot.cam(keys, t);
-    shot.spot(rectLerp(row, cont, prog(t, 68.9, 1.2)), ease(prog(t, 67.9, .45)), .45);
+    world.cam(keys, t);
+    win.pose(1, lerp(.98, 1, eout(prog(t, 82, .5))));
+    win.show(t, [[0, C], [82.95, RH, .1], [83.3, CH, .15]]);
+    unhover.style.opacity = t < 83.3 ? 0 : 1 - prog(t, 84.08, .1);
+    const kt = eout(prog(t, 84.55, .45));
+    term.el.style.opacity = kt; term.el.style.transform = `translateY(${(1 - kt) * 24}px) scale(${lerp(.97, 1, kt)})`;
+    term.render(t);
+    cur.update(t);
   };
 });
 
-// 11. End card (73–80 s)
-scene(73, 80, stage => {
+// 14. End card (87.5–94.5 s).
+scene(87.5, 94.5, stage => {
   const brand = el('div', 'brand abs', stage, `<span class="logo">${LOGO(150)}</span><h1 style="font-size:124px">clauderoo</h1>`,
     { left: 0, right: 0, top: px(210) });
   const l1 = el('div', 'abs', stage, 'Free · open source · MIT · Windows 10/11',
@@ -452,9 +895,9 @@ scene(73, 80, stage => {
     `<span class="cmdchip">cr init</span> <span class="accent">→</span> <span class="cmdchip">cr add work</span>`,
     { left: 0, right: 0, top: px(650), display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '22px', fontSize: px(36) });
   return t => {
-    const k = back(prog(t, 73.1, .6));
-    brand.style.opacity = clamp(prog(t, 73.1, .35)); brand.style.transform = `scale(${lerp(.85, 1, k)})`;
-    [[l1, 73.7], [l2, 74.2], [l3, 74.8]].forEach(([e, at]) => {
+    const k = back(prog(t, 87.6, .6));
+    brand.style.opacity = clamp(prog(t, 87.6, .35)); brand.style.transform = `scale(${lerp(.85, 1, k)})`;
+    [[l1, 88.2], [l2, 88.7], [l3, 89.3]].forEach(([e, at]) => {
       const kk = eout(prog(t, at, .5)); e.style.opacity = kk; e.style.transform = `translateY(${(1 - kk) * 20}px)`;
     });
   };

@@ -35,26 +35,6 @@ public class McpRegistrationTests
         Commands.Run(["mcp", "install"], o, new StringWriter(), pm, _ => 0, _ => 0, clipboard: _ => true);
         Assert.Contains(McpRegistration.Command(), o.ToString());
         Assert.Contains(McpRegistration.Explanation, o.ToString());
-
-        using var dlg = new UseFromClaudeDialog(McpRegistration.Command(), _ => true);
-        Assert.Equal(McpRegistration.Command(), dlg.CommandText);
-        Assert.Contains(McpRegistration.Explanation, dlg.ExplanationText);
-    }
-
-    [Fact]
-    public void Dialog_Copy_UsesClipboard_FailureIsShown()
-    {
-        string? copied = null;
-        using (var dlg = new UseFromClaudeDialog("cmd text", s => { copied = s; return true; }))
-        {
-            dlg.Copy();
-            Assert.Equal("cmd text", copied);
-            Assert.Contains("Copied", dlg.StatusText);
-        }
-        using (var dlg = new UseFromClaudeDialog("cmd text", _ => false))
-        {
-            dlg.Copy();
-            Assert.Contains("couldn't", dlg.StatusText, StringComparison.OrdinalIgnoreCase);
-        }
+        // The window shows the same text: see SmallDialogTests.UseFromClaude_ShowsTheSameCommandAsTheCli.
     }
 }

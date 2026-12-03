@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **More icons…** in the Desktop shortcut dialog: a searchable picker of every Fluent icon. The chosen icon becomes the shortcut's picture, in the colour you picked.
+
+### Changed
+- **A new look.** Light and dark themes (System, Light, Dark in Settings), a tray flyout on left click, and one window for profiles, folders, conversations, auto-switch and settings.
+- **Polish throughout.** One set of Fluent icons, one spacing and type scale, readable contrast in both themes and in high contrast, a visible keyboard focus ring, and one dialog layout with the main action on the right. Destructive confirmations name their action (**Remove**, **Delete**), and Remove can be undone from the result line.
+- The README and docs screenshots show the new windows in both themes, on a transparent background with a soft shadow, and include the icon picker and the dark right-click menu.
+
 ## [0.9.0] - 2026-12-02
 
 ### Added

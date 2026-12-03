@@ -7,6 +7,8 @@
     <RootNamespace>Clauderoo.Tray</RootNamespace>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- New windows are WPF (WPF-UI), hosted in the WinForms tray: see Wpf/WpfHost.cs. -->
+    <UseWPF>true</UseWPF>
     <ApplicationIcon>Icons\app.ico</ApplicationIcon>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
@@ -22,6 +24,17 @@
     <InternalsVisibleTo Include="Clauderoo.Core.Tests" />
     <!-- tools/Screenshots renders the windows for the README. -->
     <InternalsVisibleTo Include="Screenshots" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- UseWPF drops these two from the implicit usings (WPF has its own Path and friends); the WinForms code needs them.
+         No System.Windows namespace is imported globally: WPF files use explicit usings or aliases. -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
   </ItemGroup>
 
   <ItemGroup>

@@ -29,4 +29,7 @@ public partial class ProfileManager
 
     /// <summary>Saves the tray's folder-launcher hotkey: null removes it (the default applies), "" turns it off.</summary>
     public void SetLauncherHotkey(string? value) => ConfigStore.Update(paths, c => { c.LauncherHotkey = value; });
+
+    /// <summary>Saves the tray's theme ("light" or "dark"); null removes it (System: follow Windows).</summary>
+    public void SetTheme(string? value) => ConfigStore.Update(paths, c => { c.Theme = value; });
 }

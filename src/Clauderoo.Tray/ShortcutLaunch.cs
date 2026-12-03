@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Clauderoo.Core;
+using ThemedMessage = Clauderoo.Tray.Themed.Message;
 
 namespace Clauderoo.Tray;
 
@@ -55,7 +56,11 @@ internal static class ShortcutLaunch
 
     /// <summary>Production entry point: clauderoo.exe hidden, pipes drained.</summary>
     internal static int RunHidden(string[] args) => Run(args, RunCliHidden,
-        s => MessageBox.Show(s, "clauderoo", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+        s =>
+        {
+            Program.StartWpf(ClauderooPaths.ForCurrentUser()); // the saved theme, as the tray's windows have it
+            ThemedMessage.Show(null, s, "clauderoo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+        });
 
     /// <summary>Runs the CLI (clauderoo.exe) hidden; shared by desktop shortcuts and the folder launcher.</summary>
     internal static (int Code, string Err) RunCliHidden(IReadOnlyList<string> cliArgs) =>

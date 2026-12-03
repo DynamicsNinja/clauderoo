@@ -78,15 +78,21 @@ public class TrayTextTests
         using var menu = new ContextMenuStrip();
         var state = new TrayMenuState([Login("work", "w@example.com", isDefault: true)], [],
             new Dictionary<string, int>(), false);
-        TrayMenu.Build(menu, state, new TrayMenuActions { StartIsolated = n => started = n });
+        TrayMenu.BuildShort(menu, state, new TrayMenuActions { StartIsolated = n => started = n });
 
-        var profile = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text!.StartsWith("work"));
-        var sub = profile.DropDownItems.OfType<ToolStripMenuItem>().ToList();
-        var iso = Assert.Single(sub, i => i.Text == "Start &isolated session");
-        Assert.Equal(1, sub.FindIndex(i => i == iso)); // right after "Start session"
+        // The short menu: right after "Start work", for the default.
+        var items = menu.Items.OfType<ToolStripMenuItem>().ToList();
+        var iso = Assert.Single(items, i => i.Text == "Start &isolated session");
+        Assert.Equal("&Start work", items[items.IndexOf(iso) - 1].Text);
         Assert.False(string.IsNullOrEmpty(iso.ToolTipText));
         iso.PerformClick();
         Assert.Equal("work", started);
+        // Each profile's own: the flyout tile's menu, right after "Start session".
+        var m = TrayFlyoutModel.From(state, new TrayMenuActions { StartIsolated = n => started = "tile " + n });
+        var tileMenu = m.TileMenu(m.Tiles.Single(t => t.Name == "work"));
+        Assert.Equal("Start &isolated session", tileMenu[1].Text);
+        tileMenu[1].Run!();
+        Assert.Equal("tile work", started);
     }
 
     [Fact]
@@ -105,8 +111,8 @@ public class TrayTextTests
     public void Tooltip_ThreeLines()
     {
         var t = TrayText.Tooltip(Vertex("work", "acme-prod"), 2, 1);
-        Assert.Equal("clauderoo — double-click starts work\nGoogle Vertex AI · acme-prod\n⚠ 2 problems · ● 1 session running", t);
-        Assert.Equal("clauderoo — double-click starts work\nGoogle Vertex AI · acme-prod\nNo problems",
+        Assert.Equal("clauderoo — default: work\nGoogle Vertex AI · acme-prod\n⚠ 2 problems · ● 1 session running", t);
+        Assert.Equal("clauderoo — default: work\nGoogle Vertex AI · acme-prod\nNo problems",
             TrayText.Tooltip(Vertex("work", "acme-prod"), 0, 0));
     }
 
@@ -132,7 +138,7 @@ public class TrayTextTests
     {
         var t = TrayText.Tooltip(Login("a-rather-long-profile-name-for-work", new string('e', 80) + "@example.com"), 4, 2);
         Assert.EndsWith("⚠ 4 problems · ● 2 sessions running", t);
-        Assert.StartsWith("clauderoo — double-click starts a-rather-long-profile-name-for-work\n", t);
+        Assert.StartsWith("clauderoo — default: a-rather-long-profile-name-for-work\n", t);
     }
 
     [Fact]
@@ -252,9 +258,10 @@ public class TrayTextTests
             TrayText.PlainError(new System.ComponentModel.Win32Exception("The system cannot find the file specified")));
 
     [Fact]
-    public void ProfilesForm_ProblemTitles_PlainAndDistinct()
+    public void ProblemTitles_PlainAndDistinct()
     {
-        var titles = ProfilesForm.ProblemTitles([
+        // Ported from ProfilesForm_ProblemTitles_PlainAndDistinct: the pages' result lines share it now.
+        var titles = TrayText.ProblemTitles([
             "work: skills is a real folder, not shared (run 'clauderoo share work skills')",
             "work: skills is a real folder, not shared (run 'clauderoo share work skills')",
         ]);
@@ -346,21 +353,6 @@ public class TrayTextTests
             TrayText.NoTargetBalloon("personal is at 92% of its 5-hour limit.", "personal"));
 
     [Fact]
-    public void AutoSwitchMenu_LabelShowsThreshold()
-    {
-        Assert.Equal("&Auto-switch at 90% usage", TrayText.AutoSwitchMenu(null));
-        Assert.Equal("&Auto-switch at 85% usage", TrayText.AutoSwitchMenu(new AutoSwitchSettings { Threshold = 85 }));
-    }
-
-    [Fact]
-    public void AutoSwitchToggled_Text()
-    {
-        Assert.Equal("Auto-switch is on. When the default profile reaches 85% of a limit, new terminals use another profile with room.",
-            TrayText.AutoSwitchToggled(new AutoSwitchSettings { Enabled = true, Threshold = 85 }));
-        Assert.Equal("Auto-switch is off.", TrayText.AutoSwitchToggled(new AutoSwitchSettings { Threshold = 85 }));
-    }
-
-    [Fact]
     public void WarnThreshold_IsTheAutoSwitchThreshold_OnlyWhenOn()
     {
         Assert.Equal(70, TrayText.WarnThreshold(null));
@@ -396,27 +388,6 @@ public class TrayTextTests
     }
 
     [Fact]
-    public void AutoSwitchOrder_Items_ListedFirstThenTheRest()
-    {
-        var items = AutoSwitchOrder.Items(["work", "gone", "api"],
-            [("personal", Providers.Login), ("api", Providers.ApiKey), ("work", Providers.Login), ("vx", Providers.Vertex)]);
-        Assert.Equal([("work", true), ("api", true), ("personal", false), ("vx", false)], items);
-        Assert.Equal(["work", "api"], AutoSwitchOrder.ToOrder(items));
-        Assert.Empty(AutoSwitchOrder.ToOrder([("personal", false)]));
-    }
-
-    [Fact]
-    public void AutoSwitchOrder_Move()
-    {
-        var items = new List<(string, bool)> { ("a", true), ("b", false), ("c", true) };
-        Assert.Equal(0, AutoSwitchOrder.Move(items, 1, -1));
-        Assert.Equal([("b", false), ("a", true), ("c", true)], items);
-        Assert.Equal(0, AutoSwitchOrder.Move(items, 0, -1)); // already first: unchanged
-        Assert.Equal(2, AutoSwitchOrder.Move(items, 1, +1));
-        Assert.Equal([("b", false), ("c", true), ("a", true)], items);
-    }
-
-    [Fact]
     public void TokenProfile_UsageNotTracked_InTrayAndWindow()
     {
         var token = new ProfileInfo("ci", false, false, null, [], @"C:\x\ci", Providers.Token);
@@ -431,15 +402,16 @@ public class TrayTextTests
         // A reading stored under its name (say, from before it became a token profile) isn't shown.
         var now = DateTimeOffset.Now;
         var stale = Usage(now, W("5h", 42));
-        using var menu = new ContextMenuStrip();
         var state = new TrayMenuState([Login("work", "w@example.com", isDefault: true), token], [],
             new Dictionary<string, int>(), false,
             Usage: new Dictionary<string, UsageReading> { ["ci"] = stale with { Profile = "ci" } }, Now: now);
-        TrayMenu.Build(menu, state, new TrayMenuActions());
-        var item = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text!.StartsWith("ci"));
-        Assert.DoesNotContain("42%", item.Text);
-        var rows = item.DropDownItems.OfType<ToolStripMenuItem>().Where(i => !i.Enabled).Select(i => i.Text).ToList();
+        // The flyout's tile (the old menu's profile item): no percentages, and its details say why.
+        var tile = TrayFlyoutModel.From(state).Tiles.Single(t => t.Name == "ci");
+        Assert.Null(tile.FiveHour);
+        Assert.Null(tile.SevenDay);
+        Assert.DoesNotContain("42%", tile.Subline);
+        var rows = tile.Details!.Split('\n');
         Assert.Contains("Usage isn't tracked for Claude token.", rows);
-        Assert.DoesNotContain(rows, r => r!.Contains("42%"));
+        Assert.DoesNotContain(rows, r => r.Contains("42%"));
     }
 }

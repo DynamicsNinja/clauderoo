@@ -3,3 +3,6 @@ obj/
 publish/
 .superpowers/
 .claude/
+
+# Promo state frames (tools/Screenshots --promo)
+tools/promo-video/frames/

@@ -46,13 +46,21 @@ public sealed class LauncherState
     /// <summary>Records a launch of <paramref name="dir"/>, under its normalized path (the key Rows looks up).</summary>
     public void MarkUsed(string dir, DateTimeOffset when) => LastUsed[LauncherModel.Key(dir)] = when.ToUniversalTime();
 
+    /// <summary>
+    /// Writes the state. LastUsed is merged with the file on disk, keeping the later time for each folder and never
+    /// dropping one, so two writers (the launcher window and the tray flyout, each loaded earlier) don't lose each
+    /// other's launches. Filter, Previous and the size are this state's (the last writer wins).
+    /// </summary>
     public void Save(ClauderooPaths p)
     {
         Directory.CreateDirectory(p.Root);
+        var merged = Load(p).LastUsed.ToDictionary(kv => kv.Key, kv => kv.Value.ToUniversalTime(), StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, when) in LastUsed)
+            if (!merged.TryGetValue(key, out var have) || have < when.ToUniversalTime()) merged[key] = when.ToUniversalTime();
         var copy = new LauncherState
         {
             Filter = Filter, Previous = Previous, Width = Width, Height = Height,
-            LastUsed = LastUsed.ToDictionary(kv => kv.Key, kv => kv.Value.ToUniversalTime(), StringComparer.OrdinalIgnoreCase),
+            LastUsed = merged,
         };
         AtomicFile.WriteAllText(p.LauncherFile, JsonSerializer.Serialize(copy, Json));
     }

@@ -25,16 +25,32 @@ static class Program
         if (!createdNew && restarted && WaitFor(mutex, TimeSpan.FromMinutes(10))) createdNew = true;
         if (!createdNew)
         {
-            // The tray is already running: ask it to open the Profiles window.
+            // The tray is already running: ask it to open the main window on a profile.
             if (manage) ManageSignal.Send();
             return 0;
         }
 
         Clauderoo.Core.AppLog.Start(Clauderoo.Core.ClauderooPaths.ForCurrentUser(), "tray");
         ApplicationConfiguration.Initialize();
-        using var context = new TrayContext(openProfiles: manage);
+        StartWpf(Clauderoo.Core.ClauderooPaths.ForCurrentUser());
+        // Not `using`: Application.Run disposes the context when its thread exits (Quit, or Application.Exit).
+        var context = new TrayContext(openProfiles: manage);
         Application.Run(context);
         return 0;
+    }
+
+    /// <summary>
+    /// The saved theme, for the WPF side (see WpfHost). WPF itself isn't started here: it starts on the first
+    /// WpfHost.ShowModeless or ShowDialog, so it adds nothing to the tray's start (see the gate,
+    /// docs/superpowers/plans/2026-12-02-modern-ui-gate.md). A failure is logged and the tray carries on.
+    /// </summary>
+    internal static void StartWpf(Clauderoo.Core.ClauderooPaths paths)
+    {
+        string? theme = null;
+        try { theme = Clauderoo.Core.ConfigStore.Load(paths)?.Theme; }
+        catch (Exception e) when (e is Clauderoo.Core.ClauderooException or IOException or UnauthorizedAccessException) { /* System */ }
+        try { ThemeService.Apply(ThemeService.Parse(theme)); }
+        catch (Exception e) { Clauderoo.Core.AppLog.Warn($"Tray: setting the WPF theme failed: {e.GetType().Name}: {e.Message}"); }
     }
 
     private static bool WaitFor(Mutex mutex, TimeSpan timeout)

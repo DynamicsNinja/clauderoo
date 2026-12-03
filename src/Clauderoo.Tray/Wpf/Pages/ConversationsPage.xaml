@@ -1,0 +1,113 @@
+<!-- The Conversations page (mockup S.conv): search and the profile filter on top, the table (with an empty state on
+     it), then "Continue as" and Continue on the right. The count and what a Continue did show in the shell's footer, as
+     every page's result (B-21). Read-only, so never dirty. -->
+<UserControl x:Class="Clauderoo.Tray.ConversationsPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Clauderoo.Tray"
+             Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/clauderoow;component/Wpf/Themes/TableList.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- No intro line here: the shell's subline under the page's name says it (A-21, MainShellModel.AppPageSubline). -->
+
+        <!-- Search and the profile filter (A-22): the shared search field says what it searches; "All profiles" names
+             the filter. Their access keys (Alt+S, Alt+P) stay on labels of no width: no visible label is needed, and Narrator still
+             reads the box's name. -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+            <Label Content="_Search" Target="{Binding ElementName=SearchBox}" Width="0" Padding="0" Margin="0" />
+            <Label Content="_Profile" Target="{Binding ElementName=FilterBox}" Width="0" Padding="0" Margin="0" />
+            <TextBox x:Name="SearchBox" Style="{StaticResource SearchField}" Tag="Search prompts and folders" Width="260"
+                     AutomationProperties.Name="Search conversations" AutomationProperties.AcceleratorKey="Alt+S"
+                     TextChanged="OnSearchChanged" KeyDown="OnEnterContinues" />
+            <ComboBox x:Name="FilterBox" Width="160" Margin="{StaticResource ButtonGap}" AutomationProperties.Name="Profile filter"
+                      AutomationProperties.AcceleratorKey="Alt+P" SelectionChanged="OnFilterChanged" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="4">
+          <Grid>
+            <ListView x:Name="List" SelectionMode="Single" AutomationProperties.Name="Conversations"
+                      Style="{StaticResource TableList}" SizeChanged="OnListSizeChanged"
+                      SelectionChanged="OnSelectionChanged" MouseDoubleClick="OnDoubleClick" KeyDown="OnEnterContinues">
+                <ListView.View>
+                    <GridView ColumnHeaderContainerStyle="{StaticResource TableHeader}">
+                        <GridViewColumn Header="When" Width="130">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Style="{StaticResource RowMonoSub}" Text="{Binding When}" />
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="Profile" Width="95">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Profile}" />
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="Folder" Width="200">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Style="{StaticResource RowMonoSub}" Text="{Binding Folder}" TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding Folder}" />
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="First prompt" Width="200">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Prompt}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Prompt}" />
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                    </GridView>
+                </ListView.View>
+            </ListView>
+
+            <!-- No conversations, or none that match (A-23): on the table, where the eye lands, not under it. -->
+            <StackPanel x:Name="EmptyState" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Margin="24" MaxWidth="360">
+                <!-- What's missing at a glance: no conversations yet (History, as the page's icon), or no match (Search). -->
+                <local:DecorativeSymbol x:Name="EmptyIcon" Symbol="History24" Style="{StaticResource Icon}"
+                                        FontSize="{StaticResource IconSizeLarge}" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                <TextBlock x:Name="EmptyTitle" Style="{StaticResource CardTitle}" HorizontalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" />
+                <TextBlock x:Name="EmptyDetail" Style="{StaticResource Caption}" HorizontalAlignment="Center" TextAlignment="Center"
+                           Margin="0,4,0,0" />
+                <Button x:Name="ClearSearchButton" Style="{StaticResource SubtleButton}" Content="C_lear search"
+                        HorizontalAlignment="Center" Margin="0,12,0,0" Click="OnClearSearch" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- "Continue as" and Continue on the right (A-25), in that order for Tab. The count and the outcome of a Continue
+             are the shell footer's (SetStatus). -->
+        <StackPanel x:Name="ContinueRow" Grid.Row="2" Margin="0,12,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Label Content="Continue _as" Target="{Binding ElementName=AsBox}" Style="{StaticResource InlineLabel}" />
+            <ComboBox x:Name="AsBox" Width="200" DisplayMemberPath="Label"
+                      AutomationProperties.Name="Continue as" SelectionChanged="OnAsChanged" />
+            <Button x:Name="GoButton" Style="{StaticResource PrimaryButton}" Margin="{StaticResource ButtonGap}"
+                    IsEnabled="False" Click="OnGo" AutomationProperties.Name="Continue" ToolTip="Continue (Enter)">
+                <StackPanel Orientation="Horizontal">
+                    <AccessText Text="_Continue" VerticalAlignment="Center" />
+                    <!-- The Enter symbol sits on the text's centre line; the ↵ character doesn't. -->
+                    <Border Style="{StaticResource KeyChip}">
+                        <local:DecorativeSymbol Style="{StaticResource EnterKey}" />
+                    </Border>
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Grid>
+</UserControl>

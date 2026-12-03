@@ -19,7 +19,7 @@ Every profile except home can sign in its own way:
 
 The home profile always uses its own Claude login.
 
-You can pick the provider and edit environment variables in the manager window (`cr manage`, or **Manage profiles…** in the tray). From the command line:
+You can pick the provider and edit environment variables in the main window (`cr manage`, or **Manage** in the tray flyout). From the command line:
 
 ```powershell
 cr provider work vertex --project my-gcp-project --region us-east5 [--sonnet <model>] [--opus <model>] [--haiku <model>]
@@ -42,12 +42,15 @@ cr provider work token --new     # always ask for a new one
 cr forget work token             # delete the saved token (or `apikey`) for good
 ```
 
-Piping a value in (`... | cr provider work apikey`) replaces the saved one; empty input keeps it. Only the provider in use counts: a kept secret isn't handed to Claude, `cr apikey` doesn't print a kept key, and `cr status` and `cr check` don't warn about a kept token's age. Removing a profile deletes its saved key and token, kept or not. In the manager window, a saved key or token shows as "saved — leave empty to use it" when you pick its provider, and **Forget the saved key** (or token) deletes it.
+Piping a value in (`... | cr provider work apikey`) replaces the saved one; empty input keeps it. Only the provider in use counts: a kept secret isn't handed to Claude, `cr apikey` doesn't print a kept key, and `cr status` and `cr check` don't warn about a kept token's age. Removing a profile deletes its saved key and token, kept or not. In the main window, a saved key or token shows as "saved — leave empty to use it" when you pick its provider, and **Forget the saved key** (or token) deletes it.
 
 If you accept a model update from inside Claude (for example, moving Opus to a newer version), clauderoo saves the new model to the profile. It isn't reverted on the next sync.
 
 <p align="center">
-  <img src="images/profiles-vertex.png" width="640" alt="Profiles window with a Google Vertex AI profile selected: provider, project and region on the Account tab, with the optional model names unfolded"><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/main-vertex-dark.png">
+    <img src="images/main-vertex.png" width="683" alt="The main window with a Google Vertex AI profile selected: provider, project and region on the Account tab, and the optional model names folded away">
+  </picture><br>
   <em>A Vertex profile: project, region and models, a setup check, its folders and its own environment variables.</em>
 </p>
 
@@ -71,7 +74,7 @@ To hand a working Vertex profile to a colleague, see [Onboarding a colleague on 
 
 ## Check setup
 
-`cr check <vertex-profile>`, or the **Check setup** button in the manager, runs a read-only checklist and changes nothing:
+`cr check <vertex-profile>`, or the **Check setup** button on the Account tab, runs a read-only checklist and changes nothing:
 
 1. gcloud is installed.
 2. Google sign-in works for Claude. clauderoo gets an access token to prove it but never shows the token.
@@ -84,19 +87,22 @@ To hand a working Vertex profile to a colleague, see [Onboarding a colleague on 
 The checks run in parallel and the list updates as each one finishes. Each line is marked ✓ ok, ⚠ warning, ✗ failed or – skipped, with a hint on how to fix it. The exit code is 1 only if something failed.
 
 <p align="center">
-  <img src="images/check-setup-progress.png" width="560" alt="Check setup running on the Account tab, with each check filling in as it finishes">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/check-setup-progress-dark.png">
+    <img src="images/check-setup-progress.png" width="683" alt="Check setup running on the Account tab, with each check filling in as it finishes">
+  </picture>
 </p>
 
 ## Checking keys and tokens
 
-Without `--live`, `cr check` (and **Check setup** in the window) only says whether an API key or token is saved, and when it was saved. With `--live` (or **Include a live test** ticked next to **Check setup** in the window, which shows the results as the same checklist):
+Without `--live`, `cr check` (and **Check setup** on the Account tab) only says whether an API key or token is saved, and when it was saved. With `--live` (or **Include a live test** ticked next to **Check setup** on the Account tab, which shows the results as the same checklist):
 
 - **API key:** one authenticated request to the Anthropic API's models list (`GET /v1/models`), with a 10-second timeout. It uses no quota. A profile that sets `ANTHROPIC_BASE_URL` is tested against that address; the key is only sent over `https` (or plain `http` to this computer).
 - **Claude token:** a token from `claude setup-token` can only make model requests, so there's no free way to test it. clauderoo runs `claude -p` with the token, the Haiku model and a one-line prompt, which uses a few tokens of the account's quota.
 
-The key or token is never printed, logged or included in `--json` output; error text is scrubbed of it. The window's live check runs `clauderoo check <name> --live --json` without a console window and shows its rows, so the tray app itself never decrypts the secret.
+The key or token is never printed, logged or included in `--json` output; error text is scrubbed of it. The live check runs `clauderoo check <name> --live --json` without a console window and shows its rows, so the tray app itself never decrypts the secret.
 
-**Token expiry.** Claude tokens last one year. clauderoo records when each key and token was saved (in a small `.meta` file next to the encrypted secret; for secrets saved before this, the encrypted file's date is used). From 335 days after a token was saved, `cr status`, `cr check`, the tray's Problems list and the manager window warn that it expires soon, and after a year that it has probably expired. Change the warning point with `"tokenWarnAfterDays": <days>` in `%USERPROFILE%\.clauderoo\config.json`. clauderoo can't read a token's real expiry date, so the date is counted from when you saved it in clauderoo.
+**Token expiry.** Claude tokens last one year. clauderoo records when each key and token was saved (in a small `.meta` file next to the encrypted secret; for secrets saved before this, the encrypted file's date is used). From 335 days after a token was saved, `cr status`, `cr check`, the tray's Problems list and the main window warn that it expires soon, and after a year that it has probably expired. Change the warning point with `"tokenWarnAfterDays": <days>` in `%USERPROFILE%\.clauderoo\config.json`. clauderoo can't read a token's real expiry date, so the date is counted from when you saved it in clauderoo.
 
 ## Profiles that own their settings.json
 

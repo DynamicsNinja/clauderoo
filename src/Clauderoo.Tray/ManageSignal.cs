@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Clauderoo.Tray;
 
 // `clauderoow.exe --manage` while the tray is running: the new process sets a named event and exits;
-// the tray waits on it on a background thread and opens (or brings to front) the Profiles window.
+// the tray waits on it on a background thread and opens (or brings to front) the main window on a profile.
 static class ManageSignal
 {
     private const string EventName = @"Local\clauderoo-manage";

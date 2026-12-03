@@ -10,11 +10,18 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- The new windows are WPF: rendered by ShootWpf. -->
+    <UseWPF>true</UseWPF>
     <IsPackable>false</IsPackable>
     <AssemblyName>Screenshots</AssemblyName>
     <!-- The tray's ApplicationConfiguration is visible too (InternalsVisibleTo); both come from the same default settings. -->
     <NoWarn>$(NoWarn);CS0436</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- UseWPF drops it from the implicit usings, as in Clauderoo.Tray. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Clauderoo.Core\Clauderoo.Core.csproj" />

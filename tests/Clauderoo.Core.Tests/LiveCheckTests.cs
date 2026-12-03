@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Windows.Forms;
 using Clauderoo.Cli;
 using Clauderoo.Tray;
 
@@ -127,99 +126,6 @@ public class LiveCheckTests
 
     // ---------- the window ----------
 
-    private static void PumpUntil(Func<bool> done)
-    {
-        var until = DateTime.UtcNow.AddSeconds(20);
-        while (!done() && DateTime.UtcNow < until)
-        {
-            Application.DoEvents();
-            Thread.Sleep(10);
-        }
-        Assert.True(done(), "timed out");
-    }
-
-    [Fact]
-    public void Window_LiveCheckBox_OnlyForKeyAndTokenProfiles_WithItsNote()
-    {
-        var (pm, home, _) = Make();
-        using var _h = home;
-        pm.SetProvider("work", Providers.Token, token: Token);
-        using var form = new ProfilesForm(pm, _ => { });
-        form.Reload("work");
-        Assert.True(form.LiveCheckShownForTest);
-        Assert.False(form.LiveNoteShownForTest);
-        form.LiveCheckBoxForTest.Checked = true;
-        Assert.True(form.LiveNoteShownForTest);
-        Assert.Contains("tiny prompt", form.LiveNoteForTest.Text);
-        Assert.Contains("quota", form.LiveNoteForTest.Text);
-        form.SelectProviderForTest(Providers.ApiKey);
-        Assert.Contains("no quota", form.LiveNoteForTest.Text);
-        form.SelectProviderForTest(Providers.Login);
-        Assert.False(form.LiveCheckShownForTest);
-        Assert.False(form.LiveNoteShownForTest);
-        form.SelectProviderForTest(Providers.Vertex);
-        Assert.False(form.LiveCheckShownForTest);
-    }
-
-    [Fact]
-    public void Window_KeptSecret_SaysItWillBeUsed_AndOffersForget()
-    {
-        var (pm, home, _) = Make();
-        using var _h = home;
-        pm.SetProvider("work", Providers.ApiKey, apiKey: Key);
-        pm.SetProvider("work", Providers.Login);
-        using var form = new ProfilesForm(pm, _ => { });
-        form.Reload("work");
-        Assert.False(form.ForgetShownForTest); // login is selected
-        form.SelectProviderForTest(Providers.ApiKey);
-        Assert.Equal("", form.ApiKeyBoxForTest.Text); // never prefilled with the secret
-        Assert.Contains("leave empty to use it", form.ApiKeyBoxForTest.PlaceholderText);
-        Assert.True(form.ForgetShownForTest);
-        Assert.Equal("Forget the saved key", form.ForgetLinkForTest.Text);
-        form.SelectProviderForTest(Providers.Token); // no token saved
-        Assert.False(form.ForgetShownForTest);
-        Assert.DoesNotContain("leave empty", form.TokenBoxForTest.PlaceholderText);
-    }
-
-    [Fact]
-    public void Window_LiveCheck_RunsTheCli_AndShowsItsRows()
-    {
-        var (pm, home, tester) = Make();
-        using var _h = home;
-        pm.SetProvider("work", Providers.ApiKey, apiKey: Key);
-        tester.Result = (false, "HTTP 401: the key was rejected");
-        var seen = new List<ProcessStartInfo>();
-        using var form = new ProfilesForm(pm, _ => { });
-        _ = form.Handle; // BeginInvoke needs one
-        form.UseLiveCheckRunnerForTest(@"C:\x\clauderoo.exe", InProcess(pm, seen));
-        form.Reload("work");
-        form.LiveCheckBoxForTest.Checked = true;
-        form.RunCheckForTest();
-        PumpUntil(() => !form.CheckRunningForTest);
-
-        Assert.Equal(["check", "work", "--live", "--json"], Assert.Single(seen).ArgumentList);
-        var items = form.LastCheckItemsForTest("work")!;
-        Assert.Equal(["saved", "live"], items.Select(i => i.Key));
-        Assert.Equal(CheckStatus.Fail, items[1].Status);
-        Assert.Equal("1 problem found.", form.LastCheckMessageForTest("work"));
-        Assert.DoesNotContain(items, i => (i.Label + i.Hint + i.Detail).Contains(Key));
-    }
-
-    [Fact]
-    public void Window_CheckWithoutLive_StaysOffline()
-    {
-        var (pm, home, _) = Make();
-        using var _h = home;
-        pm.SetProvider("work", Providers.ApiKey, apiKey: Key);
-        var seen = new List<ProcessStartInfo>();
-        using var form = new ProfilesForm(pm, _ => { });
-        _ = form.Handle;
-        form.UseLiveCheckRunnerForTest(@"C:\x\clauderoo.exe", InProcess(pm, seen));
-        form.Reload("work");
-        form.RunCheckForTest();
-        PumpUntil(() => !form.CheckRunningForTest);
-        Assert.Empty(seen);
-        Assert.Null(form.LastCheckItemsForTest("work"));
-        Assert.Contains("not verified", form.LastCheckMessageForTest("work"));
-    }
+    // The window tests (Window_LiveCheckBox_…, Window_KeptSecret_…, Window_LiveCheck_RunsTheCli_…,
+    // Window_CheckWithoutLive_…) are AccountPageTests' now: the Account page runs the live check.
 }

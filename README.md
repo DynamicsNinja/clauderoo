@@ -47,8 +47,8 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 - **Folder mapping and launcher.** Map a folder to a profile and `cr start` there picks it without a name. Press Ctrl+Alt+C anywhere to open a mapped folder in a terminal or VS Code. [Folder launcher](docs/features.md#folder-launcher)
 - **Default profile.** Pick which profile a plain `claude` uses in new terminals.
 - **Import from a link.** `cr import https://…` downloads a team's shared profiles, shows what it will create and asks first. [Export and import](docs/commands.md#export-and-import)
-- **Tray app and profile manager.** Start sessions, switch the default and see problems at a glance (the tray icon shows a badge when something needs attention). Make desktop shortcuts for a folder, and rename, duplicate, export, import or restore profiles. [Profile manager](docs/features.md#profile-manager-window)
-- **Usage limits.** See each Claude-login profile's 5-hour and 7-day usage (and per-model limits) with `cr usage`, in the tray menu and in the profile manager. [Usage limits](docs/features.md#usage-limits)
+- **Tray app and main window.** Click the tray icon for a flyout to start sessions, switch the default and see problems at a glance (the icon shows a badge when something needs attention); right-click it for a short menu. One window, in a light or dark theme, holds your profiles, folders, conversations, auto-switch and settings. Make desktop shortcuts for a folder, and rename, duplicate, export, import or restore profiles. [Main window](docs/features.md#main-window)
+- **Usage limits.** See each Claude-login profile's 5-hour and 7-day usage (and per-model limits) with `cr usage`, in the tray flyout and in the main window. [Usage limits](docs/features.md#usage-limits)
 - **Auto-switch.** When the default profile nears a usage limit, new terminals move to another profile that has room. [Auto-switch](docs/features.md#auto-switch)
 - **Continue a conversation under another profile.** `cr resume <id> --as <profile>`, or pick one in the tray. [Sessions](docs/commands.md#sessions)
 - **Vertex setup check.** A read-only checklist covers gcloud, sign-in, IAM permission, leftover environment variables and a live test of each model. [Check setup](docs/providers.md#check-setup)
@@ -58,22 +58,34 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/images/profiles-window.png" width="640" alt="Profiles window with the home profile selected: a header with its account, usage bars and Start session, then Account, Folders and Sharing tabs; the list shows each profile's account and usage"><br>
-  <em>Profile manager: every profile at a glance, with the home profile's account, usage, plan and running sessions.</em>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-window-dark.png">
+    <img src="docs/images/main-window.png" width="683" alt="The main window on the home profile: the profile list and the app pages on the left, and on the right the profile's account, Start session and the ⋯ menu, usage bars for the 5-hour, 7-day and Opus windows, then the Account, Folders and Sharing tabs">
+  </picture><br>
+  <em>The main window: every profile at a glance, with its account, usage, plan and running sessions. Light or dark.</em>
 </p>
 
 <p align="center">
-  <img src="docs/images/tray-menu.png" width="640" alt="Tray menu with Start personal first, one line per profile with its account and usage, and the default profile's submenu open showing a running session and its limits"><br>
-  <em>Tray menu: one entry per profile, with its provider, account, usage, default marker and running sessions.</em>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-flyout-dark.png">
+    <img src="docs/images/tray-flyout.png" width="372" alt="The tray flyout: a status line, a search box, one tile per profile with its provider or usage, a menu button and a Start button, and the Folders, Conversations and Manage buttons below">
+  </picture><br>
+  <em>Tray flyout (left click): start a session in any profile, or type to find a profile or folder.</em>
 </p>
 
 <p align="center">
-  <img src="docs/images/shortcut-dialog.png" width="400" alt="Desktop shortcut dialog for the work profile: folder C:\src\api, opens in VS Code with Claude started in its terminal, resumes the last conversation, and a code picture in blue picked as the icon"><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/shortcut-dialog-dark.png">
+    <img src="docs/images/shortcut-dialog.png" width="443" alt="Desktop shortcut dialog for the work profile: folder C:\src\api, opens in VS Code with Claude started in its terminal, resumes the last conversation, and a code picture in blue picked as the icon">
+  </picture><br>
   <em>Desktop shortcut: open a folder in a terminal or VS Code under a profile, resume its last conversation, and pick an icon.</em>
 </p>
 
 <p align="center">
-  <img src="docs/images/launcher.png" width="480" alt="Open a folder window: a search box, All profiles and each profile with its usage or provider on the left, and the mapped folders with their paths and when each was last used on the right, above the Previous choice and the Terminal and VS Code buttons"><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/launcher-dark.png">
+    <img src="docs/images/launcher.png" width="523" alt="Open a folder window: a search box, All profiles and each profile with its usage or provider on the left, and the mapped folders with their paths and when each was last used on the right, above the Previous choice and the Terminal and VS Code buttons">
+  </picture><br>
   <em>Folder launcher: pick a mapped folder and open it in a terminal or VS Code.</em>
 </p>
 
@@ -122,11 +134,11 @@ Both ways, `install` copies three programs to `%LOCALAPPDATA%\clauderoo` and add
 | --- | --- |
 | `clauderoo.exe` | The CLI |
 | `cr.exe` | Short alias: `cr start work` is the same as `clauderoo start work` |
-| `clauderoow.exe` | The tray app and profile manager, without a console window |
+| `clauderoow.exe` | The tray app and its main window, without a console window |
 
 Open a new terminal afterwards so the `PATH` change takes effect.
 
-**Upgrading:** from a release install, run `cr upgrade`. It downloads the latest release, checks its SHA256 and runs its installer. The tray app also checks every 6 hours and offers "Update to vX" in its menu (turn this off under **Settings**, where **Check for updates now…** checks right away); clicking it shows the download and install in a window and restarts the tray on the new version. `cr upgrade` restarts a running tray too. From a source build, pull, publish again and rerun `publish\clauderoo.exe install`. Running copies are moved aside and replaced, and if copying fails the old version is put back.
+**Upgrading:** from a release install, run `cr upgrade`. It downloads the latest release, checks its SHA256 and runs its installer. The tray app also checks every 6 hours and offers "Update to vX" in its flyout and menu (turn this off on the **Settings** page, where **Check for updates now…** checks right away); clicking it shows the download and install in a window and restarts the tray on the new version. `cr upgrade` restarts a running tray too. From a source build, pull, publish again and rerun `publish\clauderoo.exe install`. Running copies are moved aside and replaced, and if copying fails the old version is put back.
 
 **Uninstalling:** quit the tray app, then run `cr uninstall`. It turns autostart off, removes the install folder from your `PATH` and removes the folder a few seconds later. Your profiles, logins and settings in `%USERPROFILE%\.clauderoo` are kept.
 
@@ -191,7 +203,7 @@ If you'd rather use the window, run `cr manage`. To open a session in a new Wind
 
 - [Commands](docs/commands.md): every command and option, `--json` output and exit codes.
 - [Providers](docs/providers.md): Claude login, Vertex AI, API keys and Claude tokens; setting up Vertex and checking a profile's sign-in.
-- [Features](docs/features.md): the profile manager, folder launcher, usage limits, auto-switch, MCP server, doctor and shell completion.
+- [Features](docs/features.md): the main window, folder launcher, usage limits, auto-switch, MCP server, doctor and shell completion.
 - [How it works](docs/how-it-works.md): the folder layout, the sharing model, safety guarantees, the settings file and the log.
 - [Troubleshooting](docs/troubleshooting.md): common problems and how to fix them.
 - [Contributing](CONTRIBUTING.md): building, testing, project layout and code rules.

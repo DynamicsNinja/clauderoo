@@ -32,7 +32,7 @@ Close the tray app first. If it's running, the installer can replace it but the 
 | --- | --- |
 | `src/Clauderoo.Core` | Profiles, config, sync, providers, sessions, setup check and installer. No UI |
 | `src/Clauderoo.Cli` | Command-line entry point (`clauderoo.exe` / `cr.exe`) |
-| `src/Clauderoo.Tray` | WinForms tray app and profile manager (`clauderoow.exe`) |
+| `src/Clauderoo.Tray` | Tray app (WinForms for the tray icon and its right-click menu) and the WPF main window (`clauderoow.exe`) |
 | `tests/Clauderoo.Core.Tests` | xUnit tests for Core and the Tray views |
 | `tests/Clauderoo.ConfigWriter` | Test helper: a separate process that changes a test `config.json`, for the locking tests |
 | `tools/IconGen` | Generates the multi-size `.ico` files in `src/Clauderoo.Tray/Icons` |

@@ -2,7 +2,7 @@ namespace Clauderoo.Tray;
 
 /// <summary>
 /// One writer at a time for the default profile and config.json inside the tray process: the auto-switch pass, manual
-/// Set default, the Auto-switch settings, Fix, full syncs and the Profiles window's saves. The UI thread never waits
+/// Set default, the Auto-switch settings, Fix, full syncs and the main window's saves. The UI thread never waits
 /// on it: <see cref="RunAsync{T}"/> waits asynchronously and runs the work on a worker thread, and
 /// <see cref="TryEnter"/> only takes the gate when it is free.
 /// </summary>

@@ -6,8 +6,12 @@ using Clauderoo.Core;
 namespace Clauderoo.Tray;
 
 /// <summary>
-/// Desktop-shortcut icons: one of 20 white pictures on the clauderoo two-square shape in one of 20 colours, composed
-/// into a multi-size .ico and cached under <c>~/.clauderoo/icons</c>.
+/// Desktop-shortcut icons: one of 20 white pictures (or any Fluent System Icon, <c>fluent:Name</c>) on the clauderoo
+/// two-square shape in one of 20 colours, composed into a multi-size .ico and cached under <c>~/.clauderoo/icons</c>.
+/// <para>The choice is stored there, in the file's name: <c>{picture}-{colour}.ico</c> for a quick pick (rocket-ocean.ico,
+/// as always) and <c>fluent-{Name}-{colour}.ico</c> for a Fluent icon (<see cref="FileName"/>); the shortcut points at
+/// that file. Nothing reads the name back to draw it, so an older clauderoo meeting a fluent-… file just leaves it, and
+/// the shortcut keeps its icon.</para>
 /// </summary>
 internal static class ShortcutIcons
 {
@@ -28,6 +32,32 @@ internal static class ShortcutIcons
 
     private static string Capitalise(string s) => char.ToUpperInvariant(s[0]) + s[1..];
 
+    /// <summary>A quick-pick id (rocket…) or a Fluent key this build knows (fluent:FolderOpen).</summary>
+    public static bool IsPicture(string? picture) =>
+        picture is not null && (Pictures.Any(p => p.Id == picture) || FluentIcons.TryParseKey(picture, out _));
+
+    /// <summary>The cached .ico's file name: rocket-ocean.ico, fluent-FolderOpen-ocean.ico (no ':' in a file name).</summary>
+    public static string FileName(string picture, string colour) =>
+        (FluentIcons.IsKey(picture) ? "fluent-" + picture[FluentIcons.KeyPrefix.Length..] : picture) + $"-{colour}.ico";
+
+    /// <summary>
+    /// The picture and colour a cached .ico's <see cref="FileName"/> stands for; false for any other file. The inverse of
+    /// FileName, kept so the stored form is proven unambiguous (tests) and so a later clean-up of unused cached icons can
+    /// tell which file is which; nothing in the app reads it today.
+    /// </summary>
+    public static bool TryParseFileName(string fileName, out string picture, out string colour)
+    {
+        picture = colour = "";
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        if (!string.Equals(Path.GetExtension(fileName), ".ico", StringComparison.OrdinalIgnoreCase)) return false;
+        var dash = stem.LastIndexOf('-');
+        if (dash <= 0 || Colors.All(c => c.Id != stem[(dash + 1)..])) return false;
+        colour = stem[(dash + 1)..];
+        var head = stem[..dash];
+        picture = head.StartsWith("fluent-", StringComparison.Ordinal) ? FluentIcons.KeyPrefix + head["fluent-".Length..] : head;
+        return IsPicture(picture);
+    }
+
     private static (string, string, Color) C(string id, string hex) =>
         (id, Capitalise(id), Color.FromArgb(Convert.ToInt32(hex[..2], 16), Convert.ToInt32(hex[2..4], 16), Convert.ToInt32(hex[4..], 16)));
 
@@ -38,7 +68,7 @@ internal static class ShortcutIcons
     /// </summary>
     public static Bitmap Render(string picture, string colour, int size, Func<string, int, Bitmap> loadPicture)
     {
-        if (Pictures.All(p => p.Id != picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
+        if (!IsPicture(picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
         var color = Colors.FirstOrDefault(c => c.Id == colour);
         if (color.Id is null) throw new ArgumentException($"Unknown colour '{colour}'.", nameof(colour));
         return Render(picture, color.Color, size, loadPicture);
@@ -47,7 +77,7 @@ internal static class ShortcutIcons
     /// <summary>Render in an arbitrary colour (the dialog's neutral grey tiles); the id-based overload is the public face.</summary>
     internal static Bitmap Render(string picture, Color color, int size, Func<string, int, Bitmap> loadPicture)
     {
-        if (Pictures.All(p => p.Id != picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
+        if (!IsPicture(picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
 
         var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         try
@@ -84,7 +114,7 @@ internal static class ShortcutIcons
     {
         var size = Sizes.FirstOrDefault(s => s >= target);
         if (size == 0) size = Sizes[^1];
-        using var full = Render(picture, color, size, loadPicture ?? LoadEmbedded);
+        using var full = Render(picture, color, size, loadPicture ?? LoadPicture);
         if (size == target) return new Bitmap(full);
         var bmp = new Bitmap(target, target, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -126,15 +156,22 @@ internal static class ShortcutIcons
     public static string EnsureIcon(ClauderooPaths paths, string picture, string colour,
         Func<string, int, Bitmap>? loadPicture = null)
     {
-        if (Pictures.All(p => p.Id != picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
+        if (!IsPicture(picture)) throw new ArgumentException($"Unknown picture '{picture}'.", nameof(picture));
         if (Colors.All(c => c.Id != colour)) throw new ArgumentException($"Unknown colour '{colour}'.", nameof(colour));
         var dir = paths.IconsDir;
-        var file = Path.Combine(dir, $"{picture}-{colour}.ico");
+        var file = Path.Combine(dir, FileName(picture, colour));
         if (File.Exists(file) && new FileInfo(file).Length > 0) return file; // a zero-byte file is a failed earlier write
         Directory.CreateDirectory(dir);
-        AtomicFile.WriteAllBytes(file, ComposeIco(picture, colour, loadPicture ?? LoadEmbedded));
+        AtomicFile.WriteAllBytes(file, ComposeIco(picture, colour, loadPicture ?? LoadPicture));
         return file;
     }
+
+    /// <summary>
+    /// The white picture at <paramref name="size"/>, placed on the tile: a quick pick's embedded PNG, or a Fluent icon drawn
+    /// to the same contract (<see cref="FluentIcons.RenderPicture"/>), so both get the same colour, shape and layering.
+    /// </summary>
+    internal static Bitmap LoadPicture(string picture, int size) =>
+        FluentIcons.TryParseKey(picture, out var icon) ? FluentIcons.RenderPicture(icon, size) : LoadEmbedded(picture, size);
 
     private static Bitmap LoadEmbedded(string picture, int size)
     {

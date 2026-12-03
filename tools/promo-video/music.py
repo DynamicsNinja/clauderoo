@@ -1,9 +1,10 @@
 """Original background music for the clauderoo promo, synthesised from scratch (no samples, no third-party audio).
 
-    python tools/promo-video/music.py [out.wav] [--seconds 80]
+    python tools/promo-video/music.py [out.wav] [--seconds 94.5] [--end 87.5]
 
 Writes a 48 kHz stereo 16-bit WAV. Structure follows the storyboard: pad-only hook (0-5 s), beat drops with the
-title (5 s), fuller arrangement through the feature scenes, resolve and fade on the end card (73-80 s).
+title (5 s), fuller arrangement through the feature scenes, resolve and fade on the end card (--end, which defaults
+to 7 s before the end).
 Needs numpy only.
 """
 import sys
@@ -17,9 +18,12 @@ BAR = 4 * BEAT
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 OUT = args[0] if args else "promo-music.wav"
-SECONDS = 80.0
+SECONDS = 94.5
 if "--seconds" in sys.argv:
     SECONDS = float(sys.argv[sys.argv.index("--seconds") + 1])
+END = SECONDS - 7.0  # where the end card starts: the arrangement resolves to C and the drums drop out
+if "--end" in sys.argv:
+    END = float(sys.argv[sys.argv.index("--end") + 1])
 N = int(SECONDS * SR)
 t_all = np.arange(N) / SR
 rng = np.random.default_rng(7)
@@ -85,7 +89,7 @@ def section_gain(sec):
         return 1.0, 0.0, 0.0, 0.0
     if sec < 10.0:
         return 1.0, 0.8, 0.0, 0.6
-    if sec < 73.0:
+    if sec < END:
         return 1.0, 1.0, 1.0, 1.0
     return 1.0, 0.6, 0.4, 0.0
 
@@ -102,7 +106,7 @@ while k * seg_len < SECONDS:
         break
     tt = np.arange(n) / SR
     idx = k % 4
-    if start >= 73.0:  # resolve to C on the end card
+    if start >= END:  # resolve to C on the end card
         idx = 2
     voice = np.zeros(n)
     for note in CHORDS[idx]:
@@ -126,7 +130,7 @@ while i * step < SECONDS:
     n = min(int(step * SR * 0.95), N - n0)
     if n <= 0:
         break
-    idx = 2 if sec >= 73.0 else chord_at(sec)
+    idx = 2 if sec >= END else chord_at(sec)
     f = midi(ROOTS[idx])
     tt = np.arange(n) / SR
     tone = np.sin(2 * np.pi * f * tt) + 0.15 * np.sin(2 * np.pi * 2 * f * tt)
@@ -146,7 +150,7 @@ while i * step < SECONDS:
     n = min(int(0.35 * SR), N - n0)
     if n <= 0:
         break
-    idx = 2 if sec >= 73.0 else chord_at(sec)
+    idx = 2 if sec >= END else chord_at(sec)
     note = CHORDS[idx][pattern[i % len(pattern)]] + 12
     f = midi(note)
     tt = np.arange(n) / SR

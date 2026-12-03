@@ -2,6 +2,33 @@ namespace Clauderoo.Core;
 
 public partial class ProfileManager
 {
+    /// <summary>Moves a folder (a test replaces it to fail on purpose); see <see cref="MoveFolder"/>.</summary>
+    internal Action<string, string> MoveDirectory { get; set; } = Directory.Move;
+
+    /// <summary>Waits before each retry of <see cref="MoveFolder"/> (a test makes it instant).</summary>
+    internal Action<int> RetryDelay { get; set; } = Thread.Sleep;
+
+    /// <summary>
+    /// Moves a profile's folder aside or back (Remove, Restore), trying up to 5 times with a short wait between: antivirus
+    /// or the search indexer often holds a file just written there (.clauderoo-entry.json) for a moment, and Windows then
+    /// refuses the move. A missing folder fails at once; the last failure is thrown.
+    /// </summary>
+    internal void MoveFolder(string from, string to)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                MoveDirectory(from, to);
+                return;
+            }
+            catch (Exception e) when (attempt < 5 && e is (IOException and not DirectoryNotFoundException) or UnauthorizedAccessException)
+            {
+                RetryDelay(attempt == 1 ? 50 : attempt == 2 ? 75 : 100);
+            }
+        }
+    }
+
     private SessionTracker? _sessions;
 
     /// <summary>Claude sessions clauderoo started (see <see cref="SessionTracker"/>).</summary>
@@ -104,7 +131,7 @@ public partial class ProfileManager
             throw new ClauderooException(
                 $"The copy of '{name}' removed at {copy.Id} has only its isolated folder, so it can't be restored as a profile.");
 
-        try { Directory.Move(source, dir); }
+        try { MoveFolder(source, dir); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new ClauderooException($"Couldn't move {name}'s folder back: {e.Message}");
@@ -131,7 +158,7 @@ public partial class ProfileManager
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ClauderooException)
         {
-            try { Directory.Move(dir, source); } catch (Exception) { /* leave it; the message says where it is */ }
+            try { MoveFolder(dir, source); } catch (Exception) { /* leave it; the message says where it is */ }
             throw new ClauderooException($"Couldn't restore {name}: {e.Message}");
         }
         try { File.Delete(entryFile); } catch (Exception) { }
@@ -144,7 +171,7 @@ public partial class ProfileManager
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(isoDir)!);
-                Directory.Move(copy.IsolatedDir, isoDir);
+                MoveFolder(copy.IsolatedDir, isoDir);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

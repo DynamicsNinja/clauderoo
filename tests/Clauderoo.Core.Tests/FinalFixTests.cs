@@ -62,7 +62,7 @@ public class FinalFixTests
         File.WriteAllText(locked, "x");
         using var fs = new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.Read);
         var ex = Assert.Throws<ClauderooException>(() => pm.Remove("work"));
-        Assert.Equal("Couldn't move work's folder — close work's Claude sessions and try again.", ex.Message);
+        Assert.StartsWith("Couldn't move work's folder — close work's Claude sessions and try again. (", ex.Message);
     }
 
     // 5

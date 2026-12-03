@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>clauderoo — all screens, Windows 11 and Dark</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#dcdce2;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:#1b1b1f}
+.page{padding:24px 24px 80px}
+.bar{position:sticky;top:0;z-index:9;background:#dcdce2ee;backdrop-filter:blur(6px);padding:12px 24px;display:flex;gap:10px;align-items:center;border-bottom:1px solid #c8c8d0}
+.bar b{font-size:16px;margin-right:12px}
+.bar button{font:inherit;font-size:13px;padding:6px 14px;border-radius:99px;border:1px solid #b9b9c4;background:#fff;cursor:pointer}
+.bar button.on{background:#1b1b1f;color:#fff;border-color:#1b1b1f}
+.bar .toc{margin-left:auto;font-size:12.5px;color:#555}
+.bar .toc a{color:#333;margin-left:8px}
+h2.s{font-size:17px;margin:34px 0 4px} p.n{font-size:13px;color:#4a4a55;margin:0 0 12px;max-width:1100px}
+.pair{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+.cap{font-size:12px;color:#555;margin:6px 2px 0}
+body.only-a .tc-wrap, body.only-c .ta-wrap{display:none}
+.num,.mono{font-variant-numeric:tabular-nums}
+
+/* ---------- theme tokens ---------- */
+.ta{--bg:#f3f3f3;--surf:#fbfbfb;--surf2:#ffffff;--bd:#e5e5e5;--bd2:#d0d0d0;--tx:#1b1b1f;--strong:#1b1b1f;--sub:#5c5c5c;--mute:#8a8a8a;--acc:#0067c0;--acctx:#fff;--sel:#e6e6e6;--track:#e1e1e1;--ok:#0f7b0f;--warn:#9d5d00;--bad:#c42b1c;--r:8px;--mono:"Segoe UI Variable Text","Segoe UI",sans-serif;--shadow:0 8px 30px rgba(0,0,0,.18)}
+.tc{--bg:#0f1115;--surf:#12151a;--surf2:#171a20;--bd:#1f232b;--bd2:#2a2e37;--tx:#c9cdd5;--strong:#ffffff;--sub:#7b818c;--mute:#5f6570;--acc:#d9734a;--acctx:#14100d;--sel:#1c2029;--track:#1f232b;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--r:9px;--mono:"Cascadia Mono",Consolas,monospace;--shadow:0 12px 40px rgba(0,0,0,.45)}
+.win{background:var(--bg);color:var(--tx);border:1px solid var(--bd2);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column}
+.tb{height:40px;display:flex;align-items:center;gap:10px;padding:0 0 0 14px;font-size:12.5px;color:var(--sub);flex:none}
+.tc .tb{border-bottom:1px solid var(--bd)}
+.tb .lg{width:16px;height:16px;border-radius:4px;background:#d9734a;flex:none}
+.tb .sp{flex:1}.tb .c{width:44px;text-align:center}
+.cmdk{display:none;flex:1;max-width:400px;height:28px;margin:0 auto;border-radius:7px;background:var(--surf2);border:1px solid var(--bd2);align-items:center;padding:0 10px;gap:8px;color:var(--mute)}
+.tc .cmdk{display:flex}.tc .cmdk+.sp{display:none}
+kbd{font-family:Consolas,monospace;font-size:11px;padding:1px 6px;border-radius:4px;border:1px solid var(--bd2);background:var(--surf2);color:var(--sub)}
+.cmdk kbd{margin-left:auto}
+.body{flex:1;display:flex;min-height:0}
+/* sidebar */
+.side{width:232px;padding:6px 8px 8px;display:flex;flex-direction:column;gap:1px;flex:none}
+.tc .side{border-right:1px solid var(--bd);padding-top:10px}
+.srch{margin:0 4px 8px;height:32px;border-radius:5px;background:var(--surf2);border:1px solid var(--bd);border-bottom-color:#8a8a8a;padding:6px 10px;font-size:13px;color:var(--mute)}
+.tc .srch{display:none}
+.sec{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);padding:10px 10px 4px}
+.ta .sec{text-transform:none;letter-spacing:0;font-size:12px;font-weight:600;color:var(--sub)}
+.it{position:relative;display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:5px;font-size:13px;color:var(--tx)}
+.it small{display:block;font-size:11.5px;color:var(--sub)}
+.it.on{background:var(--sel);color:var(--strong)}
+.ta .it.on:before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:3px;background:var(--acc)}
+.it .m{margin-left:auto;font-size:11.5px;color:var(--sub);font-family:var(--mono)}
+.av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:12px;flex:none}
+.tc .av{width:10px;height:10px;border-radius:3px;font-size:0!important}
+.live{width:7px;height:7px;border-radius:50%;background:var(--ok);margin-left:6px}
+.tc .live{box-shadow:0 0 6px var(--ok)}
+.ico{width:28px;text-align:center;color:var(--sub);flex:none}
+.tc .ico{width:10px}
+.sfoot{margin-top:auto;padding:6px 2px 0}
+/* main */
+.main{flex:1;padding:8px 22px 16px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.tc .main{padding-top:16px}
+.hd{display:flex;align-items:center;gap:12px;margin:4px 0 12px}
+.hd .av{width:44px;height:44px;font-size:18px}
+.tc .hd .av{width:14px;height:14px}
+.hd h3{margin:0;font-size:22px;font-weight:600;color:var(--strong)}
+.tc .hd h3{font-size:19px}
+.hd p{margin:2px 0 0;font-size:12.5px;color:var(--sub)}
+.tc .hd p{font-family:var(--mono);font-size:12px}
+.hd .sp{flex:1}
+.lab{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--sel);color:var(--sub);border:1px solid var(--bd);margin-left:4px;vertical-align:3px}
+.tc .lab{border-radius:5px}
+.btn{height:32px;padding:0 13px;border-radius:5px;display:inline-flex;align-items:center;gap:7px;font-size:13px;background:var(--surf2);border:1px solid var(--bd);color:var(--tx);white-space:nowrap}
+.ta .btn{border-bottom-color:#c4c4c4}
+.tc .btn{height:30px;border-radius:7px;border-color:var(--bd2);font-size:12.5px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acctx);font-weight:600}
+.btn.sub{background:transparent;border-color:transparent;color:var(--acc)}
+.btn.dis{opacity:.45}
+.card{background:var(--surf);border:1px solid var(--bd);border-radius:var(--r);padding:13px 15px;margin-bottom:10px}
+.card h4{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--strong)}
+.card h4 span{font-weight:400;color:var(--sub);font-size:12px}
+.meter{display:grid;grid-template-columns:64px 1fr 150px;gap:12px;align-items:center;font-size:12.5px;margin:7px 0}
+.meter>span:last-child{color:var(--sub);font-size:12px}
+.tc .meter>span:last-child{font-family:var(--mono);font-size:11.5px}
+.trk{height:6px;border-radius:6px;background:var(--track);overflow:hidden}
+.tc .trk{height:4px}
+.trk i{display:block;height:100%;border-radius:6px;background:var(--acc)}
+.trk i.w{background:var(--warn)}
+.stats{display:none;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.tc .stats{display:grid}.tc .usage-a{display:none}
+.stat{border:1px solid var(--bd);border-radius:9px;padding:11px 12px;background:var(--surf)}
+.stat small{color:var(--sub);font-size:11.5px}
+.stat .v{font-size:22px;font-weight:600;color:var(--strong);margin:3px 0 7px;font-family:var(--mono)}
+.stat .r{color:var(--mute);font-size:11px;margin-top:6px;font-family:var(--mono)}
+.tabs{display:flex;gap:20px;font-size:13px;margin:4px 0 12px;border-bottom:1px solid var(--bd)}
+.tabs span{padding:5px 0 8px;color:var(--sub)}
+.tabs .on{color:var(--strong);font-weight:600;border-bottom:3px solid var(--acc)}
+.tc .tabs{gap:4px;border:0}
+.tc .tabs span{padding:5px 10px;border-radius:6px;border:0}.tc .tabs .on{background:var(--sel);font-weight:500}
+.row{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--surf);border:1px solid var(--bd);border-radius:6px;margin-bottom:4px;font-size:13px}
+.tc .row{border-radius:0;margin:0;border-width:1px 1px 0}.tc .rows{border-bottom:1px solid var(--bd);border-radius:9px;overflow:hidden;margin-bottom:12px}
+.ta .rows{margin-bottom:12px}
+.row .sp{flex:1}.row small{display:block;color:var(--sub);font-size:11.5px}
+.row .g{width:22px;text-align:center;color:var(--sub)}
+.tog{width:40px;height:20px;border-radius:10px;background:var(--acc);position:relative;flex:none}
+.tog:after{content:"";position:absolute;right:4px;top:4px;width:12px;height:12px;border-radius:50%;background:#fff}
+.tog.off{background:transparent;border:1px solid var(--sub)}.tog.off:after{left:4px;right:auto;top:3px;background:var(--sub)}
+.tc .tog{width:32px;height:18px}.tc .tog:after{width:10px;height:10px}
+.fld{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:center;font-size:13px;margin:7px 0}
+.inp{height:32px;border-radius:5px;background:var(--surf2);border:1px solid var(--bd);border-bottom-color:#8a8a8a;padding:6px 10px;font-size:13px;color:var(--tx);overflow:hidden;white-space:nowrap}
+.tc .inp{border-color:var(--bd2);border-radius:7px;height:30px;font-family:var(--mono);font-size:12.5px}
+.inp.sel:after{content:"⌄";float:right;color:var(--sub)}
+.hint{font-size:12px;color:var(--sub);margin:4px 0 8px}
+.chk{display:flex;align-items:center;gap:10px;font-size:13px;padding:5px 0}
+.chk i{width:18px;height:18px;border-radius:4px;display:grid;place-items:center;font-style:normal;font-size:12px}
+.ok{background:var(--ok);color:#fff;border-radius:50%!important}.pend{border:2px dotted var(--sub)}.bad{background:var(--bad);color:#fff;border-radius:50%!important}
+.tbl{border:1px solid var(--bd);border-radius:var(--r);overflow:hidden;font-size:12.5px;background:var(--surf)}
+.tr{display:grid;padding:9px 12px;border-top:1px solid var(--bd);align-items:center;gap:10px}
+.tr:first-child{border-top:0;color:var(--mute);font-size:11px;font-weight:600}
+.tc .tr:first-child{text-transform:uppercase;letter-spacing:.05em}
+.tr.on{background:var(--sel);color:var(--strong)}
+.tr .mono{color:var(--sub)}
+.tc .tr .mono{font-family:var(--mono)}
+.foot{margin-top:auto;display:flex;gap:8px;justify-content:flex-end;padding-top:10px}
+.foot .sp{flex:1}
+/* dialogs */
+.dlg .tb{height:44px}
+.dlg .dbody{padding:4px 22px 18px}
+.dlg .tc .tb{border:0}
+.lbl{font-size:13px;margin:12px 0 6px;color:var(--strong);font-weight:600}
+.tc .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);font-weight:500}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:6px;overflow:hidden;font-size:13px}
+.seg span{padding:6px 14px;background:var(--surf2)}
+.seg .on{background:var(--acc);color:var(--acctx);font-weight:600}
+.icons{display:grid;grid-template-columns:repeat(10,34px);gap:6px}
+.icons span{width:34px;height:34px;border-radius:7px;background:var(--surf2);border:1px solid var(--bd);display:grid;place-items:center;font-size:15px;color:var(--sub)}
+.icons .on{outline:2px solid var(--acc);outline-offset:1px;color:var(--strong)}
+.dots{display:flex;gap:7px;flex-wrap:wrap}
+.dots i{width:22px;height:22px;border-radius:50%;display:block}
+.dots i.on{outline:2px solid var(--strong);outline-offset:2px}
+.pre{font-family:Consolas,monospace;font-size:12px;white-space:pre;background:var(--surf2);border:1px solid var(--bd);border-radius:6px;padding:10px 12px;color:var(--tx);line-height:1.55;overflow:hidden}
+/* tray */
+.fly{width:350px;background:var(--bg);color:var(--tx);border:1px solid var(--bd2);border-radius:10px;box-shadow:var(--shadow);padding:12px}
+.ta .fly{background:#f2f2f2ee;backdrop-filter:blur(20px)}
+.fly .fh{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--strong);margin-bottom:10px}
+.fly .fh .sp{flex:1}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.tile{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:7px;background:var(--surf);border:1px solid var(--bd);margin-bottom:6px;font-size:13px}
+.tile.def{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.tile .mn{flex:1;min-width:0}.tile small{display:block;color:var(--sub);font-size:11.5px}
+.tc .tile small{font-family:var(--mono)}
+.tile .go{width:30px;height:30px;border-radius:6px;display:grid;place-items:center;background:var(--acc);color:var(--acctx);font-size:12px;flex:none}
+.tile .more{width:24px;text-align:center;color:var(--sub)}
+.mini{display:flex;gap:3px;margin-top:4px}.mini i{display:block;width:44px;height:4px;border-radius:4px;background:var(--track);overflow:hidden}.mini i b{display:block;height:100%;background:var(--acc)}
+.ffoot{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.menu{width:270px;background:var(--bg);color:var(--tx);border:1px solid var(--bd2);border-radius:8px;box-shadow:var(--shadow);padding:5px;font-size:13px}
+.ta .menu{background:#f9f9f9ee}
+.menu div{padding:7px 10px;border-radius:5px;display:flex;gap:10px}
+.menu div span{width:16px;text-align:center;color:var(--sub)}
+.menu div kbd{margin-left:auto}
+.menu .on{background:var(--sel)}
+.menu hr{border:0;border-top:1px solid var(--bd);margin:4px 2px}
+.pal-in{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--bd);font-size:13px;color:var(--mute)}
+.pal-in kbd{margin-left:auto}
+.grp{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);padding:9px 12px 3px}
+.ta .grp{text-transform:none;letter-spacing:0;font-size:12px;font-weight:600;color:var(--sub)}
+.li{display:flex;align-items:center;gap:10px;padding:8px 12px;font-size:13px}
+.li.on{background:var(--sel);color:var(--strong)}
+.li .m{margin-left:auto;font-size:11.5px;color:var(--sub);font-family:var(--mono)}
+.toast{width:360px;background:var(--bg);color:var(--tx);border:1px solid var(--bd2);border-radius:10px;box-shadow:var(--shadow);padding:14px;font-size:13px}
+.toast b{color:var(--strong)}
+</style></head>
+<body>
+<div class="bar"><b>clauderoo · all screens</b>
+<button id="bboth" class="on" onclick="show('both')">Both side by side</button>
+<button id="ba" onclick="show('a')">A · Windows 11</button>
+<button id="bc" onclick="show('c')">C · Dark</button>
+<span class="toc">Jump to: <a href="#tray">Tray</a><a href="#prof">Profile</a><a href="#vertex">Vertex</a><a href="#folders">Folders</a><a href="#env">Environment</a><a href="#share">Sharing</a><a href="#conv">Conversations</a><a href="#auto">Auto-switch</a><a href="#set">Settings</a><a href="#launch">Launcher</a><a href="#new">New</a><a href="#short">Shortcut</a><a href="#imp">Import</a><a href="#notif">Notifications</a></span></div>
+<div class="page" id="page"></div>
+<script>
+const P=[{n:'personal',c:'#c4553a',s:'Claude login · 42% · 63%',d:'someone@example.com',live:true,m:'42%'},
+{n:'work',c:'#2b7fd1',s:'Vertex AI · my-gcp-project',m:'vertex'},
+{n:'ci',c:'#6b6bd6',s:'Claude token · 8% · 31%',m:'8%'},
+{n:'api',c:'#3c9a6a',s:'API key',m:'key'}];
+const av=p=>`<span class="av" style="background:${p.c}">${p.n[0].toUpperCase()}</span>`;
+function side(sel,app){
+ return `<div class="side"><div class="srch">Search profiles</div><div class="sec">Profiles</div>`+
+ P.map(p=>`<div class="it ${sel===p.n?'on':''}">${av(p)}<div>${p.n}<small>${p.s}</small></div>${p.live?'<span class="live"></span>':''}</div>`).join('')+
+ `<div class="sec">App</div>`+
+ [['▤','Folders & launcher','6'],['◷','Conversations','4'],['⇄','Auto-switch','on'],['⚙','Settings','']].map(([i,t,m])=>`<div class="it ${app===t?'on':''}"><span class="ico">${i}</span>${t}<span class="m">${m}</span></div>`).join('')+
+ `<div class="sfoot"><div class="it"><span class="ico">＋</span>New profile<span class="m"><kbd>Ctrl N</kbd></span></div></div></div>`;
+}
+function win(t,title,inner,w=900,h=600){
+ return `<div class="win" style="width:${w}px;height:${h}px"><div class="tb"><span class="lg"></span>${title}<div class="cmdk">⌕ Start, switch, open a folder…<kbd>Ctrl K</kbd></div><span class="sp"></span><span class="c">—</span><span class="c">▢</span><span class="c">✕</span></div><div class="body">${inner}</div></div>`;
+}
+function dlg(title,inner,w=560,h=null){
+ return `<div class="win dlg" style="width:${w}px;${h?`height:${h}px`:''}"><div class="tb"><span class="lg"></span>${title}<span class="sp"></span><span class="c">✕</span></div><div class="dbody">${inner}</div></div>`;
+}
+function phead(p,extra=''){
+ return `<div class="hd">${av(p)}<div><h3>${p.n}${extra}</h3><p>${p.d||p.s}</p></div><span class="sp"></span><span class="btn">☆ ${p.n==='personal'?'Default':'Set as default'}</span><span class="btn pri">▷ Start session <kbd style="background:transparent;border-color:currentColor;color:inherit;opacity:.7">↵</kbd></span></div>`;
+}
+function usage(a,b,o,as){
+ return `<div class="card usage-a"><h4>Usage <span>· Max plan · as of 12:34 · ⟳ Refresh</span></h4>
+ <div class="meter"><span>5-hour</span><div class="trk"><i style="width:${a}%"></i></div><span class="num">${a}% · resets 15:34</span></div>
+ <div class="meter"><span>7-day</span><div class="trk"><i style="width:${b}%"></i></div><span class="num">${b}% · resets 3 Dec</span></div>
+ ${o!=null?`<div class="meter"><span>Opus</span><div class="trk"><i style="width:${o}%"></i></div><span class="num">${o}% · resets 5 Dec</span></div>`:''}</div>
+ <div class="stats"><div class="stat"><small>5-hour</small><div class="v">${a}%</div><div class="trk"><i style="width:${a}%"></i></div><div class="r">resets 15:34</div></div>
+ <div class="stat"><small>7-day</small><div class="v">${b}%</div><div class="trk"><i style="width:${b}%"></i></div><div class="r">resets 3 Dec 12:34</div></div>
+ <div class="stat"><small>Opus</small><div class="v">${o??'—'}%</div><div class="trk"><i style="width:${o??0}%"></i></div><div class="r">resets 5 Dec 12:34</div></div></div>`;
+}
+const tabs=(on,f='Folders 3')=>`<div class="tabs">${['Account',f,'Environment','Sharing','Shortcuts'].map(t=>`<span class="${t.startsWith(on)?'on':''}">${t}</span>`).join('')}</div>`;
+
+const S={};
+// ---- tray
+S.tray=t=>`<div style="display:flex;gap:18px;align-items:flex-start">
+<div><div class="fly">
+ <div class="fh"><span class="dot"></span>clauderoo · all good<span class="sp"></span><span style="font-weight:400;color:var(--sub)">⟳ 12:34 · ⚙</span></div>
+ ${t==='c'?`<div class="pal-in" style="margin:-4px -4px 8px;border:1px solid var(--bd2);border-radius:7px">⌕ Type a profile or folder…<kbd>Ctrl K</kbd></div>`:''}
+ <div class="tile def">${av(P[0])}<div class="mn">personal <span class="lab">default</span><small class="num">1 running · resets 15:34</small><div class="mini"><i><b style="width:42%"></b></i><i><b style="width:63%"></b></i></div></div><span class="more">⋯</span><span class="go">▷</span></div>
+ <div class="tile">${av(P[1])}<div class="mn">work<small>Vertex AI · my-gcp-project</small></div><span class="more">⋯</span><span class="go">▷</span></div>
+ <div class="tile">${av(P[2])}<div class="mn">ci<small>Claude token</small><div class="mini"><i><b style="width:8%"></b></i><i><b style="width:31%"></b></i></div></div><span class="more">⋯</span><span class="go">▷</span></div>
+ <div class="tile">${av(P[3])}<div class="mn">api<small>API key</small></div><span class="more">⋯</span><span class="go">▷</span></div>
+ <div class="ffoot"><span class="btn">▤ Folders <kbd>Ctrl Alt C</kbd></span><span class="btn">◷ Conversations</span><span class="btn">Manage</span></div>
+</div><p class="cap">Left click → flyout (frosted in A)</p></div>
+<div><div class="menu">
+ <div><span>▷</span><b>Start personal</b></div><div><span>⤷</span>Start isolated session</div><div><span>▤</span>Open a folder…<kbd>Ctrl Alt C</kbd></div><div><span>◷</span>Continue a conversation…</div><hr>
+ <div><span>⚙</span>Manage profiles…</div><div><span>＋</span>New profile…</div><div><span>⟳</span>Refresh usage</div><hr><div><span>⏻</span>Exit clauderoo</div>
+</div><p class="cap">Right click → short classic menu</p>
+<div style="height:14px"></div>
+<div class="menu" style="width:240px"><div class="on"><span>▷</span>Start session</div><div><span>⤷</span>Start isolated</div><div><span>▤</span>Start in folder…</div><div><span>{}</span>Open in VS Code…</div><div><span>☆</span>Set as default</div><hr><div><span>⚙</span>Profile settings…</div></div>
+<p class="cap">"⋯" on a profile tile</p></div></div>`;
+// ---- profile (home)
+S.prof=t=>win(t,'clauderoo',side('personal')+`<div class="main">${phead(P[0],'<span class="lab">default</span><span class="lab">home</span>')}
+${usage(42,63,18)}${tabs('Account')}
+<div class="rows"><div class="row"><span class="g">⌂</span><div>Home profile<small>Your own ~/.claude. Its settings, plugins, skills, hooks, agents and MCP servers are shared with your other profiles.</small></div><span class="sp"></span><span class="btn sub">What's shared?</span></div>
+<div class="row"><span class="g">👤</span><div>Signed in<small>someone@example.com · Claude Max</small></div><span class="sp"></span><span class="btn">Sign out</span></div>
+<div class="row"><span class="g">⇄</span><div>Use in auto-switch<small>Switch here when another profile reaches its limit</small></div><span class="sp"></span><span class="tog"></span></div>
+<div class="row"><span class="g">▤</span><div>Start folder<small>C:\\src</small></div><span class="sp"></span><span class="btn">Change…</span></div></div>
+</div>`);
+// ---- vertex
+S.vertex=t=>win(t,'clauderoo',side('work')+`<div class="main">${phead(P[1])}${tabs('Account','Folders 1')}
+<div class="card"><div class="fld"><span>Provider</span><div class="inp sel" style="max-width:260px">Google Vertex AI</div></div>
+<div class="fld"><span>Project</span><div class="inp">my-gcp-project</div></div><div class="fld"><span>Region</span><div class="inp">europe-west1</div></div>
+<div class="hint">▾ Models (optional) — leave empty to use Claude's default</div>
+<div class="fld"><span>Sonnet</span><div class="inp">claude-sonnet-5-5</div></div><div class="fld"><span>Opus</span><div class="inp">claude-opus-5-5</div></div></div>
+<div class="card"><h4>Check setup <span>· 5 of 9 done</span></h4>
+<div class="chk"><i class="ok">✓</i>gcloud installed</div><div class="chk"><i class="ok">✓</i>Google sign-in for Claude</div><div class="chk"><i class="pend"></i>Vertex AI permission on my-gcp-project <span style="color:var(--sub)">· checking…</span></div><div class="chk"><i class="ok">✓</i>Claude Code installed</div></div>
+<div class="foot"><span class="btn">♥ Check setup</span><span class="btn">G Sign in to Google…</span><span class="sp"></span><span class="btn dis">Revert</span><span class="btn pri">Save</span></div></div>`,900,690);
+// ---- folders
+S.folders=t=>win(t,'clauderoo',side('personal')+`<div class="main">${phead(P[0])}${tabs('Folders')}
+<div class="tbl"><div class="tr" style="grid-template-columns:1fr 110px 130px 80px"><span>Folder</span><span>Opens in</span><span>Previous</span><span>Last used</span></div>
+<div class="tr on" style="grid-template-columns:1fr 110px 130px 80px"><span>C:\\src\\upload-client</span><span class="mono">Terminal</span><span class="mono">Resume last</span><span class="mono">2h ago</span></div>
+<div class="tr" style="grid-template-columns:1fr 110px 130px 80px"><span>C:\\src\\website</span><span class="mono">VS Code</span><span class="mono">Ask</span><span class="mono">yesterday</span></div>
+<div class="tr" style="grid-template-columns:1fr 110px 130px 80px"><span>C:\\notes</span><span class="mono">Terminal</span><span class="mono">Start new</span><span class="mono">3 Dec</span></div></div>
+<div class="hint" style="margin-top:10px">Claude started in these folders (or below them) uses <b>personal</b> automatically.</div>
+<div class="foot"><span class="btn">＋ Add folder…</span><span class="btn">⧉ Desktop shortcut…</span><span class="btn dis">Remove</span><span class="sp"></span><span class="btn">▷ Open in terminal</span><span class="btn">{} VS Code</span></div></div>`);
+// ---- env
+S.env=t=>win(t,'clauderoo',side('work')+`<div class="main">${phead(P[1])}${tabs('Environment','Folders 1')}
+<div class="hint">Set for every session of <b>work</b>. Values are stored as plain text — keep secrets in a provider key instead.</div>
+<div class="tbl"><div class="tr" style="grid-template-columns:220px 1fr 30px"><span>Name</span><span>Value</span><span></span></div>
+<div class="tr" style="grid-template-columns:220px 1fr 30px"><span class="mono">HTTPS_PROXY</span><span class="mono">http://proxy.corp:8080</span><span>✕</span></div>
+<div class="tr" style="grid-template-columns:220px 1fr 30px"><span class="mono">NODE_EXTRA_CA_CERTS</span><span class="mono">C:\\certs\\corp-root.pem</span><span>✕</span></div>
+<div class="tr" style="grid-template-columns:220px 1fr 30px"><span class="mono" style="color:var(--mute)">New name</span><span class="mono" style="color:var(--mute)">value</span><span></span></div></div>
+<div class="foot"><span class="btn">Paste .env…</span><span class="sp"></span><span class="btn dis">Revert</span><span class="btn pri">Save</span></div></div>`);
+// ---- sharing
+S.share=t=>win(t,'clauderoo',side('work')+`<div class="main">${phead(P[1])}${tabs('Sharing','Folders 1')}
+<div class="hint">Shared items come from your home profile (personal). Make one <b>work</b>'s own to change it here only.</div>
+<div class="rows">${[['settings.json','Shared','tog'],['Plugins','Shared','tog'],['Skills','Shared','tog'],['Hooks','Own copy · 2 changes','off'],['Agents','Shared','tog'],['MCP servers','Own copy','off'],['CLAUDE.md','Shared','tog']].map(([n,s,k])=>`<div class="row"><div>${n}<small>${s}</small></div><span class="sp"></span><span style="font-size:12px;color:var(--sub)">${k==='tog'?'Shared':'Own'}</span><span class="tog ${k==='off'?'off':''}"></span></div>`).join('')}</div></div>`);
+// ---- conversations
+S.conv=t=>win(t,'clauderoo',side(null,'Conversations')+`<div class="main"><div class="hd"><div><h3>Conversations</h3><p>Pick one to continue, in any profile</p></div><span class="sp"></span><div class="inp" style="width:220px">⌕ Search</div><div class="inp sel" style="width:140px">All profiles</div></div>
+<div class="tbl" style="flex:1">${[['When','Profile','Folder','First prompt'],['Yesterday 23:50','personal','C:\\src\\upload-client','Add retry logic to the upload client'],['Yesterday 21:15','work','C:\\src\\api','Why does the health check time out behind the proxy?'],['16 Nov 22:15','personal','C:\\src\\website','Write a README section on running the tests'],['14 Nov 00:15','ci','C:\\src\\photo-tools','Rename the thumbnail helpers and update the callers']].map((r,i)=>`<div class="tr ${i===1?'on':''}" style="grid-template-columns:120px 80px 170px 1fr"><span class="mono">${r[0]}</span><span>${r[1]}</span><span class="mono">${r[2]}</span><span>${r[3]}</span></div>`).join('')}</div>
+<div class="foot"><span style="font-size:12.5px;color:var(--sub);align-self:center">4 conversations</span><span class="sp"></span><span style="align-self:center;font-size:13px">Continue as</span><div class="inp sel" style="width:130px">personal</div><span class="btn pri">Continue ↵</span></div></div>`);
+// ---- auto-switch
+S.auto=t=>win(t,'clauderoo',side(null,'Auto-switch')+`<div class="main"><div class="hd"><div><h3>Auto-switch</h3><p>Move the default to the next profile before you hit a limit</p></div><span class="sp"></span><span class="tog"></span></div>
+<div class="card"><div class="fld" style="grid-template-columns:170px 120px 1fr"><span>Switch at</span><div class="inp">90 %</div><span style="color:var(--sub);font-size:12.5px">of the 5-hour or 7-day limit</span></div></div>
+<div class="card"><h4>Order <span>· drag to reorder · ticked profiles are tried top to bottom</span></h4>
+${[['personal','Claude login · 42% · 63%',1,1],['work','Vertex AI · no limits to check',1,1],['ci','Claude token · 8% · 31%',0,1],['api','API key · no limits to check',0,0]].map(([n,s,on,i])=>`<div class="row" style="margin-bottom:4px"><span style="color:var(--mute)">⋮⋮</span>${av(P.find(p=>p.n===n))}<div>${n}<small>${s}</small></div><span class="sp"></span><span class="tog ${on?'':'off'}"></span></div>`).join('')}
+</div><div class="hint">Last switch: personal → work at 14:02 yesterday (5-hour at 91%).</div></div>`);
+// ---- settings
+S.set=t=>win(t,'clauderoo',side(null,'Settings')+`<div class="main"><div class="hd"><div><h3>Settings</h3><p>clauderoo 0.9.0</p></div></div>
+<div class="rows">
+<div class="row"><span class="g">◐</span><div>Theme<small>Follows Windows unless you pick one</small></div><span class="sp"></span><div class="seg"><span class="${t==='a'?'on':''}">System</span><span>Light</span><span class="${t==='c'?'on':''}">Dark</span></div></div>
+<div class="row"><span class="g">⌨</span><div>Folder launcher shortcut<small>Open a mapped folder from anywhere</small></div><span class="sp"></span><kbd style="font-size:12px;padding:3px 8px">Ctrl Alt C</kbd><span class="btn">Change…</span></div>
+<div class="row"><span class="g">▷</span><div>Start at sign-in<small>Run the tray app when you log in</small></div><span class="sp"></span><span class="tog"></span></div>
+<div class="row"><span class="g">⌂</span><div>Terminal<small>Where sessions open</small></div><span class="sp"></span><div class="inp sel" style="width:190px">Windows Terminal</div></div>
+<div class="row"><span class="g">$</span><div>Shell<small>Used for new sessions</small></div><span class="sp"></span><div class="inp sel" style="width:190px">PowerShell 7</div></div>
+<div class="row"><span class="g">⟳</span><div>Check for updates<small>Every 6 hours · up to date</small></div><span class="sp"></span><span class="btn">Check now</span><span class="tog"></span></div>
+<div class="row"><span class="g">🔔</span><div>Usage notifications<small>At 80% and 95%, and when a limit resets</small></div><span class="sp"></span><span class="tog off"></span></div>
+</div><div class="foot" style="justify-content:flex-start"><span class="btn">Run doctor</span><span class="btn">Open log folder</span><span class="btn">Import…</span><span class="btn">Export…</span></div></div>`);
+// ---- launcher
+S.launch=t=>`<div class="win" style="width:720px"><div class="pal-in" style="font-size:14px;padding:14px 16px">⌕ Search folders<kbd>Esc</kbd></div>
+<div style="display:flex;min-height:300px"><div style="width:190px;border-right:1px solid var(--bd);padding:6px">
+${[['All profiles','5 folders'],['personal','5h 42% · 7d 63%'],['work','Vertex AI'],['ci','Claude token']].map(([n,s],i)=>`<div class="it ${i===0?'on':''}">${i?av(P.find(p=>p.n===n)):'<span class="ico">★</span>'}<div>${n}<small>${s}</small></div></div>`).join('')}</div>
+<div style="flex:1;padding:6px">${[['company','C:\\src\\company','work','20 min ago'],['upload-client','C:\\src\\upload-client','personal','3 h ago'],['api','C:\\src\\api','work','yesterday'],['photo-tools','C:\\src\\photo-tools','ci',''],['website','C:\\src\\website','personal','']].map(([n,p,pr,w],i)=>`<div class="li ${i===0?'on':''}" style="border-radius:6px">${av(P.find(x=>x.n===pr))}<div>${n}<small style="display:block;color:var(--sub);font-size:11.5px">${p} · ${pr}</small></div><span class="m">${w}</span></div>`).join('')}</div></div>
+<div style="display:flex;gap:8px;align-items:center;padding:10px 14px;border-top:1px solid var(--bd);font-size:12.5px;color:var(--sub)">Previous <div class="inp sel" style="width:160px">Resume the last one</div><span style="flex:1"></span><span class="btn pri">Terminal ↵</span><span class="btn">VS Code Ctrl ↵</span></div></div>`;
+// ---- new profile
+S.new=t=>dlg('New profile',`<div class="lbl">Name</div><div class="inp">client-x</div><div class="hint">Letters, digits and dashes. You'll start it with <span class="mono">cr start client-x</span>.</div>
+<div class="lbl">How does it sign in?</div>
+<div class="rows">${[['👤','Claude login','A Claude.ai account (Pro, Max, Team)',1],['☁','Google Vertex AI','Billed to a Google Cloud project',0],['⚿','API key','An Anthropic Console key',0],['⚿','Claude token','A long-lived token from claude setup-token',0]].map(([g,n,s,on])=>`<div class="row" style="${on?'border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)':''}"><span class="g">${g}</span><div>${n}<small>${s}</small></div><span class="sp"></span>${on?'<span style="color:var(--acc)">●</span>':'<span style="color:var(--mute)">○</span>'}</div>`).join('')}</div>
+<div class="lbl">Colour</div><div class="dots">${['#c4553a','#2b7fd1','#6b6bd6','#3c9a6a','#d4a017','#1aa39a','#d6527d','#5a6b7e'].map((c,i)=>`<i class="${i===5?'on':''}" style="background:${c}"></i>`).join('')}</div>
+<div class="foot" style="padding-top:18px"><span class="btn">Cancel</span><span class="btn pri">Create and sign in</span></div>`,520);
+// ---- shortcut
+S.short=t=>dlg('Desktop shortcut',`<div class="lbl">Folder</div><div style="display:flex;gap:8px"><div class="inp" style="flex:1">C:\\src\\api</div><span class="btn">Browse…</span></div>
+<div class="lbl">Opens in</div><div class="seg"><span>Terminal</span><span class="on">VS Code</span></div>
+<div class="chk" style="margin-top:8px"><span class="tog"></span>Start Claude in VS Code's terminal</div>
+<div class="lbl">Previous conversation</div><div class="seg"><span class="on">Resume the last one</span><span>Ask</span><span>Start new</span></div>
+<div class="lbl">Name</div><div class="inp">Claude · work · api</div>
+<div class="lbl">Icon</div><div style="display:flex;gap:18px;align-items:flex-start"><div><div class="icons">${['C','🚀','🍃','🐱','☕','🪐','☆','⚡','🔥','☾','☀','⛰','≈','✿','♪','🎮','📖','</>','🐞','⚙'].map((g,i)=>`<span class="${i===17?'on':''}">${g}</span>`).join('')}</div>
+<div class="dots" style="margin-top:10px">${['#e07a4f','#2b7fd1','#2e9e5b','#9b59b6','#e2a52b','#1aa39a','#d6527d','#5a5fd6','#5a6b7e','#7fb83a','#4ab3e8','#6e44b8'].map((c,i)=>`<i class="${i===1?'on':''}" style="background:${c}"></i>`).join('')}</div></div>
+<div style="width:84px;height:84px;border-radius:18px;background:#2b7fd1;color:#fff;display:grid;place-items:center;font-size:30px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.25)">&lt;/&gt;</div></div>
+<div class="foot" style="padding-top:18px"><span class="btn">Cancel</span><span class="btn pri">Create</span></div>`,600);
+// ---- import
+S.imp=t=>dlg('Import profiles from a link',`<div class="lbl">Link</div><div class="inp">https://acct.blob.core.windows.net/team/company-vertex.json?sv=2024&amp;sig=…</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><div class="lbl">Header name <span style="font-weight:400;color:var(--sub)">(optional)</span></div><div class="inp">x-api-key</div></div><div><div class="lbl">Header value</div><div class="inp">●●●●●●●●●</div></div></div>
+<div class="chk" style="margin-top:10px"><span class="tog off"></span>Update existing profiles</div>
+<div class="lbl">Preview</div><div class="pre">Source: https://acct.blob.core.windows.net/team/company-vertex.json?… (2.3 KB)
++ work      Vertex AI · my-gcp-project / europe-west1   env: HTTPS_PROXY
+= personal  skip (exists; tick Update existing profiles)
+Folders: + C:\\src\\company → work</div>
+<div class="foot" style="padding-top:16px"><span class="btn">Preview</span><span class="sp"></span><span class="btn">Cancel</span><span class="btn pri">Import</span></div>`,620);
+// ---- notifications
+S.notif=t=>`<div style="display:flex;gap:16px;flex-wrap:wrap">
+<div class="toast"><div style="display:flex;gap:10px"><span class="lg" style="width:18px;height:18px;border-radius:5px;background:#d9734a;flex:none"></span><div><b>personal is at 92% of its 5-hour limit</b><br><span style="color:var(--sub)">Resets at 15:34. Switched the default to work.</span><div style="margin-top:10px;display:flex;gap:6px"><span class="btn">Undo</span><span class="btn">Open clauderoo</span></div></div></div></div>
+<div class="toast"><div style="display:flex;gap:10px"><span class="lg" style="width:18px;height:18px;border-radius:5px;background:#d9734a;flex:none"></span><div><b>Update to 0.9.1 is ready</b><br><span style="color:var(--sub)">Installs in a few seconds and restarts the tray.</span><div style="margin-top:10px;display:flex;gap:6px"><span class="btn pri">Update</span><span class="btn">Later</span></div></div></div></div></div>`;
+
+const SECTIONS=[
+['tray','Tray: left click and right click','Left click opens a flyout with one tile per profile, its usage and a Start button, like the Windows volume panel. Right click keeps a short menu for keyboard and muscle-memory users. In C, the flyout starts with a search box: type “wo” and Enter starts work.',S.tray],
+['prof','Profile manager: a Claude-login profile','One window with a sidebar. Profiles on top; Folders, Conversations, Auto-switch and Settings become pages in the same window instead of separate dialogs.',S.prof],
+['vertex','Profile: Vertex AI account and Check setup','Settings grouped in cards; the setup check reads as a checklist; Save and Revert stay at the bottom.',S.vertex],
+['folders','Profile: Folders','Mapped folders as a table, with how each one opens. Open and Desktop shortcut act on the selected folder.',S.folders],
+['env','Profile: Environment','Name and value table, monospace values, an empty last row to add one.',S.env],
+['share','Profile: Sharing','One switch per item: shared from the home profile, or this profile’s own copy.',S.share],
+['conv','Conversations (a page in the main window)','Same table as today, with search and profile filter in the header and Continue as at the bottom.',S.conv],
+['auto','Auto-switch (a page)','A switch for on/off, the threshold, and the order as a draggable list. Shows the last switch.',S.auto],
+['set','Settings (a page; today it is a tray submenu)','Theme (System / Light / Dark), launcher shortcut, start at sign-in, terminal, shell, updates, and room for usage notifications.',S.set],
+['launch','Folder launcher (Ctrl+Alt+C)','A borderless palette: search on top, profile filter on the left, folders on the right, Terminal and VS Code at the bottom.',S.launch],
+['new','New profile','Name, then pick how it signs in from four clear choices, and a colour (used for its avatar and its icon).',S.new],
+['short','Desktop shortcut','Same choices as today, with segmented buttons instead of radio buttons and a larger icon preview.',S.short],
+['imp','Import from a link','The new 0.9.0 dialog in each look.',S.imp],
+['notif','Windows notifications','For later: usage warnings, auto-switch and updates as native toasts.',S.notif]];
+document.getElementById('page').innerHTML=SECTIONS.map(([id,t,n,f])=>`<h2 class="s" id="${id}">${t}</h2><p class="n">${n}</p><div class="pair"><div class="ta-wrap"><div class="ta">${f('a')}</div><p class="cap">A · Windows 11</p></div><div class="tc-wrap"><div class="tc">${f('c')}</div><p class="cap">C · Dark</p></div></div>`).join('');
+function show(m){document.body.className=m==='both'?'':'only-'+m;['bboth','ba','bc'].forEach(i=>document.getElementById(i).classList.remove('on'));document.getElementById(m==='both'?'bboth':'b'+m).classList.add('on')}
+</script></body></html>

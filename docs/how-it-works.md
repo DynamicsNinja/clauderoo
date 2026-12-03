@@ -53,7 +53,7 @@ The commands are listed under [Commands › Sharing](commands.md#sharing).
 - clauderoo never writes inside `~/.claude` or `~/.claude.json`.
 - From each Claude-login profile's `.credentials.json`, clauderoo reads only the access token, its expiry and the plan (subscription type and rate-limit tier), in memory only, to fetch usage. It never writes, copies, logs or shows the token, and never refreshes it. It never reads the sign-in file of a Vertex, API-key or Claude-token profile.
 - Tokens and API keys are never printed or logged, and API keys and Claude tokens are stored only in encrypted form (DPAPI).
-- Removed profiles are moved, never deleted, and junctions are unlinked before a move. Only `cr purge` (or **Delete permanently** in the manager window) deletes a removed copy, after asking, and it never follows a junction.
+- Removed profiles are moved, never deleted, and junctions are unlinked before a move. Only `cr purge` (or **Delete permanently** under **Restore removed profiles…** on the Settings page) deletes a removed copy, after asking, and it never follows a junction.
 
 ## Settings file
 

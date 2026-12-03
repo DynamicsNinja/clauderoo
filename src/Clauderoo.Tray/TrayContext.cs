@@ -11,14 +11,23 @@ sealed class TrayContext : ApplicationContext
     private static readonly string[] SharedFileNames = ["settings.json", "CLAUDE.md", "keybindings.json"];
     private static readonly TimeSpan NoticeGap = TimeSpan.FromSeconds(10);
 
-    private readonly ClauderooPaths _paths = ClauderooPaths.ForCurrentUser();
+    private readonly ClauderooPaths _paths;
     private readonly ProfileManager _pm;
     private readonly NotifyIcon _icon;
     private readonly ContextMenuStrip _menu = new();
     private readonly Timer _debounce = new() { Interval = 2000 };
     private readonly Timer _runningTimer = new() { Interval = 15000 };
-    private readonly Timer _clickTimer = new() { Interval = Math.Max(100, SystemInformation.DoubleClickTime) };
+    private TrayFlyout? _flyout; // built once (at the warm-up, or at the first click) and reused
+    private string? _flyoutKey;  // what the open flyout shows (TrayFlyoutModel.ShownKey), to bind again only on a change
+    private readonly FolderChecks _folderChecks = new(Directory.Exists); // the flyout's search lists only folders that exist
+    /// <summary>For tests: replaces starting a terminal (profile, folder, isolated), so no window opens.</summary>
+    internal static Action<string, string?, bool>? StartSessionForTests { get; set; }
+    /// <summary>For tests and the start-time check: how long a left click took to show the flyout.</summary>
+    internal static Action<TimeSpan>? FlyoutShown { get; set; }
     private readonly Timer _noticeTimer = new();
+    private readonly Timer _wpfWarmUp = new();
+    /// <summary>How long after the icon is up WPF is started (see the constructor); 0 leaves it to the first window.</summary>
+    internal static int WpfWarmUpDelayMs { get; set; } = 1500;
     private readonly Timer _updateTimer = new() { Interval = 60_000 }; // first check a minute after start, then hourly
     private readonly UpdateStore _updateStore;
     private UpdateState _updateState;
@@ -36,13 +45,8 @@ sealed class TrayContext : ApplicationContext
     private readonly UsagePoller _poller;
     private readonly UsageView _usage = new();
     private string? _watchedKey;
-    private ProfilesForm? _profilesForm;
-    private ProblemsForm? _problemsForm;
-    private ConversationsForm? _conversationsForm;
-    private LauncherForm? _launcherForm;
-    private DoctorForm? _doctorForm;
-    private UpdateForm? _updateForm;
     private readonly EventWaitHandle _restartSignal;
+    private readonly ShellServices _services; // the main window's, made once at start (UiWindows.Init)
 
     // Current state: kept between syncs, shown by the icon, tooltip, menu and Problems window.
     private IReadOnlyList<Problem> _problems = [];
@@ -64,18 +68,27 @@ sealed class TrayContext : ApplicationContext
     private const int RecentMax = 20;
     private DateTime _lastBalloon = DateTime.MinValue;
     private Action? _balloonClick; // what clicking the last balloon does (open Problems, make a profile the default…)
-    private Point _clickPos;
 
     private sealed record ConfigError(ConfigIssue Issue, string Headline, string Detail, string Message);
 
-    public TrayContext(bool openProfiles = false)
+    /// <param name="isolatedHome">
+    /// Only for tests: the tray runs on this throwaway home instead
+    /// of the user's, keeps its Windows Terminal fragment there, uses an in-memory environment instead of the user's
+    /// (so CLAUDE_CONFIG_DIR is never read or written), and doesn't listen for --manage or `cr upgrade`'s restart,
+    /// which belong to the user's own tray.
+    /// </param>
+    public TrayContext(bool openProfiles = false, ClauderooPaths? isolatedHome = null)
     {
+        _paths = isolatedHome ?? ClauderooPaths.ForCurrentUser();
         _launcherHotkey = new LauncherHotkeyController(_hotkey, ReportHotkeyNotice,
             now => QueueNotices([TrayText.HotkeyChanged(now)], now: true));
         if (SynchronizationContext.Current == null)
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         _ui = SynchronizationContext.Current!;
-        _pm = new ProfileManager(_paths, new WindowsEnvStore(), () => DateTime.Now) { WtFragmentFile = WtFragment.DefaultFile() };
+        IEnvStore env = isolatedHome == null ? new WindowsEnvStore() : new MemoryEnvStore();
+        _pm = new ProfileManager(_paths, env, () => DateTime.Now) {
+            WtFragmentFile = isolatedHome == null ? WtFragment.DefaultFile() : Path.Combine(isolatedHome.Root, "wt-fragment.json"),
+        };
         _owner = new OwnerWindow(() => Guard(() => UpdateStatus(forceIcon: true)));
 
         var version = typeof(TrayContext).Assembly.GetName().Version?.ToString(3) ?? "0";
@@ -86,6 +99,7 @@ sealed class TrayContext : ApplicationContext
         _poller.Updated += results => Post(() => Guard(() =>
         {
             _usage.Apply(results);
+            RebindOpenFlyout();
             _ = AutoSwitchAsync();
         }));
         _usage.Refresh = _poller.RefreshNowAsync;
@@ -109,28 +123,50 @@ sealed class TrayContext : ApplicationContext
         UpdateStatus(forceIcon: true);
         _icon.Visible = true;
 
-        // Single left click opens the menu (shown after the double-click time, so a double-click doesn't flash it);
-        // double-click starts the default profile, which is the bold item in the menu. The foreground is taken at
-        // the click itself, while Windows still allows it.
+        // WPF (and WPF-UI) take about a second to start. Started shortly after the icon is up, so the tray's start
+        // isn't slower; the flyout is then built and laid out off screen, so the first click only binds and shows it.
+        if (WpfWarmUpDelayMs > 0)
+        {
+            _wpfWarmUp.Interval = WpfWarmUpDelayMs;
+            _wpfWarmUp.Tick += (_, _) =>
+            {
+                _wpfWarmUp.Stop();
+                try
+                {
+                    WpfHost.EnsureStarted();
+                    PrebuildFlyout();
+                }
+                catch (Exception e) { AppLog.Warn($"Tray: starting WPF failed: {e.GetType().Name}: {e.Message}"); }
+            };
+            _wpfWarmUp.Start();
+        }
+
+        // A left click opens the flyout at once (there's no double-click to wait for any more); the right click's
+        // short menu is the NotifyIcon's ContextMenuStrip. The foreground is taken at the click itself, while
+        // Windows still allows it.
         _icon.MouseClick += (_, e) =>
         {
             if (e.Button != MouseButtons.Left) return;
-            _clickPos = Cursor.Position;
             SetForegroundWindow(_owner.Handle);
-            _clickTimer.Stop();
-            _clickTimer.Start();
+            Guard(() => ShowFlyout());
         };
-        _clickTimer.Tick += (_, _) => { _clickTimer.Stop(); ShowMenu(_clickPos); };
+        // A double-click is two clicks: the first opens the flyout, the second's mouse-down takes its activation (it
+        // hides), and Windows sends the double-click instead of a second click. Show it again, so a double-click
+        // ends with the flyout open rather than flashing it. It starts nothing.
         _icon.MouseDoubleClick += (_, e) =>
         {
             if (e.Button != MouseButtons.Left) return;
-            _clickTimer.Stop();
-            Guard(StartDefault);
+            SetForegroundWindow(_owner.Handle);
+            Guard(() => ShowFlyout(evenIfJustHidden: true));
         };
         _icon.BalloonTipClicked += (_, _) => { if (_balloonClick is { } click) Guard(click); };
 
         _hotkey.Pressed += () => Guard(OpenLauncher);
         _launcherHotkey.Apply(ReadLauncherHotkey());
+
+        // The one main window's services (every page of it); made now, the window itself on first use.
+        _services = MainServices();
+        UiWindows.Init(_services, closed: Kick); // closing it: pick up what was changed there
 
         _debounce.Tick += (_, _) =>
         {
@@ -153,9 +189,11 @@ sealed class TrayContext : ApplicationContext
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
         // `clauderoow.exe --manage` from another process arrives here (on a background thread).
-        _manageSignal = ManageSignal.Listen(() => Post(() => Guard(ShowProfiles)));
+        _manageSignal = isolatedHome != null ? new EventWaitHandle(false, EventResetMode.AutoReset)
+            : ManageSignal.Listen(() => Post(() => Guard(ShowProfiles)));
         // `cr upgrade` installed a new version: hand over to it.
-        _restartSignal = ManageSignal.ListenRestart(() => Post(() => Guard(RestartSelf)));
+        _restartSignal = isolatedHome != null ? new EventWaitHandle(false, EventResetMode.AutoReset)
+            : ManageSignal.ListenRestart(() => Post(() => Guard(() => RestartSelf())));
         if (openProfiles) Post(() => Guard(ShowProfiles));
 
         // Learn the current problems right away (quietly: icon and tooltip only) instead of waiting for a change.
@@ -193,7 +231,7 @@ sealed class TrayContext : ApplicationContext
             _configError = new ConfigError(issue, headline, detail, e.Message);
             _profiles = [];
             _problems = [];
-            _problemsForm?.ShowConfigError(headline);
+            UiWindows.ShowProblemsConfigError(headline);
             UpdateStatus();
             if (issue == ConfigIssue.Missing && previous?.Issue != ConfigIssue.Missing)
                 Balloon($"{headline}. Click the tray icon to set it up.", ToolTipIcon.Info);
@@ -237,11 +275,7 @@ sealed class TrayContext : ApplicationContext
     {
         var list = lines.ToList();
         if (list.Count == 0) return;
-        if (_problemsForm is { IsDisposed: false, Visible: true } form)
-        {
-            form.AddRecent(list);
-            return;
-        }
+        if (UiWindows.TryAddRecent(list)) return;
         _recent.AddRange(list);
         if (_recent.Count > RecentMax) _recent.RemoveRange(0, _recent.Count - RecentMax);
     }
@@ -250,7 +284,7 @@ sealed class TrayContext : ApplicationContext
     {
         _problems = problems;
         var fresh = _alerted.NewOnly(problems.Select(TrayText.Key));
-        _problemsForm?.SetProblems(problems);
+        UiWindows.SetProblems(problems);
         UpdateStatus();
         var first = !_seeded;
         _seeded = true;
@@ -290,6 +324,7 @@ sealed class TrayContext : ApplicationContext
             _running = await Task.Run(() => TrayMenuState.CountRunning(_pm)); // resumes on the UI thread
             UpdateUsageTargets();
             UpdateStatus();
+            RebindOpenFlyout();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* keep the last known counts */ }
         catch (Exception) { /* never take the tray down from a timer */ }
@@ -320,18 +355,119 @@ sealed class TrayContext : ApplicationContext
 
     // ---------- menu ----------
 
-    private void ShowMenu(Point pos)
+    /// <summary>
+    /// The left click: binds the flyout to the current state (what the tray already holds: no syncing, no process
+    /// probing) and shows it next to the icon; then does what opening the menu did (<see cref="SyncOnOpen"/>) and
+    /// binds again if that changed anything.
+    /// </summary>
+    private void ShowFlyout(bool evenIfJustHidden = false)
     {
-        var area = Screen.FromPoint(pos).WorkingArea;
-        var above = pos.Y > area.Top + area.Height / 2;
-        var left = pos.X > area.Left + area.Width / 2;
-        var direction = above
-            ? left ? ToolStripDropDownDirection.AboveLeft : ToolStripDropDownDirection.AboveRight
-            : left ? ToolStripDropDownDirection.BelowLeft : ToolStripDropDownDirection.BelowRight;
-        // The menu closes on an outside click only when our process owns the foreground (as NotifyIcon does itself).
-        SetForegroundWindow(_owner.Handle);
-        _menu.Show(pos, direction);
+        var clock = Stopwatch.StartNew();
+        // This click took the open flyout's activation: it stays closed (a second click closes it).
+        if (_flyout is { JustHidden: true } && !evenIfJustHidden) return;
+        var flyout = EnsureFlyout();
+        var cfg = LoadConfig();
+        BindFlyout(flyout, cfg);
+        if (cfg?.Folders is { Count: > 0 } folders) _ = _folderChecks.Prime(folders.Keys); // for the search, in the background
+        var icon = TrayAnchor.IconRect(_icon) ?? new Rectangle(Cursor.Position, new Size(1, 1));
+        var work = Screen.FromPoint(new Point(icon.Left + icon.Width / 2, icon.Top + icon.Height / 2)).WorkingArea;
+        flyout.ShowAt(icon, work);
+        FlyoutShown?.Invoke(clock.Elapsed);
+        Post(() => Guard(() =>
+        {
+            if (_flyout is not { IsVisible: true }) return;
+            if (LoadConfig() is { } now) SyncOnOpen(now);
+            RebindOpenFlyout();
+        }));
     }
+
+    private void BindFlyout(TrayFlyout flyout, ClauderooConfig? cfg) => BindFlyout(flyout, FlyoutModel(cfg));
+
+    private void BindFlyout(TrayFlyout flyout, TrayFlyoutModel model)
+    {
+        flyout.Bind(model);
+        _flyoutKey = model.ShownKey;
+    }
+
+    /// <summary>
+    /// The open flyout shows the tray's state as it changes (new usage readings, sessions starting or ending, an
+    /// automatic switch): bound again only when what it shows changed (<see cref="TrayFlyoutModel.ShownKey"/>), so a
+    /// poll with the same numbers doesn't rebuild it or drop the focus; the "as of" time is updated in place. Not
+    /// while a tile's ⋯ menu is open, which would lose its tile: closing the menu catches up (TileMenuClosed).
+    /// </summary>
+    private void RebindOpenFlyout()
+    {
+        if (_flyout is not { IsVisible: true, IsTileMenuOpen: false } open) return;
+        var model = FlyoutModel(LoadConfig());
+        if (model.ShownKey == _flyoutKey) open.ShowUsageAsOf(model.UsageAsOf);
+        else BindFlyout(open, model);
+    }
+
+    private TrayFlyout EnsureFlyout()
+    {
+        if (_flyout != null) return _flyout;
+        // Before the window exists: its base (FluentWindow) looks its style up in the application's resources while it
+        // is being constructed, before ClauderooWindow's own constructor starts WPF. A click before the warm-up got a
+        // window with no template (empty, 745 px tall) without this.
+        WpfHost.EnsureStarted();
+        _flyout = new TrayFlyout { OpenSettings = _ => Guard(ShowSettings) };
+        _flyout.TileMenuClosed += () => Guard(RebindOpenFlyout); // what changed while the menu was open
+        return _flyout;
+    }
+
+    /// <summary>The warm-up's second half: the flyout is built, bound and laid out off screen, then hidden.</summary>
+    internal void PrebuildFlyout()
+    {
+        if (_flyout != null) return;
+        var flyout = EnsureFlyout();
+        BindFlyout(flyout, _configError == null ? TryConfig() : null);
+        flyout.Prebuild();
+        _ = Screen.FromPoint((TrayAnchor.IconRect(_icon) ?? Rectangle.Empty).Location); // the click's other first-time costs
+    }
+
+    /// <summary>The config without the side effects of <see cref="LoadConfig"/> (no balloon, no state change).</summary>
+    private ClauderooConfig? TryConfig()
+    {
+        try { return ConfigStore.Load(_paths); }
+        catch (Exception e) when (e is ClauderooException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private TrayFlyoutModel FlyoutModel(ClauderooConfig? cfg) =>
+        TrayFlyoutModel.From(MenuState(cfg), MenuActions(), () => LauncherState.Load(_paths), _folderChecks.Exists);
+
+    /// <summary>The flyout's gear and the short menu's Settings…: the main window's Settings page.</summary>
+    private void ShowSettings() =>
+        UiWindows.ShowMain(profile: null, page: "settings", ready: () => RequireConfig() != null);
+
+    /// <summary>What the main window's pages get from the tray (made once, at start).</summary>
+    private ShellServices MainServices() =>
+        new(_pm)
+        {
+            Usage = _usage,
+            Gate = _gate,
+            StartSession = StartFromProfiles,
+            ShowProblems = () => Guard(ShowProblems),
+            AutoSwitchChanged = () => _ = AutoSwitchAsync(),
+            // Conversations: read on a worker thread; Continue copies, then opens a tab resuming it.
+            LoadConversations = () => Task.Run(() => ConversationIndex.List(_pm)),
+            ContinueConversation = ContinueConversation,
+            // The tray's: suspends the hotkey while the dialog is open, registers the new one, says when it's in use.
+            ChangeLauncherHotkey = owner => ChooseLauncherHotkeyAsync(owner),
+            Settings = new SettingsHooks
+            {
+                AutoStartOn = AutoStart.IsOn,
+                SetAutoStart = on => AutoStart.Set(on, AutoStart.ResolveExe(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.ProcessPath!)),
+                LauncherHotkey = () => _launcherHotkey.Registered?.ToString(), // what pressing it does now
+                AddRecent = line => AddRecent([line]),
+                UpdateChecksAvailable = () => !string.IsNullOrEmpty(AppVersion.Repo),
+                UpdateChecksOn = () => _updateState.CheckEnabled,
+                SetUpdateChecks = SetUpdateChecks,
+                CheckUpdatesNow = CheckUpdatesNow,
+                CheckThisPc = ShowDoctor,
+                OpenProfilesFolder = OpenProfilesFolder,
+            },
+        };
 
     /// <summary>
     /// After a menu action that stayed open (Refresh usage, Set as default) finishes: rebuilds the menu in place so it
@@ -339,6 +475,8 @@ sealed class TrayContext : ApplicationContext
     /// </summary>
     private void RedrawOpenMenu()
     {
+        // The flyout stays open for the same actions (Refresh usage, Set as default): it shows the result too.
+        if (_flyout is { IsVisible: true } flyout) BindFlyout(flyout, LoadConfig());
         if (!_menu.Visible || _menu.IsDisposed) return;
         // Rebuilt with painting off, then shown in one go: no flash of an empty or half-built menu.
         SendMessage(_menu.Handle, WmSetRedraw, IntPtr.Zero, IntPtr.Zero);
@@ -359,9 +497,38 @@ sealed class TrayContext : ApplicationContext
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
+    /// <summary>The right click: the short menu, or the fallback menu when the settings can't be loaded.</summary>
     private void RebuildMenu()
     {
-        var actions = new TrayMenuActions
+        var actions = MenuActions();
+        var cfg = LoadConfig();
+        if (cfg != null) SyncOnOpen(cfg);
+        if (_configError is { } err)
+        {
+            TrayMenu.BuildFallback(_menu, err.Issue, err.Headline, err.Detail, actions);
+            return;
+        }
+        TrayMenu.BuildShort(_menu, MenuState(cfg), actions);
+    }
+
+    /// <summary>
+    /// On opening the menu or the flyout: the watchers, a hand-edited launcher hotkey or theme, then the profiles and
+    /// running sessions.
+    /// </summary>
+    private void SyncOnOpen(ClauderooConfig cfg)
+    {
+        try { EnsureWatchers(cfg); } catch (Exception e) when (e is IOException or ArgumentException) { }
+        var hotkey = _launcherHotkey.Registered;
+        _launcherHotkey.Sync(Hotkey.FromConfig(cfg.LauncherHotkey)); // a hand-edited config.json
+        var themed = SyncTheme(cfg);
+        // The Settings page shows both: a clean open page follows the hand edit.
+        if (themed || !Equals(hotkey, _launcherHotkey.Registered)) _services.RaiseConfigChanged();
+        RefreshProfiles();
+    }
+
+    /// <summary>What the tray's menus and the flyout do.</summary>
+    private TrayMenuActions MenuActions() =>
+        new()
         {
             Start = name => Guard(() => StartSession(name, null)),
             StartInFolder = name => Guard(() => StartInFolder(name)),
@@ -371,13 +538,7 @@ sealed class TrayContext : ApplicationContext
             ShowProfiles = () => Guard(ShowProfiles),
             NewProfile = () => _ = NewProfileAsync(),
             ContinueConversation = () => Guard(ShowConversations),
-            CheckThisPc = () => Guard(ShowDoctor),
-            OpenProfilesFolder = () => Guard(OpenProfilesFolder),
-            SetAutoStart = on => Guard(() => AutoStart.Set(on, AutoStart.ResolveExe(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.ProcessPath!))),
             UpdateNow = () => Guard(UpdateNow),
-            CheckUpdatesNow = () => Guard(CheckUpdatesNow),
-            SetUpdateChecks = on => Guard(() => SetUpdateChecks(on)),
             SetUp = () => Guard(SetUp),
             Retry = () => Guard(FullSyncGated),
             CopyConfigDetails = () => Guard(() => Clipboard.SetText(
@@ -385,37 +546,29 @@ sealed class TrayContext : ApplicationContext
             ShowConfigFile = () => Guard(ShowConfigFile),
             Exit = () => Guard(Exit),
             RefreshUsage = () => _ = RefreshUsageAsync(),
-            SetAutoSwitch = on => _ = SetAutoSwitchAsync(on),
             OpenInCode = name => Guard(() => OpenInCode(name)),
-            SetTerminal = t => _ = SetLaunchSettingsAsync(t, null),
-            SetShell = sh => _ = SetLaunchSettingsAsync(null, sh),
             OpenLauncher = () => Guard(OpenLauncher),
-            ChooseLauncherHotkey = () => _ = ChooseLauncherHotkeyAsync(),
+            StartFolder = (name, dir) => _ = StartFolderAsync(name, dir),
+            ProfileSettings = name => Guard(() => UiWindows.ShowProfiles(name, () => RequireConfig() != null, tab: "account")),
+            OpenSettings = () => Guard(ShowSettings),
         };
 
-        var cfg = LoadConfig();
-        if (cfg != null)
-        {
-            try { EnsureWatchers(cfg); } catch (Exception e) when (e is IOException or ArgumentException) { }
-            _launcherHotkey.Sync(Hotkey.FromConfig(cfg.LauncherHotkey)); // a hand-edited config.json
-            RefreshProfiles();
-        }
-        if (_configError is { } err)
-        {
-            TrayMenu.BuildFallback(_menu, err.Issue, err.Headline, err.Detail, actions);
-            return;
-        }
-
+    /// <summary>The state the menus and the flyout show: what the tray holds, plus the settings' problem if any.</summary>
+    private TrayMenuState MenuState(ClauderooConfig? cfg)
+    {
         var autoOn = false;
         try { autoOn = AutoStart.IsOn(); } catch (Exception) { }
         var releaseBuild = !string.IsNullOrEmpty(AppVersion.Repo);
         var newer = releaseBuild ? UpdateCheck.NewerThan(_updateState, AppVersion.Current) : null;
-        TrayMenu.Build(_menu, new TrayMenuState(_profiles, _problems, _running, autoOn, _recent.Count,
+        return new TrayMenuState(_profiles, _problems, _running, autoOn, _recent.Count,
             newer?.ToString(), _updateState.CheckEnabled, releaseBuild,
             _usage.Readings, _usage.Results, DateTimeOffset.Now, cfg?.AutoSwitch,
             cfg is null ? TerminalChoice.Wt : TerminalChoice.TerminalOf(cfg),
             cfg is null ? TerminalChoice.Cmd : TerminalChoice.ShellOf(cfg),
-            LauncherHotkey: _launcherHotkey.Registered?.ToString()), actions); // what pressing it does now, not just the setting
+            LauncherHotkey: _launcherHotkey.Registered?.ToString(), // what pressing it does now, not just the setting
+            Theme: ThemeService.Parse(cfg?.Theme),
+            Fallback: _configError is { } err ? new TrayFallback(err.Issue, err.Headline, err.Detail) : null,
+            Config: cfg);
     }
 
     // The fetch runs on a worker thread; the result comes back through the poller's Updated event.
@@ -496,46 +649,42 @@ sealed class TrayContext : ApplicationContext
     {
         if (string.IsNullOrEmpty(AppVersion.Repo))
             throw new ClauderooException("This build wasn't made from a GitHub release, so it can't update itself.");
-        if (_updateForm is not { IsDisposed: false } form)
+        UiWindows.ShowUpdate(AppVersion.Repo, () =>
         {
-            form = new UpdateForm(AppVersion.Repo, () => Guard(RestartSelf), askFirst, found => Guard(() => RecordCheck(found)));
-            var created = form;
-            form.FormClosed += (_, _) => { if (_updateForm == created) _updateForm = null; created.Dispose(); };
-            _updateForm = form;
-            form.Show();
-        }
-        if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
-        form.Activate();
+            var restarting = false;
+            Guard(() => restarting = RestartSelf());
+            return restarting;
+        }, askFirst, found => Guard(() => RecordCheck(found)));
     }
 
+    /// <summary>For tests: replaces starting the new tray (given the exe), so no process starts.</summary>
+    internal static Action<string>? StartRestartForTests { get; set; }
+
     /// <summary>
-    /// Starts the installed tray (which waits for this one to let go of the single-instance lock) and exits. If the
-    /// Profiles window keeps this one open (unsaved changes, Cancel), the new one takes over when it does close.
+    /// Closes the windows first (the main window asks about unsaved changes; Cancel keeps this tray running and starts
+    /// nothing: false), then starts the installed tray (which waits for this one to let go of the single-instance lock)
+    /// and exits (true).
     /// </summary>
-    private void RestartSelf()
+    internal bool RestartSelf()
     {
+        if (!UiWindows.CloseForExit()) return false;
         var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "clauderoo", "clauderoow.exe");
         var exe = File.Exists(installed) ? installed : Path.Combine(AppContext.BaseDirectory, "clauderoow.exe");
         AppLog.Info($"Tray: restarting from {exe}");
-        Process.Start(new ProcessStartInfo(exe, TrayInstance.RestartedArgument) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
-        _updateForm?.Close();
-        Exit();
+        if (StartRestartForTests is { } start) start(exe);
+        else Process.Start(new ProcessStartInfo(exe, TrayInstance.RestartedArgument) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
+        UiWindows.CloseUpdate();
+        ExitThread();
+        return true;
     }
 
     /// <summary>
-    /// Closes the windows first, so the Profiles window asks about unsaved changes (ExitThread alone would skip its
-    /// FormClosing). Cancel there keeps the tray running.
+    /// Closes the windows first, so the main window asks about unsaved changes (ExitThread alone would skip its
+    /// Closing). Cancel there keeps the tray running.
     /// </summary>
     private void Exit()
     {
-        _problemsForm?.Close();
-        _conversationsForm?.Close();
-        _launcherForm?.Close();
-        if (_profilesForm is { IsDisposed: false } profiles)
-        {
-            profiles.Close();
-            if (!profiles.IsDisposed && profiles.Visible) return;
-        }
+        if (!UiWindows.CloseForExit()) return;
         ExitThread();
     }
 
@@ -550,44 +699,11 @@ sealed class TrayContext : ApplicationContext
         return cfg;
     }
 
-    // Single Profiles window: opened on first use, brought to the front afterwards.
-    private void ShowProfiles()
-    {
-        if (_profilesForm is { IsDisposed: false })
-        {
-            _profilesForm.ShowAndActivate(reload: true);
-            return;
-        }
-        if (RequireConfig() == null) return;
-        var form = new ProfilesForm(_pm, StartFromProfiles, () => Guard(ShowProblems), _usage, _gate,
-            autoSwitchChanged: () => _ = AutoSwitchAsync());
-        form.FormClosed += (_, _) =>
-        {
-            if (_profilesForm == form) _profilesForm = null;
-            Kick(); // pick up what was changed there
-        };
-        _profilesForm = form;
-        form.ShowAndActivate(reload: false);
-    }
+    // Manage profiles…: the main window on the profile shown (or the default); made on first use.
+    private void ShowProfiles() => UiWindows.ShowProfiles(null, ready: () => RequireConfig() != null);
 
-    // Single picker window, like Profiles: opened on first use, brought to the front afterwards.
-    private void ShowConversations()
-    {
-        if (_conversationsForm is { IsDisposed: false } open)
-        {
-            _ = open.ShowAndActivate();
-            return;
-        }
-        if (RequireConfig() == null) return;
-        var form = new ConversationsForm(
-            // Reads conversation files: on a worker thread, the result comes back to the UI thread.
-            () => Task.Run(() => ConversationIndex.List(_pm)),
-            () => _pm.List(),
-            ContinueConversation);
-        form.FormClosed += (_, _) => { if (_conversationsForm == form) _conversationsForm = null; };
-        _conversationsForm = form;
-        _ = form.ShowAndActivate();
-    }
+    // The main window's Conversations page.
+    private void ShowConversations() => UiWindows.ShowConversations(ready: () => RequireConfig() != null);
 
     // Copies the conversation into the chosen profile (worker thread), then opens a new tab running
     // `clauderoo run <profile> -- --resume <id>` in the conversation's own folder; that tab injects a token profile's
@@ -623,35 +739,12 @@ sealed class TrayContext : ApplicationContext
     }
 
     // The read-only `cr doctor` checklist in a window; one at a time.
-    private void ShowDoctor()
-    {
-        if (_doctorForm is not { IsDisposed: false } form)
-        {
-            form = new DoctorForm(_paths, _pm.Env);
-            var created = form;
-            form.FormClosed += (_, _) => { if (_doctorForm == created) _doctorForm = null; created.Dispose(); };
-            _doctorForm = form;
-            form.Show();
-        }
-        if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
-        form.Activate();
-    }
+    private void ShowDoctor() => UiWindows.ShowDoctor(_paths, _pm.Env);
 
     private void ShowProblems()
     {
-        var form = _problemsForm;
-        if (form is not { IsDisposed: false })
-        {
-            form = new ProblemsForm(FixAsync, () => Guard(ShowProfiles));
-            var created = form;
-            form.FormClosed += (_, _) => { if (_problemsForm == created) _problemsForm = null; };
-            _problemsForm = form;
-        }
-        if (_configError is { } err) form.ShowConfigError(err.Headline);
-        else form.SetProblems(_problems);
-        form.AddRecent(_recent);
+        UiWindows.ShowProblems(FixAsync, () => Guard(ShowProfiles), _configError?.Headline, _problems, _recent);
         _recent.Clear(); // seen: the window keeps them while it's open
-        form.ShowAndActivate();
     }
 
     /// <summary>
@@ -692,14 +785,6 @@ sealed class TrayContext : ApplicationContext
             : new FixOutcome(true, "Fixed.");
     }
 
-    private void StartDefault()
-    {
-        if (RequireConfig() is not { } cfg) return;
-        var name = cfg.DefaultProfile ?? cfg.HomeProfileName
-                   ?? throw new ClauderooException("No default profile is set. Open Manage profiles to choose one.");
-        StartSession(name, null);
-    }
-
     private void StartInFolder(string name)
     {
         using var dlg = new FolderBrowserDialog { Description = $"Start a '{name}' session in folder" };
@@ -708,8 +793,27 @@ sealed class TrayContext : ApplicationContext
 
     // The new terminal runs `clauderoo run [--isolated]`, which records the session (and prepares an isolated folder)
     // itself; the running count follows within 15 s.
+    /// <summary>
+    /// The flyout's search started a mapped folder: the launcher's way (<see cref="FolderStart"/>). A missing folder or
+    /// a failed start is a balloon.
+    /// </summary>
+    private async Task StartFolderAsync(string name, string dir)
+    {
+        try
+        {
+            if (RequireConfig() is null) return;
+            var error = await FolderStart.RunAsync(name, dir, _folderChecks, _paths, FolderCli, () => DateTimeOffset.Now);
+            if (error != null) Balloon(error, ToolTipIcon.Warning);
+        }
+        catch (Exception e) { ReportError(e); }
+    }
+
+    /// <summary>The hidden CLI the folder launcher runs; replaced in tests.</summary>
+    internal static Func<IReadOnlyList<string>, (int Code, string Err)> FolderCli { get; set; } = ShortcutLaunch.RunCliHidden;
+
     private void StartSession(string name, string? dir, bool isolated = false)
     {
+        if (StartSessionForTests is { } fake) { fake(name, dir, isolated); return; }
         if (RequireConfig() is not { } cfg) return;
         dir ??= _pm.Get(name).StartDir
                 ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -751,20 +855,7 @@ sealed class TrayContext : ApplicationContext
         });
     }
 
-    private async Task SetLaunchSettingsAsync(string? terminal, string? shell)
-    {
-        try
-        {
-            if (RequireConfig() == null) return;
-            await _gate.RunAsync(() => { _pm.SetLaunchSettings(terminal, shell); return true; });
-            var cfg = _pm.Config;
-            QueueNotices([$"New sessions open in {TerminalChoice.TerminalName(TerminalChoice.TerminalOf(cfg))} with "
-                          + $"{TerminalChoice.ShellName(TerminalChoice.ShellOf(cfg))}."], now: true);
-        }
-        catch (Exception e) { ReportError(e); }
-    }
-
-    // The Profiles window shows a failed start in a message box: give it the plain words too.
+    // The main window shows a failed start in a message box: give it the plain words too.
     private void StartFromProfiles(string name)
     {
         try { StartSession(name, null); }
@@ -786,7 +877,7 @@ sealed class TrayContext : ApplicationContext
         {
             var report = await _gate.RunAsync(() => _pm.SetDefaultByUser(name));
             RefreshProfiles();
-            if (_profilesForm is { IsDisposed: false } f) f.RefreshList();
+            UiWindows.RefreshProfilesList();
             QueueNotices([$"Default is now {name}. New terminals will use it.", .. report.Notices], now: true);
             Kick();
         }
@@ -800,20 +891,11 @@ sealed class TrayContext : ApplicationContext
     /// Opens the folder launcher (from the tray menu or the hotkey); one at a time, brought to the front when it is
     /// already open. Called while handling WM_HOTKEY, so Windows lets this process take the foreground.
     /// </summary>
-    private void OpenLauncher()
-    {
-        if (_launcherForm is not { IsDisposed: false } form)
-        {
-            if (RequireConfig() is not { } cfg) return;
-            // The readings the tray already holds (seeded from the usage cache): no network, no waiting on its lock.
-            form = new LauncherForm(cfg, _paths, _usage.Readings, ShortcutLaunch.RunCliHidden, () => DateTimeOffset.Now, Directory.Exists);
-            var created = form;
-            form.FormClosed += (_, _) => { if (_launcherForm == created) _launcherForm = null; };
-            _launcherForm = form;
-        }
-        form.ShowAndActivate();
-        SetForegroundWindow(form.Handle);
-    }
+    private void OpenLauncher() =>
+        // The readings the tray already holds (seeded from the usage cache): no network, no waiting on its lock.
+        // Directory.Exists, not the flyout's cached answers: the launcher checks each folder once per open, off the UI
+        // thread, so a folder deleted since the flyout last looked still shows as missing.
+        UiWindows.ShowLauncher(RequireConfig, _paths, _usage.Readings, ShortcutLaunch.RunCliHidden, () => DateTimeOffset.Now, Directory.Exists);
 
     private Hotkey? ReadLauncherHotkey()
     {
@@ -829,23 +911,37 @@ sealed class TrayContext : ApplicationContext
         Balloon(text, ToolTipIcon.Warning);
     }
 
-    /// <summary>Settings › Folder launcher hotkey…: the dialog, then the new hotkey is registered, and saved inside the write gate only when it registered.</summary>
-    private async Task ChooseLauncherHotkeyAsync()
+    /// <summary>
+    /// Folder launcher hotkey… (Settings and Folders pages, with the main window as <paramref name="owner"/>; the tray
+    /// menu with none): the dialog, then the new hotkey is registered, and saved inside the write gate only when it
+    /// registered. True only when the hotkey changed; false when cancelled, already open, refused or failed.
+    /// </summary>
+    private async Task<bool> ChooseLauncherHotkeyAsync(IntPtr owner = default)
     {
-        if (HotkeyDialog.ActivateOpen()) return; // a second click while it is open
+        if (HotkeyDialog.ActivateOpen()) return false; // a second click while it is open
         try
         {
             var cfg = RequireConfig();
-            if (cfg == null) return;
-            var current = Hotkey.FromConfig(cfg.LauncherHotkey);
-            _launcherHotkey.Suspend(); // or pressing the current shortcut would open the launcher instead of being captured
-            string? value;
-            try { value = HotkeyDialog.Ask(current?.ToString()); }
-            catch { _launcherHotkey.Resume(); throw; }
-            if (value == null) { _launcherHotkey.Resume(); return; }
-            await _launcherHotkey.ChangeAsync(value, stored => _gate.RunAsync(() => { _pm.SetLauncherHotkey(stored); return true; }));
+            if (cfg == null) return false;
+            return await _launcherHotkey.ChooseAsync(Hotkey.FromConfig(cfg.LauncherHotkey), owner,
+                stored => _gate.RunAsync(() => { _pm.SetLauncherHotkey(stored); return true; }));
         }
-        catch (Exception e) { ReportError(e); }
+        catch (Exception e)
+        {
+            ReportError(e);
+            return false;
+        }
+    }
+
+    // ---------- theme ----------
+
+    /// <summary>A hand-edited config.json: the WPF windows follow its theme. True when it changed.</summary>
+    private static bool SyncTheme(ClauderooConfig cfg)
+    {
+        var theme = ThemeService.Parse(cfg.Theme);
+        if (theme == ThemeService.Setting) return false;
+        ThemeService.Apply(theme);
+        return true;
     }
 
     // ---------- auto-switch ----------
@@ -884,7 +980,11 @@ sealed class TrayContext : ApplicationContext
             } while (_autoSwitchAgain);
         }
         catch (Exception) { /* never take the tray down from a background pass */ }
-        finally { _autoSwitching = false; }
+        finally
+        {
+            _autoSwitching = false;
+            Guard(RebindOpenFlyout); // the default may have moved
+        }
     }
 
     /// <summary>
@@ -905,7 +1005,8 @@ sealed class TrayContext : ApplicationContext
         {
             case Decision.SwitchTo to:
                 RefreshProfiles();
-                if (_profilesForm is { IsDisposed: false } form) form.RefreshList();
+                UiWindows.RefreshProfilesList();
+                _services.RaiseConfigChanged(); // the Auto-switch page's Last switch
                 Balloon(TrayText.AutoSwitchBalloon(to.Reason, to.Profile), ToolTipIcon.Info);
                 if (o.Report != null) QueueNotices(o.Report.Notices); // after the switch balloon, not over it
                 Kick();
@@ -924,38 +1025,27 @@ sealed class TrayContext : ApplicationContext
     }
 
     /// <summary>
-    /// The Advanced menu's checkbox, saved inside the write gate (read, change and save in one go, so a running switch
-    /// can't put back the old value). Turning it on decides right away with the readings already known.
+    /// The tray's New profile…, the same path as the main window's: the dialog, then the new profile shown in the main
+    /// window (another sign-in on its Account tab, with that provider picked) with what to do next. While the window is
+    /// open it's the window's own New profile. Only when the window kept a page's unsaved edits is it a balloon.
     /// </summary>
-    private async Task SetAutoSwitchAsync(bool on)
-    {
-        try
-        {
-            if (RequireConfig() == null) return;
-            var s = await _gate.RunAsync(() => ConfigStore.Update(_paths, cfg =>
-            {
-                var settings = cfg.AutoSwitch ??= new AutoSwitchSettings();
-                settings.Enabled = on;
-                return settings;
-            }));
-            QueueNotices([TrayText.AutoSwitchToggled(s)], now: true);
-            if (on) _ = AutoSwitchAsync();
-        }
-        catch (Exception e) { ReportError(e); }
-    }
-
     private async Task NewProfileAsync()
     {
         try
         {
             if (RequireConfig() is not { } cfg) return;
-            var name = InputDialog.Ask("New profile", "Profile name:", null, null,
-                InputDialog.ProfileNameRule(cfg.Profiles.Keys), InputDialog.ProfileNameHint, lowercase: true);
-            if (string.IsNullOrEmpty(name)) return;
-            var report = await _gate.RunAsync(() => _pm.Add(name));
-            if (_profilesForm is { IsDisposed: false } f) f.RefreshList();
+            if (UiWindows.NewProfileInMain())
+            {
+                RefreshProfiles();
+                Kick();
+                return;
+            }
+            if (NewProfileDialog.Ask(cfg.Profiles.Keys) is not { } made) return;
+            var name = made.Name;
+            var report = await _gate.RunAsync(() => _pm.Add(name)); // resumes on the UI thread
             RefreshProfiles();
-            QueueNotices([$"Profile '{name}' created. Start a session in it to sign in.", .. report.Notices], now: true);
+            if (!UiWindows.ShowNewProfile(made, report, ready: () => true))
+                QueueNotices([NewProfileModel.FollowUp(name, made.Provider, canOpenSettings: false), .. report.Notices], now: true);
             Kick();
         }
         catch (Exception e) { ReportError(e); }
@@ -1040,7 +1130,13 @@ sealed class TrayContext : ApplicationContext
     private void OnWatcherError() => Post(() => { DisposeWatchers(); _watchedKey = null; Kick(); });
 
     // Watcher events arrive on thread-pool threads; post to the UI thread to (re)start the timer.
-    private void Kick() => Post(() => { _debounce.Stop(); _debounce.Start(); });
+    // Also when the main window closes, which can be during Dispose: a disposed tray starts nothing.
+    private void Kick() => Post(() =>
+    {
+        if (_disposed) return;
+        _debounce.Stop();
+        _debounce.Start();
+    });
 
     private void Post(Action action)
     {
@@ -1105,41 +1201,49 @@ sealed class TrayContext : ApplicationContext
     }
 
     // Every balloon decides for itself what clicking it does: open the Problems window, run onClick, or nothing.
+    /// <summary>For tests: sees each balloon's text.</summary>
+    internal static Action<string>? BalloonForTests { get; set; }
+
     private void Balloon(string text, ToolTipIcon kind, bool opensProblems = false, Action? onClick = null)
     {
         try
         {
             _balloonClick = onClick ?? (opensProblems ? new Action(ShowProblems) : null);
             _lastBalloon = DateTime.UtcNow;
+            BalloonForTests?.Invoke(text);
             _icon.ShowBalloonTip(5000, "clauderoo", TrayText.Cut(text, 250), kind);
         }
         catch (Exception) { }
     }
 
+    private bool _disposed;
+
+    /// <summary>
+    /// Safe to call more than once: Application.Run disposes the context when its thread exits, so a caller's own
+    /// Dispose (a `using`) must not run everything again (UsagePoller's token source, for one, would throw).
+    /// </summary>
     protected override void Dispose(bool disposing)
     {
+        if (_disposed) return;
+        _disposed = true;
         if (disposing)
         {
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             DisposeWatchers();
             _hotkey.Dispose();
-            _profilesForm?.Dispose();
-            _problemsForm?.Dispose();
-            _conversationsForm?.Dispose();
-            _launcherForm?.Dispose();
-            _doctorForm?.Dispose();
+            UiWindows.DisposeAll();
             _manageSignal.Dispose();
             _restartSignal.Dispose();
-            _updateForm?.Dispose();
             _poller.Dispose();      // stops the loop first, then the client it uses
             _usageClient.Dispose();
             _usageHandler.Dispose();
             _debounce.Dispose();
             _runningTimer.Dispose();
-            _clickTimer.Dispose();
+            _flyout?.Close();
             _noticeTimer.Dispose();
             _updateTimer.Dispose();
+            _wpfWarmUp.Dispose();
             _icon.Visible = false;
             _icon.Dispose();
             _menu.Dispose();
@@ -1174,5 +1278,18 @@ sealed class TrayContext : ApplicationContext
             if (m.Msg == WmDpiChanged) _dpiChanged();
             base.WndProc(ref m);
         }
+    }
+}
+
+/// <summary>An environment that lives only in memory: the isolated tray of the tests uses it.</summary>
+internal sealed class MemoryEnvStore : IEnvStore
+{
+    private readonly Dictionary<string, string> _user = new(StringComparer.OrdinalIgnoreCase);
+    public string? GetProcess(string name) => null;
+    public string? GetUser(string name) => _user.TryGetValue(name, out var v) ? v : null;
+    public void SetUser(string name, string? value)
+    {
+        if (value == null) _user.Remove(name);
+        else _user[name] = value;
     }
 }
