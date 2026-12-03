@@ -53,6 +53,9 @@ public class DesignSystemTests
         return Color.FromRgb(Mix(top.R, under.R), Mix(top.G, under.G), Mix(top.B, under.B));
     }
 
+    /// <summary>Perceived brightness on a 0-255 scale.</summary>
+    private static double Luma(Color c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+
     /// <summary>The WCAG 2 contrast ratio of two opaque colours.</summary>
     internal static double Contrast(Color a, Color b)
     {
@@ -128,12 +131,16 @@ public class DesignSystemTests
             {
                 var under = Solid(surface);
                 var hover = Over(Solid("Hover"), under);
-                Assert.NotEqual(under, hover);           // hover shows
-                Assert.NotEqual(Solid("Sel"), hover);    // and isn't the selection (A-07)
+                // Hover shows (6+ luma steps off the surface) and isn't the selection (6+ off Sel) (A-07).
+                Assert.True(Math.Abs(Luma(hover) - Luma(under)) >= 5.9, $"{theme}: hover on {surface} is {Luma(hover) - Luma(under):0.0} steps from it");
+                Assert.True(Math.Abs(Luma(hover) - Luma(Solid("Sel"))) >= 5.9, $"{theme}: hover on {surface} is {Luma(hover) - Luma(Solid("Sel")):0.0} steps from Sel");
                 Assert.NotEqual(Over(Solid("Pressed"), under), hover);
             }
-            Assert.NotEqual(Solid("Surf2"), Solid("Surf2Hover"));
-            Assert.NotEqual(Solid("Acc"), Solid("AccHover"));
+            Assert.True(Math.Abs(Luma(Solid("Surf2")) - Luma(Solid("Surf2Hover"))) >= 5.9, "Surf2Hover vs Surf2");
+            Assert.True(Math.Abs(Luma(Solid("Surf2")) - Luma(Solid("Surf2Pressed"))) >= 3, "Surf2Pressed vs Surf2");
+            Assert.True(Math.Abs(Luma(Solid("Acc")) - Luma(Solid("AccHover"))) >= 5.9, "AccHover vs Acc");
+            // Pressed is darker than the accent.
+            Assert.True(Luma(Solid("AccPressed")) < Luma(Solid("Acc")), "AccPressed is darker than Acc");
         }
         finally { Reset(saved); }
     });
@@ -154,6 +161,60 @@ public class DesignSystemTests
                 Assert.True(ratio >= 4.5, $"{theme}: {text} on {surface} is {ratio:0.00}:1");
             }
             Assert.True(Contrast(Solid("SelTx"), Solid("Sel")) >= 4.5, "SelTx on Sel");
+            Assert.True(Contrast(Solid("SelItemTx"), Solid("Sel")) >= 4.5, "SelItemTx on Sel");
+
+            // Mute, Sub and Tx on a selected row and on a hovered row (hover is an overlay, so on each surface).
+            foreach (var text in new[] { "Mute", "Sub", "Tx" })
+            {
+                var onSel = Contrast(Solid(text), Solid("Sel"));
+                Assert.True(onSel >= 4.5, $"{theme}: {text} on Sel is {onSel:0.00}:1");
+                foreach (var surface in new[] { "Bg", "Surf", "Surf2" })
+                {
+                    var hover = Over(Solid("Hover"), Solid(surface));
+                    var ratio = Contrast(Solid(text), hover);
+                    Assert.True(ratio >= 4.5, $"{theme}: {text} on a hovered {surface} is {ratio:0.00}:1");
+                }
+                var onSurf2Hover = Contrast(Solid(text), Solid("Surf2Hover"));
+                Assert.True(onSurf2Hover >= 4.5, $"{theme}: {text} on Surf2Hover is {onSurf2Hover:0.00}:1");
+            }
+
+            // Text on the primary button's face in every state.
+            foreach (var face in new[] { "Acc", "AccHover", "AccPressed" })
+            {
+                var ratio = Contrast(Solid("AccTx"), Solid(face));
+                Assert.True(ratio >= 4.5, $"{theme}: AccTx on {face} is {ratio:0.00}:1");
+            }
+
+            // Ok, Warn and Bad are used as text (foregrounds) as well as dots: AA text on Bg and Surf.
+            foreach (var status in new[] { "Ok", "Warn", "Bad" })
+            foreach (var surface in new[] { "Bg", "Surf" })
+            {
+                var ratio = Contrast(Solid(status), Solid(surface));
+                Assert.True(ratio >= 4.5, $"{theme}: {status} on {surface} is {ratio:0.00}:1");
+            }
+
+            // The keyboard focus ring is a UI component: 3:1 on every surface.
+            foreach (var surface in new[] { "Bg", "Surf", "Surf2" })
+            {
+                var ratio = Contrast(Solid("FocusRing"), Solid(surface));
+                Assert.True(ratio >= 3, $"{theme}: FocusRing on {surface} is {ratio:0.00}:1");
+            }
+        }
+        finally { Reset(saved); }
+    });
+
+    [Theory]
+    [InlineData(AppTheme.Light)]
+    [InlineData(AppTheme.Dark)]
+    public void LegacyRadiusTokens_AreAliasesOfRadiusCard(AppTheme theme) => Sta.RunWpf(() =>
+    {
+        var saved = ThemeService.HighContrast;
+        try
+        {
+            Apply(theme, false);
+            var card = (CornerRadius)Res("RadiusCard");
+            Assert.Equal(card, (CornerRadius)Res("RadiusCorner"));
+            Assert.Equal(card.TopLeft, (double)Res("Radius"));
         }
         finally { Reset(saved); }
     });

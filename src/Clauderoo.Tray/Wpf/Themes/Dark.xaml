@@ -12,12 +12,12 @@
     <SolidColorBrush x:Key="Bd2" Color="#2a2e37" /> <!-- stronger borders; control edges (mockup .tc .btn/.inp) -->
     <SolidColorBrush x:Key="Tx" Color="#c9cdd5" /> <!-- body text -->
     <SolidColorBrush x:Key="Strong" Color="#ffffff" /> <!-- headings, names -->
-    <SolidColorBrush x:Key="Sub" Color="#8b919c" /> <!-- secondary text: 5.5:1 on Surf2, 5.2:1 on Sel -->
-    <SolidColorBrush x:Key="Mute" Color="#80868f" /> <!-- placeholders, disabled, tertiary text: 4.75:1 on Surf2 (AA) -->
+    <SolidColorBrush x:Key="Sub" Color="#9ea4af" /> <!-- secondary text: 6.9:1 on Surf2, 5.7:1 on Sel -->
+    <SolidColorBrush x:Key="Mute" Color="#8e949e" /> <!-- placeholders, disabled, tertiary text: 5.7:1 on Surf2, 4.6:1 on Sel, 5.0:1 on a hovered Surf2 (AA) -->
     <SolidColorBrush x:Key="Acc" Color="#d9734a" /> <!-- accent -->
     <SolidColorBrush x:Key="AccTx" Color="#14100d" /> <!-- text on the accent -->
-    <SolidColorBrush x:Key="Sel" Color="#1c2029" /> <!-- a selected row or tab -->
-    <SolidColorBrush x:Key="SelTx" Color="#8b919c" /> <!-- text on Sel: Sub, as on the mockup's label pills (high contrast: the highlight text) -->
+    <SolidColorBrush x:Key="Sel" Color="#262b36" /> <!-- a selected row or tab (6+ luma steps from a hover on any surface) -->
+    <SolidColorBrush x:Key="SelTx" Color="#9ea4af" /> <!-- text on Sel: Sub, as on the mockup's label pills (high contrast: the highlight text) -->
     <SolidColorBrush x:Key="SelItemTx" Color="#ffffff" /> <!-- text on a selected list row: Strong (high contrast: the highlight text) -->
     <SolidColorBrush x:Key="Track" Color="#1f232b" /> <!-- usage-bar track -->
     <SolidColorBrush x:Key="Ok" Color="#3fb950" /> <!-- healthy -->
@@ -26,8 +26,8 @@
 
     <!-- Interaction states. Hover and Pressed are translucent overlays (Fluent's subtle fills), so one token works on any
          surface: Bg, Surf or Surf2. A selected row stays Sel; hover never uses Sel. -->
-    <SolidColorBrush x:Key="Hover" Color="#0FFFFFFF" /> <!-- a row, tab or flat button under the mouse -->
-    <SolidColorBrush x:Key="Pressed" Color="#0AFFFFFF" /> <!-- the same while pressed (lighter, as Fluent) -->
+    <SolidColorBrush x:Key="Hover" Color="#0CFFFFFF" /> <!-- a row, tab or flat button under the mouse -->
+    <SolidColorBrush x:Key="Pressed" Color="#08FFFFFF" /> <!-- the same while pressed (lighter, as Fluent) -->
     <SolidColorBrush x:Key="Surf2Hover" Color="#1e222a" /> <!-- a secondary button (Surf2 face) under the mouse -->
     <SolidColorBrush x:Key="Surf2Pressed" Color="#1a1d24" /> <!-- the same while pressed -->
     <SolidColorBrush x:Key="AccHover" Color="#e0825d" /> <!-- the primary button under the mouse -->
@@ -35,12 +35,16 @@
     <SolidColorBrush x:Key="FocusRing" Color="#ffffff" /> <!-- the keyboard focus ring (FocusVisual in Styles.xaml) -->
 
     <!-- Control edges: flat Bd2 in Dark (mockup .tc .btn and .tc .inp). CtlBd for buttons, InputBd for text inputs. -->
+    <!-- Deliberate: these edges are 1.3:1 on Surf2 (WCAG 1.4.11 asks 3:1 for a control boundary). A 3:1 edge (about #6a6f7a)
+         would be a bright outline far from the mockup's flat Bd2. Controls are told apart by the Surf2 fill, the 1 px edge,
+         the hover fill and the 2 px FocusRing (white, 15:1), which is the visible state. -->
     <SolidColorBrush x:Key="CtlBd" Color="#2a2e37" />
     <SolidColorBrush x:Key="InputBd" Color="#2a2e37" />
 
     <!-- Corner radii. Radius/RadiusCorner (= RadiusCard): cards, setting rows, tiles. RadiusControl: buttons, inputs, the
          segmented control, list rows, tabs. RadiusSmall: key caps and chips. RadiusFocus: the focus ring (RadiusControl + 3,
          as the ring sits 3 px outside). PillRadius: label pills (mockup .tc .lab: 5). -->
+    <!-- Radius and RadiusCorner are legacy aliases of RadiusCard (same value); new XAML uses RadiusCard. -->
     <sys:Double x:Key="Radius">9</sys:Double>
     <CornerRadius x:Key="RadiusCorner">9</CornerRadius>
     <CornerRadius x:Key="RadiusCard">9</CornerRadius>

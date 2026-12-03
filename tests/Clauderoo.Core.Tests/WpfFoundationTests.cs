@@ -19,16 +19,16 @@ public class WpfFoundationTests
     private static readonly Dictionary<string, string> LightTokens = new()
     {
         ["Bg"] = "#f3f3f3", ["Surf"] = "#fbfbfb", ["Surf2"] = "#ffffff", ["Bd"] = "#e5e5e5", ["Bd2"] = "#d0d0d0",
-        ["Tx"] = "#1b1b1f", ["Strong"] = "#1b1b1f", ["Sub"] = "#5c5c5c", ["Mute"] = "#6e6e6e", ["Acc"] = "#0067c0",
-        ["AccTx"] = "#ffffff", ["Sel"] = "#e6e6e6", ["SelTx"] = "#5c5c5c", ["SelItemTx"] = "#1b1b1f", ["Track"] = "#e1e1e1", ["Ok"] = "#0f7b0f", ["Warn"] = "#9d5d00",
+        ["Tx"] = "#1b1b1f", ["Strong"] = "#1b1b1f", ["Sub"] = "#5c5c5c", ["Mute"] = "#646464", ["Acc"] = "#0067c0",
+        ["AccTx"] = "#ffffff", ["Sel"] = "#e4e4e4", ["SelTx"] = "#5c5c5c", ["SelItemTx"] = "#1b1b1f", ["Track"] = "#e1e1e1", ["Ok"] = "#0f7b0f", ["Warn"] = "#9d5d00",
         ["Bad"] = "#c42b1c",
     };
 
     private static readonly Dictionary<string, string> DarkTokens = new()
     {
         ["Bg"] = "#0f1115", ["Surf"] = "#12151a", ["Surf2"] = "#171a20", ["Bd"] = "#1f232b", ["Bd2"] = "#2a2e37",
-        ["Tx"] = "#c9cdd5", ["Strong"] = "#ffffff", ["Sub"] = "#8b919c", ["Mute"] = "#80868f", ["Acc"] = "#d9734a",
-        ["AccTx"] = "#14100d", ["Sel"] = "#1c2029", ["SelTx"] = "#8b919c", ["SelItemTx"] = "#ffffff", ["Track"] = "#1f232b", ["Ok"] = "#3fb950", ["Warn"] = "#d29922",
+        ["Tx"] = "#c9cdd5", ["Strong"] = "#ffffff", ["Sub"] = "#9ea4af", ["Mute"] = "#8e949e", ["Acc"] = "#d9734a",
+        ["AccTx"] = "#14100d", ["Sel"] = "#262b36", ["SelTx"] = "#9ea4af", ["SelItemTx"] = "#ffffff", ["Track"] = "#1f232b", ["Ok"] = "#3fb950", ["Warn"] = "#d29922",
         ["Bad"] = "#f85149",
     };
 

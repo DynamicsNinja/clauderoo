@@ -13,10 +13,10 @@
     <SolidColorBrush x:Key="Tx" Color="#1b1b1f" /> <!-- body text -->
     <SolidColorBrush x:Key="Strong" Color="#1b1b1f" /> <!-- headings, names -->
     <SolidColorBrush x:Key="Sub" Color="#5c5c5c" /> <!-- secondary text: 6.0:1 on Bg -->
-    <SolidColorBrush x:Key="Mute" Color="#6e6e6e" /> <!-- placeholders, disabled, tertiary text: 4.6:1 on Bg (AA) -->
+    <SolidColorBrush x:Key="Mute" Color="#646464" /> <!-- placeholders, disabled, tertiary text: 5.3:1 on Bg, 4.65:1 on Sel (AA) -->
     <SolidColorBrush x:Key="Acc" Color="#0067c0" /> <!-- accent -->
     <SolidColorBrush x:Key="AccTx" Color="#ffffff" /> <!-- text on the accent -->
-    <SolidColorBrush x:Key="Sel" Color="#e6e6e6" /> <!-- a selected row or tab -->
+    <SolidColorBrush x:Key="Sel" Color="#e4e4e4" /> <!-- a selected row or tab (9 luma steps from a hovered Bg row) -->
     <SolidColorBrush x:Key="SelTx" Color="#5c5c5c" /> <!-- text on Sel: Sub, as on the mockup's label pills (high contrast: the highlight text) -->
     <SolidColorBrush x:Key="SelItemTx" Color="#1b1b1f" /> <!-- text on a selected list row: Strong (high contrast: the highlight text) -->
     <SolidColorBrush x:Key="Track" Color="#e1e1e1" /> <!-- usage-bar track -->
@@ -26,12 +26,12 @@
 
     <!-- Interaction states. Hover and Pressed are translucent overlays (Fluent's subtle fills), so one token works on any
          surface: Bg, Surf or Surf2. A selected row stays Sel; hover never uses Sel. -->
-    <SolidColorBrush x:Key="Hover" Color="#0A000000" /> <!-- a row, tab or flat button under the mouse -->
-    <SolidColorBrush x:Key="Pressed" Color="#06000000" /> <!-- the same while pressed (lighter, as Fluent) -->
+    <SolidColorBrush x:Key="Hover" Color="#06000000" /> <!-- a row, tab or flat button under the mouse (6 luma steps on Bg) -->
+    <SolidColorBrush x:Key="Pressed" Color="#04000000" /> <!-- the same while pressed (lighter, as Fluent) -->
     <SolidColorBrush x:Key="Surf2Hover" Color="#f6f6f6" /> <!-- a secondary button (Surf2 face) under the mouse -->
     <SolidColorBrush x:Key="Surf2Pressed" Color="#f0f0f0" /> <!-- the same while pressed -->
     <SolidColorBrush x:Key="AccHover" Color="#1975c5" /> <!-- the primary button under the mouse -->
-    <SolidColorBrush x:Key="AccPressed" Color="#3385cd" /> <!-- the primary button while pressed -->
+    <SolidColorBrush x:Key="AccPressed" Color="#005aa8" /> <!-- the primary button while pressed (darker than Acc; AccTx 6.9:1; AccHover 4.8:1) -->
     <SolidColorBrush x:Key="FocusRing" Color="#1b1b1f" /> <!-- the keyboard focus ring (FocusVisual in Styles.xaml) -->
 
     <!-- Control edges with Fluent's elevation: a darker bottom stroke. CtlBd for buttons, InputBd for text inputs. -->
@@ -53,6 +53,7 @@
     <!-- Corner radii. Radius/RadiusCorner (= RadiusCard): cards, setting rows, tiles. RadiusControl: buttons, inputs, the
          segmented control, list rows, tabs. RadiusSmall: key caps and chips. RadiusFocus: the focus ring (RadiusControl + 3,
          as the ring sits 3 px outside). PillRadius: label pills (round in Light). -->
+    <!-- Radius and RadiusCorner are legacy aliases of RadiusCard (same value); new XAML uses RadiusCard. -->
     <sys:Double x:Key="Radius">8</sys:Double>
     <CornerRadius x:Key="RadiusCorner">8</CornerRadius>
     <CornerRadius x:Key="RadiusCard">8</CornerRadius>

@@ -44,7 +44,7 @@
                 <ControlTemplate TargetType="ListViewItem">
                     <Grid SnapsToDevicePixels="True">
                         <Border x:Name="Row" Background="Transparent" Padding="{TemplateBinding Padding}"
-                                CornerRadius="{DynamicResource RadiusSmall}">
+                                CornerRadius="{DynamicResource RadiusControl}">
                             <GridViewRowPresenter Content="{TemplateBinding Content}" Columns="{TemplateBinding GridView.ColumnCollection}"
                                                   VerticalAlignment="Center" />
                         </Border>

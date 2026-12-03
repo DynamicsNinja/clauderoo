@@ -230,14 +230,16 @@ internal static class ThemeService
         tokens["Ok"] = text;
         tokens["Warn"] = text;
         tokens["Bad"] = text;
-        // States: no hover tint (the system scheme has none to spare); the accent states stay the highlight; the focus
-        // ring and the control edges are the text colour.
-        tokens["Hover"] = window;
-        tokens["Pressed"] = window;
-        tokens["Surf2Hover"] = window;
-        tokens["Surf2Pressed"] = window;
-        tokens["AccHover"] = SystemColors.HighlightBrush;
-        tokens["AccPressed"] = SystemColors.HighlightBrush;
+        // States must show: hover is the system highlight and pressed the dark control colour (so hover and pressed differ
+        // from the window and from each other). The primary button, a highlight face with HighlightText on it, goes to the
+        // hot-track colour on hover and the window-text colour on press, both distinct from the highlight and readable
+        // under HighlightText. The focus ring and the control edges are the text colour.
+        tokens["Hover"] = SystemColors.HighlightBrush;
+        tokens["Pressed"] = SystemColors.ControlDarkBrush;
+        tokens["Surf2Hover"] = SystemColors.HighlightBrush;
+        tokens["Surf2Pressed"] = SystemColors.ControlDarkBrush;
+        tokens["AccHover"] = SystemColors.HotTrackBrush;
+        tokens["AccPressed"] = text;
         tokens["FocusRing"] = text;
         tokens["CtlBd"] = text;
         tokens["InputBd"] = text;
