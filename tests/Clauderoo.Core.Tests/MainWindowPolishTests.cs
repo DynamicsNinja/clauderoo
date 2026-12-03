@@ -135,6 +135,10 @@ public class MainWindowPolishTests
             Sta.DoEvents();
             Assert.Equal("", w.Model.HeaderSubline);
             Assert.Equal(Visibility.Collapsed, w.HeaderSub.Visibility); // B-15
+            w.Open(null, "conversations");
+            Sta.DoEvents();
+            Assert.Equal("Pick one to continue, in any profile", w.Model.HeaderSubline); // A-21
+            Assert.Equal(Visibility.Visible, w.HeaderSub.Visibility);
         }
         finally { w.Close(); }
     });

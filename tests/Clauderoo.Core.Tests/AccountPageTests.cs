@@ -731,7 +731,7 @@ public class AccountPageTests
             var keys = Visible<System.Windows.Controls.ContentControl>(page).Select(c => c.Content as string).OfType<string>()
                 .Where(t => t.Contains('_')).Select(t => char.ToLowerInvariant(t[t.IndexOf('_') + 1])).ToList();
             Assert.Equal(keys.Distinct().Count(), keys.Count);
-            Assert.Equal(['o', 'p', 'r', 'e', 'u', 'h', 'c', 'y', 'i', 'a'], keys);
+            Assert.Equal(['o', 'p', 'r', 'e', 'u', 'h', 'a', 'c', 'y', 'i'], keys); // the start folder's Ch_ange is above Check setup now (B-35)
         }
         finally { w.Close(); }
     });

@@ -173,13 +173,20 @@ internal sealed class MainShellModel : INotifyPropertyChanged
     {
         get
         {
-            if (Current is not { } info) return "";
+            if (Current is not { } info) return AppPageSubline(PageKey);
             var parts = new List<string> { TrayText.ProviderName(info.IsHome ? Providers.Login : info.Provider) };
             if (TrayText.Account(info) is { } a) parts.Add(a);
             if (_running.TryGetValue(info.Name, out var n) && n > 0) parts.Add($"● {n} running"); // as in the list
             return string.Join(" · ", parts);
         }
     }
+
+    /// <summary>An app page's line under its name (A-21, B-15): only where it says something the page doesn't.</summary>
+    internal static string AppPageSubline(string? page) => page switch
+    {
+        "conversations" => "Pick one to continue, in any profile",
+        _ => "",
+    };
 
     /// <summary>The pills after the name: "Default", "Home" (sentence case, B-36).</summary>
     public IReadOnlyList<string> Labels =>
