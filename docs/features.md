@@ -10,25 +10,28 @@ The main window, the folder launcher, usage limits, auto-switch, the MCP server,
 
 Clauderoo has one window. Open it with `cr manage`, **Manage** in the tray flyout, or **Manage profiles…** in the right-click menu. It has a theme to match Windows: light, dark, or follow the system (see [Settings](#settings)).
 
-**The tray.** A left click on the tray icon opens a flyout: a status line, a search box and a tile for each profile with its usage. Press the play button to start a session, or the **⋯** button for Start isolated session, Start in folder…, Open in VS Code…, Set as default and Profile settings…. **Folders**, **Conversations** and **Manage** open the launcher, the conversations page and the main window, and **Recent messages…** shows what clauderoo last told you. A right click opens a short menu instead: start the default profile, open a folder, continue a conversation, manage profiles, a new profile, refresh usage, Settings and Exit. There is no double-click action.
+**The tray.** A left click on the tray icon opens a flyout: a status line, a search box and a tile for each profile with its usage. Press the play button to start a session, or the **⋯** button for Start isolated session, Start in folder…, Open in VS Code…, Set as default and Profile settings…. **Folders**, **Conversations** and **Manage** open the launcher, the conversations page and the main window, and **Recent messages…** shows what clauderoo last told you. A right click opens a short menu instead: start the default profile, start an isolated session, open a folder, continue a conversation, manage profiles, a new profile, refresh usage, Settings and Exit. There is no double-click action.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/tray-flyout-dark.png">
-    <img src="images/tray-flyout.png" width="320" alt="The tray flyout: a status line, a search box, one tile for each profile with its provider or usage, a menu button and a Start button, and the Folders, Conversations and Manage buttons below">
+    <img src="images/tray-flyout.png" width="372" alt="The tray flyout: a status line, a search box, one tile for each profile with its provider or usage, a menu button and a Start button, and the Folders, Conversations and Manage buttons below">
   </picture><br>
   <em>The flyout: one tile per profile, with its provider or usage.</em>
 </p>
 
 <p align="center">
-  <img src="images/tray-menu.png" width="320" alt="The right-click menu: Start the default profile, Start isolated session, Open a folder, Continue a conversation, Manage profiles, New profile, Refresh usage, Settings and Exit"><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/tray-menu-dark.png">
+    <img src="images/tray-menu.png" width="368" alt="The right-click menu: Start the default profile, Start isolated session, Open a folder, Continue a conversation, Manage profiles, New profile, Refresh usage, Settings and Exit">
+  </picture><br>
   <em>The right-click menu.</em>
 </p>
 
-**The window.** The profiles are on the left, and the pages that belong to the app under them: **Folders & launcher**, **Conversations**, **Auto-switch** and **Settings**. **Ctrl+K** searches profiles and folders, and **Ctrl+N** makes a new profile. A profile has a header with its account, usage, **Start session** and **Set as default**, and a **⋯** menu with **Rename…**, **Duplicate…** and **Remove** (also on a right click in the list, with F2 and Delete). Then tabs:
+**The window.** The profiles are on the left, and the pages that belong to the app under them: **Folders & launcher**, **Conversations**, **Auto-switch** and **Settings**. **Ctrl+K** searches profiles, folders and pages, and **Ctrl+N** makes a new profile. A profile has a header with its account, usage, **Start session** and **Set as default**, and a **⋯** menu with **Rename…**, **Duplicate…** and **Remove** (also on a right click in the list, with F2 and Delete). **Remove** asks first, and the result line offers **Undo** until you do something else; after that, restore the profile from **Settings**. Then tabs:
 
 - **Account:** the provider and the setup check (see [Providers](providers.md)).
-- **Folders:** the projects that use the profile, where Start session opens, and **Desktop shortcut…** to start Claude in a folder from an icon, in a terminal or VS Code (for VS Code, optionally with Claude already running in its terminal), and whether to resume the previous conversation there, with your choice of 20 pictures in 20 colours for its icon.
+- **Folders:** the projects that use the profile, where Start session opens, and **Desktop shortcut…** to start Claude in a folder from an icon, in a terminal or VS Code (for VS Code, optionally with Claude already running in its terminal), and whether to resume the previous conversation there, with your choice of 20 pictures in 20 colours for its icon, or any Fluent icon from **More icons…**.
 - **Environment:** the profile's own environment variables.
 - **Sharing:** how each shared item reaches the profile, with a switch for each (see [Sharing](commands.md#sharing)).
 
@@ -37,7 +40,7 @@ Clauderoo has one window. Open it with `cr manage`, **Manage** in the tray flyou
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/main-folders-dark.png">
-    <img src="images/main-folders.png" width="640" alt="The main window on the Folders tab of the work profile: a mapped project folder with Add folder, Remove folder and Desktop shortcut buttons, and Open in terminal and Open in VS Code">
+    <img src="images/main-folders.png" width="683" alt="The main window on the Folders tab of the work profile: a mapped project folder with Add folder, Remove folder and Desktop shortcut buttons, and Open in terminal and Open in VS Code">
   </picture><br>
   <em>Folders: the projects that use a profile, where Start session opens, and a desktop shortcut for a folder.</em>
 </p>
@@ -45,6 +48,16 @@ Clauderoo has one window. Open it with `cr manage`, **Manage** in the tray flyou
 <p align="center">
   <img src="images/shortcut-icons.png" width="640" alt="Eight desktop-shortcut icons: code, rocket, leaf, cat, coffee, game, book and heart pictures in different colours"><br>
   <em>Shortcut icons: 20 pictures in 20 colours, so each shortcut is easy to tell apart on the desktop.</em>
+</p>
+
+**More icons…** in the Desktop shortcut dialog opens the icon picker, with every Fluent icon. Type to search them by name (for example "rocket" or "folder open"), then **Choose** (or double-click, or press Enter). The icon becomes the shortcut's picture in the colour you picked, and joins the dialog's tiles; a later pick replaces it.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/icon-picker-dark.png">
+    <img src="images/icon-picker.png" width="420" alt="The Choose an icon window: a search box, the number of icons, a grid of Fluent icons with the first one selected, its name below, and Cancel and Choose">
+  </picture><br>
+  <em>More icons…: any Fluent icon for a desktop shortcut.</em>
 </p>
 
 ### Settings
@@ -55,9 +68,9 @@ The **Settings** page (or **Settings…** in the right-click menu) holds the app
 - **Folder launcher hotkey:** the shortcut that opens **Open a folder…** from anywhere.
 - **Start at sign-in:** run the tray when you sign in to Windows (the same as `cr autostart`).
 - **Terminal** and **Shell:** where Start session opens Claude, and which shell runs in it (the same as `cr config terminal` and `cr config shell`).
-- **Check for updates automatically**, and **Check for updates now…**.
+- **Check for updates automatically**, and **Check for updates now** (**Check now…**).
 - **Import profiles** from a file or a link, **Export profiles**, and **Restore removed profiles…**, which can also delete them permanently.
-- **Connect Claude to clauderoo (MCP)…**, which shows the command to register the [MCP server](#mcp-server).
+- **Connect Claude to clauderoo (MCP)** (**Connect…**), which shows the command to register the [MCP server](#mcp-server).
 - **Check this PC…** (the [doctor](#doctor)), **Open profiles folder** and **About clauderoo**.
 
 ## Folder launcher
@@ -110,7 +123,7 @@ Auto-switch changes the default profile when the default reaches a share of its 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/main-auto-switch-dark.png">
-    <img src="images/main-auto-switch.png" width="640" alt="The Auto-switch page: a switch to turn it on, the threshold at 90 percent of the 5-hour or 7-day limit, and the profiles to switch to with a tick each and Move up and Move down buttons">
+    <img src="images/main-auto-switch.png" width="683" alt="The Auto-switch page: a switch to turn it on, the threshold at 90 percent of the 5-hour or 7-day limit, and the profiles to switch to with a tick each and Move up and Move down buttons">
   </picture><br>
   <em>Auto-switch: move the default to another profile when it nears a usage limit.</em>
 </p>

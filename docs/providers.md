@@ -49,7 +49,7 @@ If you accept a model update from inside Claude (for example, moving Opus to a n
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/main-vertex-dark.png">
-    <img src="images/main-vertex.png" width="640" alt="The main window with a Google Vertex AI profile selected: provider, project and region on the Account tab, and the optional model names folded away">
+    <img src="images/main-vertex.png" width="683" alt="The main window with a Google Vertex AI profile selected: provider, project and region on the Account tab, and the optional model names folded away">
   </picture><br>
   <em>A Vertex profile: project, region and models, a setup check, its folders and its own environment variables.</em>
 </p>
@@ -89,7 +89,7 @@ The checks run in parallel and the list updates as each one finishes. Each line 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/check-setup-progress-dark.png">
-    <img src="images/check-setup-progress.png" width="640" alt="Check setup running on the Account tab, with each check filling in as it finishes">
+    <img src="images/check-setup-progress.png" width="683" alt="Check setup running on the Account tab, with each check filling in as it finishes">
   </picture>
 </p>
 

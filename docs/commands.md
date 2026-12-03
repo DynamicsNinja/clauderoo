@@ -46,7 +46,7 @@ The tray does the same from **Conversations** in the flyout (or **Continue a con
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/conversations-dark.png">
-    <img src="images/conversations.png" width="640" alt="The main window on its Conversations page, listing past conversations from several profiles with the profile to continue as">
+    <img src="images/conversations.png" width="683" alt="The main window on its Conversations page, listing past conversations from several profiles with the profile to continue as">
   </picture><br>
   <em>Continue a conversation: pick a past conversation from any profile and carry on with it under another.</em>
 </p>

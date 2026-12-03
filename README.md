@@ -60,7 +60,7 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-window-dark.png">
-    <img src="docs/images/main-window.png" width="640" alt="The main window on the home profile: the profile list and the app pages on the left, and on the right the profile's account, usage bars for the 5-hour, 7-day and Opus windows, Start session and Set as default, then the Account, Folders and Sharing tabs">
+    <img src="docs/images/main-window.png" width="683" alt="The main window on the home profile: the profile list and the app pages on the left, and on the right the profile's account, Start session and the ⋯ menu, usage bars for the 5-hour, 7-day and Opus windows, then the Account, Folders and Sharing tabs">
   </picture><br>
   <em>The main window: every profile at a glance, with its account, usage, plan and running sessions. Light or dark.</em>
 </p>
@@ -68,7 +68,7 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-flyout-dark.png">
-    <img src="docs/images/tray-flyout.png" width="320" alt="The tray flyout: a status line, a search box, one tile per profile with its provider or usage, a menu button and a Start button, and the Folders, Conversations and Manage buttons below">
+    <img src="docs/images/tray-flyout.png" width="372" alt="The tray flyout: a status line, a search box, one tile per profile with its provider or usage, a menu button and a Start button, and the Folders, Conversations and Manage buttons below">
   </picture><br>
   <em>Tray flyout (left click): start a session in any profile, or type to find a profile or folder.</em>
 </p>
@@ -76,7 +76,7 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/shortcut-dialog-dark.png">
-    <img src="docs/images/shortcut-dialog.png" width="400" alt="Desktop shortcut dialog for the work profile: folder C:\src\api, opens in VS Code with Claude started in its terminal, resumes the last conversation, and a code picture in blue picked as the icon">
+    <img src="docs/images/shortcut-dialog.png" width="443" alt="Desktop shortcut dialog for the work profile: folder C:\src\api, opens in VS Code with Claude started in its terminal, resumes the last conversation, and a code picture in blue picked as the icon">
   </picture><br>
   <em>Desktop shortcut: open a folder in a terminal or VS Code under a profile, resume its last conversation, and pick an icon.</em>
 </p>
@@ -84,7 +84,7 @@ clauderoo gives each account its own **profile**, a separate config folder with 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/launcher-dark.png">
-    <img src="docs/images/launcher.png" width="480" alt="Open a folder window: a search box, All profiles and each profile with its usage or provider on the left, and the mapped folders with their paths and when each was last used on the right, above the Previous choice and the Terminal and VS Code buttons">
+    <img src="docs/images/launcher.png" width="523" alt="Open a folder window: a search box, All profiles and each profile with its usage or provider on the left, and the mapped folders with their paths and when each was last used on the right, above the Previous choice and the Terminal and VS Code buttons">
   </picture><br>
   <em>Folder launcher: pick a mapped folder and open it in a terminal or VS Code.</em>
 </p>
