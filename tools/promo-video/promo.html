@@ -32,6 +32,7 @@
   /* Everything a scene shows lives in its stage, which stops above the caption and fades out at its bottom edge. */
   .stage { position: absolute; left: 0; top: 0; width: 1920px; height: 880px; overflow: hidden;
     -webkit-mask-image: linear-gradient(#000 calc(100% - 60px), transparent); }
+  .stage.full { -webkit-mask-image: none; }
   .abs { position: absolute; }
 
   /* Caption: lower third. */
@@ -54,17 +55,46 @@
   .pr { color: #7fae6e; } .cmd { color: #ffd28a; } .out { color: #b9ada7; } .hi { color: #f4ece8; }
   .cur { display: inline-block; width: .56em; height: 1.08em; background: #E8916F; vertical-align: -0.2em; margin-left: 1px; }
 
-  /* Screenshots: natural size, placed with a transform so the browser samples the full-resolution image. */
-  .shot { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; border-radius: 10px;
-    box-shadow: 0 30px 90px #000000b0, 0 0 0 1px #ffffff18; background: #fff; }
-  .shot img { display: block; }
-  .spot { position: absolute; display: none; }
+  /* The UI scenes: a world under a camera, windows made of state-frame layers, a pointer, key caps. */
+  .world { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+  .win { position: absolute; left: 0; top: 0; transform-origin: 0 0; border-radius: 8px;
+    box-shadow: 0 26px 60px rgba(0,0,0,.5), 0 8px 20px rgba(0,0,0,.32); }
+  .win.flyout { box-shadow: 0 22px 48px rgba(0,0,0,.42), 0 6px 16px rgba(0,0,0,.25); }
+  .win > img { position: absolute; left: 0; top: 0; display: block; }
+  .ov { position: absolute; z-index: 3; pointer-events: none; opacity: 0; }
+  .usage-num { font-family: 'Cascadia Code', 'Cascadia Mono', monospace; font-weight: 600; font-size: 21.6px; line-height: 1;
+    font-variant-ligatures: none; font-feature-settings: "calt" 0; color: #f1f1f1; opacity: 1; }
+  .cursor { position: absolute; left: 0; top: 0; z-index: 20; transform-origin: 1.7px 1.7px;
+    filter: drop-shadow(0 2px 2.5px rgba(0,0,0,.45)); }
+  .cursor svg { display: block; }
+  .ripple { position: absolute; z-index: 19; border-radius: 50%; border: 2.5px solid #E8916F; background: rgba(232,145,111,.16);
+    box-sizing: border-box; opacity: 0; }
+  .kc { position: absolute; display: flex; align-items: center; gap: 22px; z-index: 30; }
+  .kc .key { height: 104px; min-width: 104px; padding: 0 30px; font-size: 44px; border-radius: 18px; }
+  .kc .plus { font-size: 52px; }
 
-  .chip { position: absolute; display: flex; align-items: center; gap: 14px; white-space: nowrap;
-    background: #1c1513f2; border: 2px solid #C8643F; border-radius: 14px; padding: 8px 22px;
-    font-size: 30px; font-weight: 600; box-shadow: 0 12px 30px #0009; }
-  .chip i { width: 14px; height: 14px; border-radius: 50%; background: #E8916F; display: inline-block; }
-  .link { position: absolute; height: 3px; background: #E8916F; border-radius: 2px; }
+  /* Mock Windows 11 desktop. */
+  .desk { position: absolute; left: 0; top: 0; width: 1920px; height: 880px; overflow: hidden;
+    background: linear-gradient(160deg, #1b2131 0%, #2a2030 48%, #3d2723 100%); }
+  .bloom { position: absolute; filter: blur(30px); }
+  .dicon { position: absolute; width: 120px; padding: 10px 0 8px; border-radius: 6px; text-align: center; color: #fff;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif; font-size: 17px; line-height: 1.25; text-shadow: 0 1px 3px #000c; }
+  .dimg { width: 76px; height: 76px; margin: 0 auto 6px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)); }
+  .dimg img { display: block; }
+  .taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 60px; background: rgba(28,26,30,.88);
+    border-top: 1px solid #ffffff16; font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif; }
+  .tb-mid { position: absolute; left: 50%; top: 0; height: 60px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; }
+  .tb-ic { width: 50px; height: 50px; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+  .tb-tray { position: absolute; right: 10px; top: 0; height: 60px; display: flex; align-items: center; gap: 2px; }
+  .tb-ti { position: relative; width: 40px; height: 44px; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+  .tb-clock { width: 100px; text-align: right; font-size: 15px; line-height: 1.35; color: #f2f2f2; padding-right: 6px; box-sizing: border-box; }
+
+  /* Windows notification. */
+  .toast { position: absolute; right: 44px; top: 520px; width: 470px; padding: 18px 22px 20px; box-sizing: border-box; z-index: 25;
+    background: #2b2b2e; border: 1px solid #ffffff1c; border-radius: 10px; box-shadow: 0 24px 50px rgba(0,0,0,.55);
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif; font-size: 20px; color: #d6d6d6; opacity: 0; }
+  .toast .th { display: flex; align-items: center; gap: 10px; font-size: 16px; color: #bdbdbd; margin-bottom: 12px; }
+  .toast b { display: block; font-size: 22px; color: #fff; font-weight: 600; margin-bottom: 4px; }
 
   /* Title and end card. */
   .brand { display: flex; align-items: center; justify-content: center; gap: 40px; }
@@ -84,7 +114,6 @@
   .mono { font-family: 'Cascadia Code', 'Cascadia Mono', Consolas, monospace; font-variant-ligatures: none; }
 
   /* Keycaps. */
-  .keys { position: absolute; left: 960px; top: 0; display: flex; align-items: center; gap: 30px; transform-origin: 50% 50%; }
   .key { height: 150px; border-radius: 22px; display: flex; align-items: center; justify-content: center;
     font-size: 60px; font-weight: 600; color: #f4ece8; box-sizing: border-box;
     background: linear-gradient(#43332e, #2b211e); border: 2px solid #ffffff22; }
