@@ -54,13 +54,13 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Chip" Background="{TemplateBinding Background}" CornerRadius="4">
+                        <Border x:Name="Chip" Background="{TemplateBinding Background}" CornerRadius="{DynamicResource RadiusSmall}">
                             <TextBlock Text="✕" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"
                                        Foreground="{TemplateBinding Foreground}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Sel}" />
+                                <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Hover}" />
                                 <Setter Property="Foreground" Value="{DynamicResource Bad}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -74,7 +74,8 @@
             <Setter Property="Foreground" Value="{DynamicResource Sub}" />
             <Setter Property="BorderBrush" Value="{DynamicResource Bd}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="FontSize" Value="{StaticResource FontSizeMicro}" /> <!-- the shared table header (B-08) -->
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="IsTabStop" Value="False" />
         </Style>
@@ -83,6 +84,7 @@
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualInset}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="DataGridCell">
@@ -93,9 +95,6 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Cell" Property="Background" Value="{DynamicResource Sel}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="Cell" Property="BorderBrush" Value="{DynamicResource Acc}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

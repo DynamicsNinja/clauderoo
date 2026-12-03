@@ -10,25 +10,25 @@
         <Style x:Key="FolderItem" TargetType="ListBoxItem">
             <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="12,8" />
+            <!-- Inset pills as the launcher's rows (A-31): 4 in + 8 padding puts the text on the headers' 12. -->
+            <Setter Property="Padding" Value="8,8" />
+            <Setter Property="Margin" Value="4,1" />
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualInset}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Face" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}"
-                                SnapsToDevicePixels="True">
+                        <Border x:Name="Face" Background="Transparent" Padding="{TemplateBinding Padding}"
+                                CornerRadius="{DynamicResource RadiusControl}" SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf2}" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
                                 <Setter Property="Foreground" Value="{DynamicResource SelItemTx}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Acc}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -55,8 +55,8 @@
                         VerticalAlignment="Center" Content="_Change…" Click="OnChangeHotkey"
                         AutomationProperties.Name="Change the launcher hotkey" />
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="Launcher hotkey" Foreground="{DynamicResource Strong}" />
-                    <TextBlock x:Name="HotkeyText" Style="{StaticResource MonoText}" Foreground="{DynamicResource Sub}" FontSize="11.5"
+                    <TextBlock Text="Launcher hotkey" Style="{StaticResource RowTitle}" />
+                    <TextBlock x:Name="HotkeyText" Style="{StaticResource MonoSubText}" FontSize="{StaticResource FontSizeCaption}"
                                Margin="0,2,0,0" />
                 </StackPanel>
             </DockPanel>
@@ -65,10 +65,10 @@
             <!-- Clear of the page's scrollbar, which sits over the right edge. -->
             <ComboBox x:Name="AddProfile" DockPanel.Dock="Right" Visibility="Collapsed" MinWidth="120" VerticalAlignment="Center"
                       Margin="0,0,8,0" AutomationProperties.Name="Profile to add the folder to" />
-            <TextBlock x:Name="Heading" Text="Projects that use this profile" Foreground="{DynamicResource Strong}" Margin="2,0,8,0"
+            <TextBlock x:Name="Heading" Text="Projects that use this profile" Style="{StaticResource CardTitle}" Margin="0,0,8,0"
                        VerticalAlignment="Center" />
         </DockPanel>
-        <TextBlock x:Name="Hint" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" FontSize="11.5" Margin="2,0,0,10"
+        <TextBlock x:Name="Hint" Style="{StaticResource Caption}" Margin="0,0,0,12"
                    Text="Running 'cr start' in one of these folders, or a folder inside it, uses this profile." />
 
         <!-- The table. -->
@@ -79,8 +79,8 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="130" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Folder" Foreground="{DynamicResource Sub}" FontSize="11.5" />
-                    <TextBlock Grid.Column="1" Text="Last used" Foreground="{DynamicResource Sub}" FontSize="11.5" />
+                    <TextBlock Text="Folder" Style="{StaticResource TableHeaderText}" />
+                    <TextBlock Grid.Column="1" Text="Last used" Style="{StaticResource TableHeaderText}" />
                 </Grid>
                 <Border BorderBrush="{DynamicResource Bd}" BorderThickness="0,1,0,0">
                     <Grid>
@@ -94,7 +94,7 @@
                                             <StackPanel Orientation="Horizontal" Margin="12,10,0,2">
                                                 <Border Width="10" Height="10" CornerRadius="5" Margin="0,0,8,0" VerticalAlignment="Center"
                                                         Background="{Binding Name, Converter={x:Static local:ProfileColors.Converter}}" />
-                                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Strong}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource CardTitle}" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </GroupStyle.HeaderTemplate>
@@ -107,36 +107,36 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="130" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Dir}" FontFamily="{DynamicResource MonoFont}" TextTrimming="CharacterEllipsis"
+                                        <TextBlock Text="{Binding Dir}" Style="{StaticResource MonoText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" TextTrimming="CharacterEllipsis"
                                                    ToolTip="{Binding Dir}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{Binding LastUsed}" Opacity="0.75" FontSize="11.5"
+                                        <TextBlock Grid.Column="1" Text="{Binding LastUsed}" Style="{StaticResource Caption}" TextWrapping="NoWrap"
                                                    VerticalAlignment="Center" />
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock x:Name="EmptyText" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{DynamicResource Mute}"
+                        <TextBlock x:Name="EmptyText" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"
                                    Margin="12,14" VerticalAlignment="Top" IsHitTestVisible="False" />
                     </Grid>
                 </Border>
                 <!-- Actions, as the mockup's footer: edit the list on the left, open on the right. -->
-                <Border BorderBrush="{DynamicResource Bd}" BorderThickness="0,1,0,0" Padding="10,8">
+                <Border BorderBrush="{DynamicResource Bd}" BorderThickness="0,1,0,0" Padding="12,8">
                     <DockPanel LastChildFill="False">
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                            <Button x:Name="AddButton" Style="{StaticResource SubtleButton}" Padding="10,6" Content="_Add folder…" Click="OnAdd" />
-                            <Button x:Name="RemoveButton" Style="{StaticResource SubtleButton}" Padding="10,6" Margin="6,0,0,0" Content="_Remove folder" Click="OnRemove" />
-                            <Button x:Name="ShortcutButton" Style="{StaticResource SubtleButton}" Padding="10,6" Margin="6,0,0,0" Content="Desktop _shortcut…" Click="OnShortcut" />
+                            <Button x:Name="AddButton" Style="{StaticResource SubtleButton}" Content="_Add folder…" Click="OnAdd" />
+                            <Button x:Name="RemoveButton" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}" Content="_Remove folder" Click="OnRemove" />
+                            <Button x:Name="ShortcutButton" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}" Content="Desktop _shortcut…" Click="OnShortcut" />
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button x:Name="TerminalButton" Style="{StaticResource PrimaryButton}" Padding="10,6" Content="Open in _terminal" Click="OnTerminal" />
-                            <Button x:Name="CodeButton" Style="{StaticResource SubtleButton}" Padding="10,6" Margin="6,0,0,0" Content="Open in _VS Code" Click="OnCode" />
+                            <Button x:Name="TerminalButton" Style="{StaticResource PrimaryButton}" Content="Open in _terminal" Click="OnTerminal" />
+                            <Button x:Name="CodeButton" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}" Content="Open in _VS Code" Click="OnCode" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
             </StackPanel>
         </Border>
 
-        <TextBlock x:Name="ResultText" Margin="2,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
+        <TextBlock x:Name="ResultText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
                    AutomationProperties.LiveSetting="Polite" />
     </StackPanel>
 </UserControl>

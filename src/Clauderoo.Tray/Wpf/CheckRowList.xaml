@@ -7,47 +7,17 @@
              xmlns:local="clr-namespace:Clauderoo.Tray"
              AutomationProperties.Name="Check results" Focusable="False">
     <UserControl.Resources>
-        <!-- "Show details": text that acts as a button, with a visible keyboard focus. -->
-        <Style x:Key="RowLink" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource Acc}" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Face" BorderThickness="1" BorderBrush="Transparent" CornerRadius="3" Padding="2,0">
-                            <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
-                                       TextDecorations="Underline" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Strong}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- The "N checks passed" row: a button that opens and folds the passed checks. -->
         <Style x:Key="SummaryButton" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource Strong}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Face" BorderThickness="1" BorderBrush="Transparent" CornerRadius="3" Padding="2,0">
-                            <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Strong}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
+                        <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" Background="Transparent" />
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -69,9 +39,9 @@
                                    Foreground="{DynamicResource Strong}" />
                         <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"
                                    Visibility="{Binding HintVisible}" />
-                        <Button Style="{StaticResource RowLink}" Content="{Binding LinkText}" Click="OnToggleDetail"
-                                Visibility="{Binding LinkVisible}" Margin="0,2,0,0" />
-                        <TextBlock Style="{StaticResource MonoText}" Text="{Binding Detail}" TextWrapping="Wrap" FontSize="12"
+                        <Button Style="{StaticResource TextLink}" Content="{Binding LinkText}" Click="OnToggleDetail"
+                                Visibility="{Binding LinkVisible}" Margin="0,2,0,0" HorizontalAlignment="Left" />
+                        <TextBlock Style="{StaticResource MonoText}" Text="{Binding Detail}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeCaption}"
                                    Foreground="{DynamicResource Sub}" Visibility="{Binding DetailVisible}" Margin="0,2,0,0" />
                     </StackPanel>
                 </StackPanel>

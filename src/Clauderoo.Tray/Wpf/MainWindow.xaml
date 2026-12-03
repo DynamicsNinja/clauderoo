@@ -12,19 +12,6 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Vis" />
 
-        <!-- A key cap: Ctrl K, Ctrl N, Esc, ↵. -->
-        <Style x:Key="Kbd" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource Surf2}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Bd2}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="5,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="TextElement.FontFamily" Value="Consolas" />
-            <Setter Property="TextElement.FontSize" Value="11" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource Sub}" />
-        </Style>
-
         <!-- Shown in one theme only. -->
         <Style x:Key="LightOnly" TargetType="FrameworkElement">
             <Style.Triggers>
@@ -42,20 +29,10 @@
             </Style.Triggers>
         </Style>
 
-        <!-- Sidebar section titles: Profiles, App. -->
-        <Style x:Key="SideSection" TargetType="TextBlock">
-            <Setter Property="Margin" Value="10,10,10,4" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
-                    <Setter Property="FontSize" Value="11" />
-                    <Setter Property="FontWeight" Value="Normal" />
-                    <Setter Property="Foreground" Value="{DynamicResource Mute}" />
-                    <Setter Property="Typography.Capitals" Value="AllSmallCaps" />
-                </DataTrigger>
-            </Style.Triggers>
+        <!-- Sidebar section titles: Profiles, App. The shared SectionLabel (12 SemiBold Sub) in both themes (B-17), inset to
+             the rows' text. -->
+        <Style x:Key="SideSection" TargetType="TextBlock" BasedOn="{StaticResource SectionLabel}">
+            <Setter Property="Margin" Value="10,12,10,4" />
         </Style>
 
         <!-- A list with no chrome of its own: the sidebar's lists and the command bar's results. -->
@@ -82,21 +59,21 @@
             <Setter Property="Padding" Value="10,7" />
             <Setter Property="Margin" Value="0,0,0,1" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualInset}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
                         <Grid>
                             <Border x:Name="Face" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
-                                    CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                    CornerRadius="{DynamicResource RadiusControl}" Padding="{TemplateBinding Padding}">
                                 <ContentPresenter />
                             </Border>
-                            <Border x:Name="Bar" Width="3" CornerRadius="2" HorizontalAlignment="Left" Margin="0,9"
+                            <Border x:Name="Bar" Width="3" CornerRadius="{DynamicResource RadiusSmall}" HorizontalAlignment="Left" Margin="0,9"
                                     Background="{DynamicResource Acc}" Visibility="Collapsed" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf}" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
@@ -109,9 +86,6 @@
                                 </MultiDataTrigger.Conditions>
                                 <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
                             </MultiDataTrigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Strong}" />
-                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -122,7 +96,8 @@
         <Style x:Key="TabItem" TargetType="ListBoxItem">
             <Setter Property="Foreground" Value="{DynamicResource Sub}" />
             <Setter Property="Margin" Value="0,0,20,0" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <!-- The shared ring (B-02): never the underline, which means "selected". -->
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -143,7 +118,7 @@
                             <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
                                 <Setter TargetName="Face" Property="BorderThickness" Value="0" />
                                 <Setter TargetName="Face" Property="Padding" Value="10,5" />
-                                <Setter TargetName="Face" Property="CornerRadius" Value="6" />
+                                <Setter TargetName="Face" Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
                             </DataTrigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
@@ -153,9 +128,6 @@
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
                                 <Setter Property="FontWeight" Value="Medium" />
                             </MultiDataTrigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Strong}" />
-                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -201,24 +173,22 @@
         <!-- The title bar's search button (mockup .cmdk). -->
         <Style x:Key="CmdkButton" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource Surf2}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Bd2}" />
-            <Setter Property="Foreground" Value="{DynamicResource Mute}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CtlBd}" />
+            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Height" Value="28" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" Padding="10,0">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource RadiusControl}" Padding="10,0">
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Sub}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Strong}" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf2Hover}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -231,35 +201,26 @@
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Face" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
-                                CornerRadius="5" Padding="10,7">
+                                CornerRadius="{DynamicResource RadiusControl}" Padding="10,7">
                             <ContentPresenter RecognizesAccessKey="True" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf}" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Strong}" />
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Pressed}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <!-- A text button (Refresh, Open Problems…), as the mockup's .btn.sub. -->
-        <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource SubtleButton}">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource Acc}" />
-            <Setter Property="MinHeight" Value="24" />
-            <Setter Property="Padding" Value="6,2" />
-        </Style>
-
 
         <DataTemplate x:Key="ProfileRow" DataType="{x:Type local:ShellProfileItem}">
             <DockPanel>
@@ -269,7 +230,7 @@
                          Fill="{DynamicResource Ok}" Visibility="{Binding IsRunning, Converter={StaticResource Vis}}"
                          ToolTip="{Binding Running, StringFormat='{}{0} running'}" />
                 <!-- The last setup check (T10 supplies it): a glyph, and the time of an OK check. -->
-                <TextBlock x:Name="CheckBadge" DockPanel.Dock="Right" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
+                <TextBlock x:Name="CheckBadge" DockPanel.Dock="Right" FontSize="{StaticResource FontSizeMicro}" Margin="6,0,0,0" VerticalAlignment="Center"
                            Style="{StaticResource MonoText}" Foreground="{DynamicResource Sub}" Visibility="Collapsed">
                     <Run x:Name="CheckGlyph" Text="•" /><Run Text=" " /><Run Text="{Binding Check.Text, Mode=OneWay}" />
                 </TextBlock>
@@ -279,7 +240,7 @@
                         <TextBlock Text=" ★" Foreground="{DynamicResource Sub}" ToolTip="Default"
                                    Visibility="{Binding IsDefault, Converter={StaticResource Vis}}" />
                     </StackPanel>
-                    <TextBlock Text="{Binding Subline}" FontSize="11.5" Foreground="{DynamicResource Sub}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Subline}" Style="{StaticResource Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </DockPanel>
             <DataTemplate.Triggers>
@@ -311,8 +272,8 @@
             <DockPanel>
                 <ui:SymbolIcon Symbol="{Binding Icon}" DockPanel.Dock="Left" Width="28" FontSize="16" Foreground="{DynamicResource Sub}"
                                Margin="0,0,10,0" />
-                <TextBlock Text="{Binding Meta}" DockPanel.Dock="Right" Style="{StaticResource MonoText}" FontSize="11.5"
-                           Foreground="{DynamicResource Sub}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Meta}" DockPanel.Dock="Right" Style="{StaticResource MonoSubText}"
+                           FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </DataTemplate>
@@ -326,8 +287,8 @@
                         AutomationProperties.Name="Start, switch, open a folder (Ctrl+K)">
                     <DockPanel>
                         <Border Style="{StaticResource Kbd}" DockPanel.Dock="Right"><TextBlock Text="Ctrl K" /></Border>
-                        <ui:SymbolIcon Symbol="Search24" FontSize="13" Margin="0,0,8,0" Foreground="{DynamicResource Mute}" />
-                        <TextBlock Text="Start, switch, open a folder…" VerticalAlignment="Center" FontSize="12.5" />
+                        <ui:SymbolIcon Symbol="Search24" FontSize="14" Margin="0,0,8,0" Foreground="{DynamicResource Sub}" />
+                        <TextBlock Text="Start, switch, open a folder…" VerticalAlignment="Center" FontSize="{StaticResource FontSizeCaption}" />
                     </DockPanel>
                 </Button>
             </ui:TitleBar.CenterContent>
@@ -391,7 +352,7 @@
                 </Border>
 
                 <!-- The profile or page shown. -->
-                <Grid x:Name="MainArea" Margin="22,8,22,16">
+                <Grid x:Name="MainArea" Margin="{StaticResource PageMargin}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -412,19 +373,7 @@
                                         Margin="0,0,12,0" Visibility="{Binding IsProfileView, Converter={StaticResource Vis}}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="HeaderTitle" Text="{Binding HeaderName}" FontWeight="SemiBold" Foreground="{DynamicResource Strong}"
-                                           VerticalAlignment="Center">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="FontSize" Value="22" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
-                                                    <Setter Property="FontSize" Value="19" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <TextBlock x:Name="HeaderTitle" Text="{Binding HeaderName}" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
                                 <ItemsControl ItemsSource="{Binding Labels}" VerticalAlignment="Center" Focusable="False">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
@@ -436,8 +385,8 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
-                            <TextBlock x:Name="HeaderSub" Text="{Binding HeaderSubline}" Style="{StaticResource MonoText}" FontSize="12.5"
-                                       Foreground="{DynamicResource Sub}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="HeaderSub" Text="{Binding HeaderSubline}" Style="{StaticResource MonoSubText}"
+                                       FontSize="{StaticResource FontSizeCaption}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
                                     Visibility="{Binding IsProfileView, Converter={StaticResource Vis}}">
@@ -449,17 +398,15 @@
                                 </StackPanel>
                             </Button>
                             <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
-                                    Click="OnStart" IsEnabled="{Binding CanStart}" AutomationProperties.Name="Start session">
+                                    Click="OnStart" IsEnabled="{Binding CanStart}" AutomationProperties.Name="Start session"
+                                    ToolTip="Start session (Enter)">
+                                <!-- No key cap inside the main action (B-37): the tooltip and the command bar teach Enter. -->
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="Play24" FontSize="14" Margin="0,0,6,0" />
                                     <AccessText Text="S_tart session" VerticalAlignment="Center" />
-                                    <Border BorderBrush="{DynamicResource AccTx}" BorderThickness="1" CornerRadius="4" Padding="5,0"
-                                            Margin="8,0,0,0" Opacity="0.7" VerticalAlignment="Center">
-                                        <TextBlock Text="↵" FontSize="11" />
-                                    </Border>
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="MoreButton" Style="{StaticResource SubtleButton}" Margin="8,0,0,0" Padding="10,6"
+                            <Button x:Name="MoreButton" Style="{StaticResource IconButton}" Margin="8,0,0,0"
                                     Click="OnMore" AutomationProperties.Name="More profile actions" ToolTip="Rename, duplicate or remove">
                                 <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="16" />
                             </Button>
@@ -484,7 +431,7 @@
                             </TextBlock>
                         </DockPanel>
 
-                        <Border x:Name="UsageBars" Padding="15,8">
+                        <Border x:Name="UsageBars" Padding="16,8">
                             <Border.Style>
                                 <Style TargetType="Border" BasedOn="{StaticResource Card}">
                                     <Style.Triggers>
@@ -500,17 +447,17 @@
                             <ItemsControl ItemsSource="{Binding UsageRows}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type local:UsageBarRow}">
-                                        <Grid Margin="0,5">
+                                        <Grid Margin="0,4">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="64" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="170" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontSize="12.5" />
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontSize="{StaticResource FontSizeCaption}" />
                                             <ProgressBar Grid.Column="1" Style="{StaticResource UsageBar}" Value="{Binding Percent, Mode=OneWay}"
                                                          VerticalAlignment="Center" AutomationProperties.Name="{Binding AccessibleName}" />
                                             <TextBlock Grid.Column="2" Text="{Binding Value}" Margin="12,0,0,0" VerticalAlignment="Center"
-                                                       FontSize="12" Foreground="{DynamicResource Sub}" Style="{StaticResource MonoText}" />
+                                                       FontSize="{StaticResource FontSizeCaption}" Style="{StaticResource MonoSubText}" />
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -535,13 +482,13 @@
                                 <DataTemplate DataType="{x:Type local:UsageBarRow}">
                                     <Border Style="{StaticResource StatTile}" Margin="0,0,10,0" Background="{DynamicResource Surf}">
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="{DynamicResource Sub}" />
-                                            <TextBlock Text="{Binding Big}" Style="{StaticResource MonoText}" FontSize="22" FontWeight="SemiBold"
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" />
+                                            <TextBlock Text="{Binding Big}" Style="{StaticResource MonoText}" FontSize="{StaticResource FontSizeStat}" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource Strong}" Margin="0,3,0,7" />
                                             <ProgressBar Style="{StaticResource UsageBar}" Value="{Binding Percent, Mode=OneWay}"
                                                          AutomationProperties.Name="{Binding AccessibleName}" />
-                                            <TextBlock Text="{Binding Reset}" Style="{StaticResource MonoText}" FontSize="11"
-                                                       Foreground="{DynamicResource Mute}" Margin="0,6,0,0" />
+                                            <TextBlock Text="{Binding Reset}" Style="{StaticResource MonoSubText}" FontSize="{StaticResource FontSizeMicro}"
+                                                       Margin="0,6,0,0" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
@@ -588,7 +535,7 @@
                     </ScrollViewer>
 
                     <!-- Footer: the result line and its link; Revert and Save while the page has unsaved edits. -->
-                    <Grid Grid.Row="4" Margin="0,10,0,0">
+                    <Grid Grid.Row="4" Margin="0,12,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -671,7 +618,7 @@
                                 <DataTemplate DataType="{x:Type local:Command}">
                                     <StackPanel>
                                         <TextBlock x:Name="CommandTitle" Text="{Binding Title}" />
-                                        <TextBlock x:Name="CommandDetail" Text="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource Sub}"
+                                        <TextBlock x:Name="CommandDetail" Text="{Binding Detail}" FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource Sub}"
                                                    TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                     <!-- A folder that isn't there: muted, as the launcher shows it. -->
