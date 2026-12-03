@@ -480,18 +480,17 @@ public class ConversationsPageTests
         using var r = new Rig();
         r.Loaded();
         r.Page.Select(0);
-        r.Host.Activate();
+        WpfWindowTestUtil.ActivateUntilActive(r.Host);
         var search = (TextBox)r.Page.FindName("SearchBox");
         Keyboard.Focus(search);
         Sta.DoEvents();
         var seen = new List<string>();
         for (var i = 0; i < 12 && seen.Count < 5; i++)
         {
-            var focused = Keyboard.FocusedElement as DependencyObject;
+            var focused = WpfWindowTestUtil.FocusedIn(r.Host) as DependencyObject;
             var name = Owner(focused, r.Page);
             if (name != null && (seen.Count == 0 || seen[^1] != name)) seen.Add(name);
-            (focused as UIElement)?.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
-            Sta.DoEvents();
+            if (focused is UIElement u) WpfWindowTestUtil.TabFrom(u);
         }
         Assert.Equal(["SearchBox", "FilterBox", "List", "AsBox", "GoButton"], seen);
     });

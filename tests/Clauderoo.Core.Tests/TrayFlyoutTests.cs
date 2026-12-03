@@ -735,6 +735,7 @@ public class TrayFlyoutTests
         var w = Shown(TrayFlyoutModel.From(FlyoutSamples.Four() with { RecentCount = 1, Profiles = [.. FlyoutSamples.Four().Profiles.Take(2)] }));
         try
         {
+            WpfWindowTestUtil.ActivateUntilActive(w);
             w.SearchBox.Focus();
             var names = new List<string>();
             var start = (DependencyObject)System.Windows.Input.FocusManager.GetFocusedElement(w)!;

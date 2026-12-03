@@ -739,8 +739,7 @@ public class MainShellTests
     /// <summary>Activates the off-screen window (keyboard focus needs it) and focuses <paramref name="e"/>.</summary>
     internal static void FocusIn(Window w, IInputElement e)
     {
-        w.Activate();
-        Sta.DoEvents();
+        WpfWindowTestUtil.ActivateUntilActive(w);
         Keyboard.Focus(e);
         Sta.DoEvents();
         Assert.Same(e, Keyboard.FocusedElement);

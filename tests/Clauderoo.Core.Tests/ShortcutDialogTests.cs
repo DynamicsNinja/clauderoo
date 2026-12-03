@@ -518,7 +518,7 @@ public class ShortcutDialogTests : IDisposable
         try
         {
             Sta.DoEvents();
-            dlg.Activate();
+            WpfWindowTestUtil.ActivateUntilActive(dlg);
             Assert.True(System.Windows.Input.AccessKeyManager.IsKeyRegistered(null, "V"));
             Assert.True(System.Windows.Input.AccessKeyManager.IsKeyRegistered(null, "T"));
             var vsCodeItem = (System.Windows.Controls.ListBoxItem)dlg.FindName("VsCodeItem");
@@ -528,13 +528,13 @@ public class ShortcutDialogTests : IDisposable
             System.Windows.Input.AccessKeyManager.ProcessKey(null, "V", false);
             Assert.Equal(ShortcutKind.VsCode, dlg.KindForTest);
             Assert.True(vsCodeItem.IsSelected);
-            Assert.Same(vsCodeItem, System.Windows.Input.Keyboard.FocusedElement);
+            Assert.Same(vsCodeItem, WpfWindowTestUtil.FocusedIn(dlg));
             Assert.Contains(vsCodeItem, targets);
             targets.Clear();
             System.Windows.Input.AccessKeyManager.ProcessKey(null, "T", false);
             Assert.Equal(ShortcutKind.Terminal, dlg.KindForTest);
             Assert.True(terminalItem.IsSelected);
-            Assert.Same(terminalItem, System.Windows.Input.Keyboard.FocusedElement);
+            Assert.Same(terminalItem, WpfWindowTestUtil.FocusedIn(dlg));
             Assert.Contains(terminalItem, targets);
             Assert.Equal("_Create", ((System.Windows.Controls.Button)dlg.FindName("CreateButton")).Content);
             Assert.Equal("_Browse…", ((System.Windows.Controls.Button)dlg.FindName("BrowseButton")).Content);
@@ -562,7 +562,7 @@ public class ShortcutDialogTests : IDisposable
 
     private static System.Windows.IInputElement? FocusNext(System.Windows.UIElement from) =>
         from.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next))
-            ? System.Windows.Input.Keyboard.FocusedElement : null;
+            ? WpfWindowTestUtil.FocusedIn(from) : null;
 
     private static bool IsInside(object? element, object owner)
     {
@@ -585,11 +585,11 @@ public class ShortcutDialogTests : IDisposable
         try
         {
             Sta.DoEvents();
-            dlg.Activate();
+            WpfWindowTestUtil.ActivateUntilActive(dlg);
             var folder = (System.Windows.Controls.TextBox)dlg.FindName("Folder");
             var previous = (System.Windows.Controls.ListBox)dlg.FindName("PreviousList");
             System.Windows.Input.Keyboard.Focus(folder);
-            Assert.Same(folder, System.Windows.Input.Keyboard.FocusedElement);
+            Assert.Same(folder, WpfWindowTestUtil.FocusedIn(dlg));
 
             object[] expected =
             [
@@ -599,7 +599,7 @@ public class ShortcutDialogTests : IDisposable
             ];
             foreach (var want in expected)
             {
-                var got = FocusNext((System.Windows.UIElement)System.Windows.Input.Keyboard.FocusedElement);
+                var got = FocusNext((System.Windows.UIElement)WpfWindowTestUtil.FocusedIn(dlg)!);
                 // a text box or switch may hand the focus to a part of itself: compare by the owning control
                 Assert.True(ReferenceEquals(want, got) || IsInside(got, want),
                     $"expected {Describe(want)}, focus is on {Describe(got)}");
@@ -617,7 +617,7 @@ public class ShortcutDialogTests : IDisposable
         try
         {
             Sta.DoEvents();
-            dlg.Activate();
+            WpfWindowTestUtil.ActivateUntilActive(dlg);
             var dot = (System.Windows.Controls.RadioButton)dlg.SelectedDotForTest!;
             // The ring is the FocusVisualStyle, which WPF draws for keyboard focus only; the template has no focus trigger
             // that a click would set off (it had one on IsKeyboardFocused, which a click sets too).
@@ -664,7 +664,7 @@ public class ShortcutDialogTests : IDisposable
         try
         {
             Sta.DoEvents();
-            dlg.Activate();
+            WpfWindowTestUtil.ActivateUntilActive(dlg);
             var name = (System.Windows.Controls.TextBox)dlg.FindName("ShortcutName");
             System.Windows.Input.Keyboard.Focus(name);
             Assert.Same(dlg.SelectedTileForTest, FocusNext(name));
@@ -695,7 +695,7 @@ public class ShortcutDialogTests : IDisposable
         try
         {
             Sta.DoEvents();
-            dlg.Activate();
+            WpfWindowTestUtil.ActivateUntilActive(dlg);
             var before = dlg.PreviewSourceForTest;
 
             var tile = dlg.SelectedTileForTest!;
@@ -704,7 +704,7 @@ public class ShortcutDialogTests : IDisposable
             Sta.DoEvents();
             Assert.NotEqual("code", dlg.PictureForTest);
             Assert.NotNull(dlg.PictureForTest);
-            Assert.Same(dlg.SelectedTileForTest, System.Windows.Input.Keyboard.FocusedElement);
+            Assert.Same(dlg.SelectedTileForTest, WpfWindowTestUtil.FocusedIn(dlg));
             Assert.NotSame(before, dlg.PreviewSourceForTest);
 
             var colour = dlg.ColourForTest;
@@ -714,7 +714,7 @@ public class ShortcutDialogTests : IDisposable
             PressKey(dot, key);
             Sta.DoEvents();
             Assert.NotEqual(colour, dlg.ColourForTest);
-            Assert.Same(dlg.SelectedDotForTest, System.Windows.Input.Keyboard.FocusedElement);
+            Assert.Same(dlg.SelectedDotForTest, WpfWindowTestUtil.FocusedIn(dlg));
             Assert.NotSame(before, dlg.PreviewSourceForTest);
         }
         finally { dlg.Close(); }
@@ -728,7 +728,7 @@ public class ShortcutDialogTests : IDisposable
         try
         {
             Sta.DoEvents();
-            dlg.Activate();
+            WpfWindowTestUtil.ActivateUntilActive(dlg);
             var pictures = ShortcutIcons.Pictures.ToList();
             dlg.PictureForTest = pictures[^1].Id; // the last tile
             var tile = dlg.SelectedTileForTest!;
@@ -736,7 +736,7 @@ public class ShortcutDialogTests : IDisposable
             PressKey(tile, System.Windows.Input.Key.Right);
             Sta.DoEvents();
             Assert.Null(dlg.PictureForTest); // round to the first tile: the app icon
-            Assert.Same(dlg.SelectedTileForTest, System.Windows.Input.Keyboard.FocusedElement);
+            Assert.Same(dlg.SelectedTileForTest, WpfWindowTestUtil.FocusedIn(dlg));
 
             PressKey(dlg.SelectedTileForTest!, System.Windows.Input.Key.Left);
             Sta.DoEvents();
@@ -752,7 +752,7 @@ public class ShortcutDialogTests : IDisposable
             PressKey(dlg.SelectedDotForTest!, System.Windows.Input.Key.Down);
             Sta.DoEvents();
             Assert.Equal(colours[0].Id, dlg.ColourForTest);
-            Assert.Same(dlg.SelectedDotForTest, System.Windows.Input.Keyboard.FocusedElement);
+            Assert.Same(dlg.SelectedDotForTest, WpfWindowTestUtil.FocusedIn(dlg));
         }
         finally { dlg.Close(); }
     });
@@ -766,7 +766,7 @@ public class ShortcutDialogTests : IDisposable
         try
         {
             Sta.DoEvents();
-            dlg.Activate();
+            WpfWindowTestUtil.ActivateUntilActive(dlg);
             var colours = ShortcutIcons.Colors.ToList();
             dlg.ColourForTest = colours[0].Id;
             var dots = ((System.Windows.Controls.Panel)dlg.FindName("Swatches")).Children.OfType<System.Windows.Controls.RadioButton>().ToList();
@@ -775,7 +775,7 @@ public class ShortcutDialogTests : IDisposable
             PressKey(dots[0], System.Windows.Input.Key.Right);
             Sta.DoEvents();
             Assert.Equal(colours[2].Id, dlg.ColourForTest);
-            Assert.Same(dots[2], System.Windows.Input.Keyboard.FocusedElement);
+            Assert.Same(dots[2], WpfWindowTestUtil.FocusedIn(dlg));
             PressKey(dots[2], System.Windows.Input.Key.Left);
             Sta.DoEvents();
             Assert.Equal(colours[0].Id, dlg.ColourForTest);

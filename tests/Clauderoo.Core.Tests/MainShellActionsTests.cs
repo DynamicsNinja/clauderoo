@@ -409,10 +409,11 @@ public class MainShellActionsTests
             var seen = new List<object>();
             for (var i = 0; i < 60; i++)
             {
-                if (!((UIElement)Keyboard.FocusedElement).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next))) break;
+                if (!((UIElement)WpfWindowTestUtil.FocusedIn(w)!).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next))) break;
                 Sta.DoEvents();
-                if (ReferenceEquals(Keyboard.FocusedElement, first)) break;
-                seen.Add(Keyboard.FocusedElement);
+                var now = WpfWindowTestUtil.FocusedIn(w);
+                if (ReferenceEquals(now, first)) break;
+                seen.Add(now!);
             }
             int At(Func<object, bool> match, string what)
             {

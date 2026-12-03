@@ -381,13 +381,17 @@ public class AutoSwitchPageTests
             Assert.All(p.BoxesForTest, b => { Assert.True(b.Focusable); Assert.True(b.IsTabStop); });
 
             // Tab order: the switch, the threshold, the rows (top to bottom), Move down (Move up is off on the first row).
+            // In this window, made the active one: the walk follows its focused element, not the global focus.
+            WpfWindowTestUtil.ActivateUntilActive(w);
             var order = new List<string>();
             p.EnabledForTest.Focus();
             for (var i = 0; i < 3 + p.BoxesForTest.Count; i++)
             {
-                if (Keyboard.FocusedElement is FrameworkElement f)
+                if (WpfWindowTestUtil.FocusedIn(w) is FrameworkElement f)
+                {
                     order.Add(f.Name is { Length: > 0 } n ? n : System.Windows.Automation.AutomationProperties.GetName(f));
-                (Keyboard.FocusedElement as UIElement)?.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                    WpfWindowTestUtil.TabFrom(f);
+                }
             }
             Assert.Equal("EnabledSwitch", order[0]);
             Assert.Equal("ThresholdBox", order[1]);
@@ -524,6 +528,7 @@ public class AutoSwitchPageTests
         {
             w.Show();
             Sta.DoEvents();
+            WpfWindowTestUtil.ActivateUntilActive(w); // the focus checks below read this window's focus
             // _Order and Switch _at point at the list's first row and the threshold box.
             Assert.Same(p.BoxesForTest[0], p.OrderLabelForTest.Target);
             Assert.Same(p.ThresholdForTest, p.ThresholdLabelForTest.Target);
@@ -541,21 +546,21 @@ public class AutoSwitchPageTests
             Sta.DoEvents();
             Assert.Equal(first, Names(p)[1]);
             Assert.Equal(1, p.SelectedForTest);
-            Assert.Same(p.BoxesForTest[1], Keyboard.FocusedElement);
+            Assert.Same(p.BoxesForTest[1], WpfWindowTestUtil.FocusedIn(w));
 
             Assert.True(AccessKeyManager.IsKeyRegistered(PresentationSource.FromVisual(w), "U"), "key U"); // enabled now
             // Alt+U: back up.
             AccessKeyManager.ProcessKey(PresentationSource.FromVisual(w), "U", false);
             Sta.DoEvents();
             Assert.Equal(first, Names(p)[0]);
-            Assert.Same(p.BoxesForTest[0], Keyboard.FocusedElement);
+            Assert.Same(p.BoxesForTest[0], WpfWindowTestUtil.FocusedIn(w));
 
             // Space on the focused Move down button does the same.
             p.DownForTest.Focus();
             WpfWindowTestUtil.PressKey(p.DownForTest, Key.Space);
             Sta.DoEvents();
             Assert.Equal(first, Names(p)[1]);
-            Assert.Same(p.BoxesForTest[1], Keyboard.FocusedElement);
+            Assert.Same(p.BoxesForTest[1], WpfWindowTestUtil.FocusedIn(w));
         }
         finally { w.Close(); }
     });

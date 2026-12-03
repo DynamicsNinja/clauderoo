@@ -710,15 +710,15 @@ public class AccountPageTests
             w.Open("work", "account");
             Sta.DoEvents();
             var page = Assert.IsType<AccountPage>(w.Model.Page);
+            WpfWindowTestUtil.ActivateUntilActive(w);
             page.ProviderBox.Focus();
             Sta.DoEvents();
             var order = new List<string>();
             for (var i = 0; i < 12; i++)
             {
-                if (Keyboard.FocusedElement is not FrameworkElement f) break;
+                if (WpfWindowTestUtil.FocusedIn(w) is not FrameworkElement f) break;
                 order.Add(AutomationProperties(f) is { Length: > 0 } n ? n : f.Name);
-                f.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
-                Sta.DoEvents();
+                WpfWindowTestUtil.TabFrom(f);
             }
             // Reset is off (no start folder), Copy too (nothing checked yet), Live check is for keys and tokens only.
             // The start folder's row is in the profile's row group, above Check setup (B-35): Tab follows that order.

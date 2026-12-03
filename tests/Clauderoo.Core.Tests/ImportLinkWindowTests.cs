@@ -392,10 +392,8 @@ public class ImportLinkWindowTests
         dlg.ImportButtonForTest.IsEnabled = true; // as after a preview, so Tab can reach it
         MainShellTests.FocusIn(dlg, dlg.PreviewButtonForTest);
         System.Windows.Input.Keyboard.Focus(dlg.PreviewButtonForTest);
-        Assert.True(dlg.PreviewButtonForTest.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next)));
-        Assert.Same(dlg.CancelButtonForTest, System.Windows.Input.Keyboard.FocusedElement);
-        Assert.True(dlg.CancelButtonForTest.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next)));
-        Assert.Same(dlg.ImportButtonForTest, System.Windows.Input.Keyboard.FocusedElement);
+        Assert.Same(dlg.CancelButtonForTest, WpfWindowTestUtil.TabFrom(dlg.PreviewButtonForTest));
+        Assert.Same(dlg.ImportButtonForTest, WpfWindowTestUtil.TabFrom(dlg.CancelButtonForTest));
         Assert.True(dlg.CancelIsCancelForTest); // Esc
         Assert.True(dlg.PreviewIsDefaultForTest); // Enter
         return Task.CompletedTask;

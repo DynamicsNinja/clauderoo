@@ -307,10 +307,10 @@ public class SharingPageTests
             Assert.Equal(page.RowsForTest.Count, toggles.Count);
             Assert.Equal(page.RowsForTest.Select(r => r.DisplayName), toggles.Select(t => AutomationProperties.GetName(t)));
             Assert.All(toggles, t => Assert.True(t.Focusable && t.IsTabStop));
+            WpfWindowTestUtil.ActivateUntilActive(w);
             toggles[0].Focus();
-            toggles[0].MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next));
             // Next is the toggle's own Choose button (skills can exclude), then the next row's toggle.
-            Assert.IsType<System.Windows.Controls.Button>(System.Windows.Input.FocusManager.GetFocusedElement(w));
+            Assert.IsType<System.Windows.Controls.Button>(WpfWindowTestUtil.TabFrom(toggles[0]));
         }
         finally { w.Close(); }
     });
@@ -334,7 +334,7 @@ public class SharingPageTests
             Assert.Contains("CLAUDE.md", pm.Get("work").Overrides);
 
             // The rows were made again after the write: the focus is back on the same row's (new) switch.
-            static ToggleSwitch? Focused() => System.Windows.Input.Keyboard.FocusedElement as ToggleSwitch;
+            ToggleSwitch? Focused() => WpfWindowTestUtil.FocusedIn(w) as ToggleSwitch;
             WpfWindowTestUtil.PumpUntil(() => Focused() is { } f && f != toggle);
             Assert.Equal("Instructions (CLAUDE.md)", AutomationProperties.GetName(Focused()!));
             Assert.False(Focused()!.IsChecked);

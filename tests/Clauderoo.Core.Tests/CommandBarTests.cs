@@ -192,10 +192,8 @@ public class CommandBarTests
             // Tab stays inside the bar.
             for (var i = 0; i < 6; i++)
             {
-                ((UIElement)Keyboard.FocusedElement).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
-                Sta.DoEvents();
-                Assert.True(MainWindow.IsInside(Keyboard.FocusedElement as DependencyObject, w.CommandBarPanel),
-                    $"Tab left the bar for {Keyboard.FocusedElement}");
+                var next = WpfWindowTestUtil.TabFrom((UIElement)WpfWindowTestUtil.FocusedIn(w)!);
+                Assert.True(MainWindow.IsInside(next as DependencyObject, w.CommandBarPanel), $"Tab left the bar for {next}");
             }
 
             // While it's open, Ctrl+N and Ctrl+S do nothing.

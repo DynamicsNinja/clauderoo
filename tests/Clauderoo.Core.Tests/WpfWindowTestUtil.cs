@@ -31,6 +31,40 @@ internal static class WpfWindowTestUtil
         }
     }
 
+    /// <summary>
+    /// Makes <paramref name="w"/> the active window, trying again until Windows agrees. Test windows open off screen and
+    /// unactivated, and in a full run another test's window may still hold the keyboard focus, so a focus walk in a
+    /// window that isn't active wanders off (the flaky tab-order tests).
+    /// </summary>
+    public static void ActivateUntilActive(Window w)
+    {
+        for (var tries = 0; tries < 20 && !w.IsActive; tries++)
+        {
+            w.Activate();
+            Sta.DoEvents();
+        }
+        Assert.True(w.IsActive, "The test window couldn't be made the active one.");
+    }
+
+    /// <summary>
+    /// The focused element of the window that holds <paramref name="inWindow"/>: its focus scope's, not the global
+    /// keyboard focus, which may belong to another test's window.
+    /// </summary>
+    public static IInputElement? FocusedIn(DependencyObject inWindow) =>
+        System.Windows.Input.FocusManager.GetFocusedElement(
+            (DependencyObject?)Window.GetWindow(inWindow) ?? System.Windows.Input.FocusManager.GetFocusScope(inWindow));
+
+    /// <summary>
+    /// Moves the focus to the next element from <paramref name="from"/> (Tab), lets the dispatcher run and returns the
+    /// window's focused element then.
+    /// </summary>
+    public static IInputElement? TabFrom(UIElement from)
+    {
+        from.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next));
+        Sta.DoEvents();
+        return FocusedIn(from);
+    }
+
     /// <summary>Sends a key press (down and up, preview and bubbling) to <paramref name="target"/>.</summary>
     public static void PressKey(UIElement target, System.Windows.Input.Key key)
     {

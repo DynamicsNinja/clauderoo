@@ -543,16 +543,16 @@ public class FoldersPageTests
 
                     page.SelectForTest(0);
                     Sta.DoEvents();
-                    w.Activate();
-                    Sta.DoEvents();
+                    WpfWindowTestUtil.ActivateUntilActive(w);
                     // Tab follows what's drawn: Add (with the profile it adds to, on the app page) beside the heading,
                     // then the list, then the footer: Remove, Shortcut on the left and Terminal, VS Code on the right.
                     Keyboard.Focus(app ? page.AddProfile : page.AddButton);
                     var order = new List<object>();
                     for (var i = 0; i < 9; i++)
                     {
-                        order.Add(Keyboard.FocusedElement);
-                        ((UIElement)Keyboard.FocusedElement).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                        var focused = WpfWindowTestUtil.FocusedIn(w)!;
+                        order.Add(focused);
+                        WpfWindowTestUtil.TabFrom((UIElement)focused);
                     }
                     var at = order.FindIndex(o => o is ListBoxItem);
                     Assert.True(at >= 0);
