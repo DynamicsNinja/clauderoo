@@ -20,7 +20,8 @@ sealed partial class UseFromClaudeDialog : ClauderooWindow
         InitializeComponent();
         Explanation.Text = McpRegistration.Explanation;
         Command.Text = command;
-        Loaded += (_, _) => { Command.Focus(); Command.SelectAll(); };
+        // Focus on open: Copy, nothing pre-selected in the command (C-20).
+        Loaded += (_, _) => CopyButton.Focus();
     }
 
     internal string CommandText => Command.Text;

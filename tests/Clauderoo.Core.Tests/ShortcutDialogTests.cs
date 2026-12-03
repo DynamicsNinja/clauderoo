@@ -575,7 +575,7 @@ public class ShortcutDialogTests : IDisposable
         o is System.Windows.FrameworkElement { Name.Length: > 0 } fe ? fe.Name : o?.GetType().Name ?? "nothing";
 
     [Fact]
-    public void TabOrder_IsFolder_Browse_OpensIn_StartClaude_Previous_Name_Tile_Dot_Create_Cancel() => Sta.RunWpf(() =>
+    public void TabOrder_IsFolder_Browse_OpensIn_StartClaude_Previous_Name_Tile_Dot_Cancel_Create() => Sta.RunWpf(() =>
     {
         var dlg = Make(_app);
         dlg.KindForTest = ShortcutKind.VsCode;
@@ -595,7 +595,7 @@ public class ShortcutDialogTests : IDisposable
             [
                 dlg.FindName("BrowseButton"), dlg.FindName("VsCodeItem"), dlg.FindName("StartClaude"),
                 previous.ItemContainerGenerator.ContainerFromIndex(0), dlg.FindName("ShortcutName"),
-                dlg.SelectedTileForTest!, dlg.SelectedDotForTest!, dlg.FindName("CreateButton"), dlg.FindName("CancelButton"),
+                dlg.SelectedTileForTest!, dlg.SelectedDotForTest!, dlg.FindName("CancelButton"), dlg.FindName("CreateButton"), // as they show
             ];
             foreach (var want in expected)
             {
@@ -604,6 +604,52 @@ public class ShortcutDialogTests : IDisposable
                 Assert.True(ReferenceEquals(want, got) || IsInside(got, want),
                     $"expected {Describe(want)}, focus is on {Describe(got)}");
             }
+        }
+        finally { dlg.Close(); }
+    });
+
+    [Fact]
+    public void ColourDot_FocusRing_IsKeyboardOnly_AClickShowsNoRing() => Sta.RunWpf(() =>
+    {
+        var dlg = Make(_app);
+        dlg.PictureForTest = "code";
+        WpfHost.ShowModeless(dlg, Backdrop.None);
+        try
+        {
+            Sta.DoEvents();
+            dlg.Activate();
+            var dot = (System.Windows.Controls.RadioButton)dlg.SelectedDotForTest!;
+            // The ring is the FocusVisualStyle, which WPF draws for keyboard focus only; the template has no focus trigger
+            // that a click would set off (it had one on IsKeyboardFocused, which a click sets too).
+            Assert.Same(dlg.FindResource("DotFocusVisual"), dot.FocusVisualStyle);
+            Assert.DoesNotContain(dot.Template.Triggers.OfType<System.Windows.Trigger>(), t =>
+                t.Property == System.Windows.UIElement.IsKeyboardFocusedProperty || t.Property == System.Windows.UIElement.IsFocusedProperty);
+            // Clicked (focused by the mouse): the dot draws only itself and its chosen ring, no focus ellipse of its own.
+            dot.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount,
+                System.Windows.Input.MouseButton.Left) { RoutedEvent = System.Windows.UIElement.MouseLeftButtonDownEvent });
+            dot.Focus();
+            Sta.DoEvents();
+            Assert.True(dot.IsKeyboardFocused);
+            Assert.Equal(["Dot", "Ring"], MainShellTests.Visible<System.Windows.Shapes.Ellipse>(dot).Select(e => e.Name));
+        }
+        finally { dlg.Close(); }
+    });
+
+    [Fact]
+    public void IconStrips_ShareOneColumnPitch_LeftAligned() => Sta.RunWpf(() =>
+    {
+        var dlg = Make(_app);
+        WpfHost.ShowModeless(dlg, Backdrop.None);
+        try
+        {
+            Sta.DoEvents();
+            var tiles = (System.Windows.Controls.Primitives.UniformGrid)dlg.FindName("Tiles");
+            var dots = (System.Windows.Controls.Primitives.UniformGrid)dlg.FindName("Swatches");
+            // Both strips are left-aligned on a 40 px pitch (34 cells, 6 apart), so column n of one sits over column n of the other.
+            Assert.Equal(40, tiles.ActualWidth / tiles.Columns, 1);
+            Assert.Equal(40, dots.ActualWidth / dots.Columns, 1);
+            Assert.Equal(System.Windows.HorizontalAlignment.Left, tiles.HorizontalAlignment);
+            Assert.Equal(System.Windows.HorizontalAlignment.Left, dots.HorizontalAlignment);
         }
         finally { dlg.Close(); }
     });
@@ -663,7 +709,7 @@ public class ShortcutDialogTests : IDisposable
 
             var colour = dlg.ColourForTest;
             before = dlg.PreviewSourceForTest;
-            var dot = dlg.SelectedDotForTest!;
+            var dot = (System.Windows.Controls.RadioButton)dlg.SelectedDotForTest!;
             System.Windows.Input.Keyboard.Focus(dot);
             PressKey(dot, key);
             Sta.DoEvents();
@@ -698,7 +744,7 @@ public class ShortcutDialogTests : IDisposable
 
             var colours = ShortcutIcons.Colors.ToList();
             dlg.ColourForTest = colours[0].Id;
-            var dot = dlg.SelectedDotForTest!;
+            var dot = (System.Windows.Controls.RadioButton)dlg.SelectedDotForTest!;
             System.Windows.Input.Keyboard.Focus(dot);
             PressKey(dot, System.Windows.Input.Key.Up);
             Sta.DoEvents();

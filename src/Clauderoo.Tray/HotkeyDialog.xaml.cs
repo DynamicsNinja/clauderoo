@@ -10,6 +10,9 @@ namespace Clauderoo.Tray;
 /// </summary>
 internal sealed partial class HotkeyDialog : ClauderooWindow
 {
+    /// <summary>What the box shows while no shortcut is set.</summary>
+    internal const string OffText = "Off";
+
     private Hotkey? _captured;
     private bool _modal;
     private static HotkeyDialog? _open;
@@ -20,7 +23,12 @@ internal sealed partial class HotkeyDialog : ClauderooWindow
     private HotkeyDialog(string? current)
     {
         InitializeComponent();
-        Box.Text = string.IsNullOrEmpty(current) ? "(off)" : current;
+        if (string.IsNullOrEmpty(current))
+        {
+            Box.Text = OffText;
+            Box.SetResourceReference(ForegroundProperty, "Mute");
+        }
+        else Box.Text = current;
         Loaded += (_, _) => Box.Focus();
     }
 
@@ -42,6 +50,7 @@ internal sealed partial class HotkeyDialog : ClauderooWindow
         FieldMessage.Show(Hint, "", FieldMessage.Error);
         _captured = h;
         Box.Text = h.ToString();
+        Box.ClearValue(ForegroundProperty); // the implicit style's text colour, no longer the "Off" placeholder's
         Ok.IsEnabled = true;
     }
 

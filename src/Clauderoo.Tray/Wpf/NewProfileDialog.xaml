@@ -6,7 +6,9 @@
                  Title="New profile" Width="480" SizeToContent="Height" ResizeMode="NoResize"
                  ExtendsContentIntoTitleBar="True" ShowInTaskbar="False" WindowStartupLocation="CenterScreen">
     <Window.Resources>
-        <!-- One sign-in choice: a row that is a radio button, the selected one outlined in the accent. -->
+        <!-- One sign-in choice: a row that is a radio button (C-13). The radio dot leads, next to the label it answers, then
+             the provider's glyph (Tag) and the name with its note. Chosen: the dot fills and the edge turns 2 px Acc, the
+             padding giving back the extra pixel so the content doesn't move. -->
         <Style x:Key="ChoiceRow" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
             <Setter Property="Margin" Value="0,0,0,4" />
@@ -16,10 +18,16 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="Face" Background="{DynamicResource Surf}" BorderBrush="{DynamicResource Bd}" BorderThickness="1"
-                                CornerRadius="{DynamicResource RadiusCorner}" Padding="14,8" MinHeight="48">
+                                CornerRadius="{DynamicResource RadiusCard}" Padding="14,8" MinHeight="48" SnapsToDevicePixels="True">
                             <DockPanel>
-                                <Ellipse x:Name="Dot" DockPanel.Dock="Right" Width="12" Height="12" VerticalAlignment="Center"
-                                         Stroke="{DynamicResource Sub}" StrokeThickness="1.5" Fill="Transparent" />
+                                <Grid DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,12,0" VerticalAlignment="Center">
+                                    <Ellipse x:Name="Dot" Stroke="{DynamicResource Sub}" StrokeThickness="1.5" Fill="Transparent" />
+                                    <Ellipse x:Name="Pip" Width="6" Height="6" Fill="{DynamicResource AccTx}" Visibility="Collapsed" />
+                                </Grid>
+                                <local:DecorativeGlyph x:Name="Glyph" DockPanel.Dock="Left" Width="22" Margin="0,0,12,0" VerticalAlignment="Center"
+                                           FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSize}" TextAlignment="Center"
+                                           Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                           Foreground="{DynamicResource Sub}" />
                                 <ContentPresenter VerticalAlignment="Center" />
                             </DockPanel>
                         </Border>
@@ -29,8 +37,12 @@
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Acc}" />
+                                <Setter TargetName="Face" Property="BorderThickness" Value="2" />
+                                <Setter TargetName="Face" Property="Padding" Value="13,7" />
                                 <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Acc}" />
                                 <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource Acc}" />
+                                <Setter TargetName="Pip" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Acc}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

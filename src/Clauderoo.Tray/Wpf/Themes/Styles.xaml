@@ -682,10 +682,14 @@
          </local:ClauderooWindow>
          The primary is always the rightmost button; the window icon comes from ClauderooWindow; titles are bare names. -->
 
-    <!-- The title bar of a dialog: no minimise or maximise; the title is the window's. ClauderooWindow adds the icon. -->
-    <Style x:Key="DialogTitleBar" TargetType="ui:TitleBar">
+    <!-- The title bar of a dialog: no minimise or maximise; the title is the window's. ClauderooWindow adds the icon.
+         BasedOn WPF-UI's own style: an explicit Style otherwise replaces it, and the bar has no template at all (no title,
+         no close button). 44 tall with the title in Sub, as the mockup's .dlg .tb (C-03). -->
+    <Style x:Key="DialogTitleBar" TargetType="ui:TitleBar" BasedOn="{StaticResource {x:Type ui:TitleBar}}">
         <Setter Property="ShowMinimize" Value="False" />
         <Setter Property="ShowMaximize" Value="False" />
+        <Setter Property="Height" Value="44" />
+        <Setter Property="Foreground" Value="{DynamicResource Sub}" />
         <Setter Property="Title" Value="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" />
     </Style>
 
@@ -878,4 +882,15 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- polish-C: sizes and fonts for the dialogs' glyphs and capture fields, on top of the type ramp. FontSizeLead: a
+         value read at a glance (the hotkey being recorded). IconSize / IconSizeLarge: a Segoe Fluent glyph beside a title
+         or a row (16), and a message box's state icon (24). IconFont: the icon font, with Windows 10's as the fallback.
+         CodeFont: code to copy and run (a command line), Cascadia Mono in both themes, unlike MonoFont, which is the UI
+         font in Light. -->
+    <sys:Double x:Key="FontSizeLead">16</sys:Double>
+    <sys:Double x:Key="IconSize">16</sys:Double>
+    <sys:Double x:Key="IconSizeLarge">24</sys:Double>
+    <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="CodeFont">Cascadia Mono, Consolas</FontFamily>
 </ResourceDictionary>

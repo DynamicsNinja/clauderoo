@@ -4,7 +4,7 @@
                        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                        xmlns:local="clr-namespace:Clauderoo.Tray"
-                       Title="Removed profiles" Width="640" Height="440" MinWidth="520" MinHeight="320"
+                       Title="Removed profiles" Width="640" Height="440" MinWidth="600" MinHeight="320"
                        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
                        ExtendsContentIntoTitleBar="True" local:Dialog.FocusOnOpen="{Binding ElementName=CloseButton}">
     <Window.Resources>
@@ -42,14 +42,14 @@
                           SelectionChanged="OnSelectionChanged" MouseDoubleClick="OnDoubleClick">
                     <ListView.View>
                         <GridView ColumnHeaderContainerStyle="{StaticResource TableHeader}">
-                            <GridViewColumn Header="Profile" Width="150">
+                            <GridViewColumn Header="Profile" Width="130">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource Strong}" />
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="Removed" Width="170">
+                            <GridViewColumn Header="Removed" Width="150">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Style="{StaticResource MonoText}" Text="{Binding When}" />
@@ -64,11 +64,14 @@
                                 </GridViewColumn.HeaderContainerStyle>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Style="{StaticResource MonoText}" Text="{Binding Size}" TextAlignment="Right" />
+                                        <!-- 10 in from the right, so the values end under the header's text (C-27): the header
+                                             cell has 12 px sides, a row cell sits 6 further right with 4 of its own. -->
+                                        <TextBlock Style="{StaticResource MonoText}" Text="{Binding Size}" TextAlignment="Right"
+                                                   Margin="0,0,10,0" />
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="" Width="140">
+                            <GridViewColumn Header="Note" Width="150">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Note}" Foreground="{DynamicResource Sub}" />

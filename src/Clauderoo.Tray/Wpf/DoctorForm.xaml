@@ -23,10 +23,13 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- The heading; a failure gets the error glyph (C-04). -->
+            <!-- The heading: a spinning ring while the checks run, then the summary's glyph (C-04, C-24). -->
             <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                <TextBlock x:Name="StatusGlyph" DockPanel.Dock="Left" Text="&#xE783;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                           Foreground="{DynamicResource Bad}" Margin="0,3,8,0" VerticalAlignment="Top" Visibility="Collapsed" />
+                <ui:ProgressRing x:Name="Running" DockPanel.Dock="Left" Width="16" Height="16" Margin="0,2,8,0" VerticalAlignment="Top"
+                                 IsIndeterminate="True" Foreground="{DynamicResource Acc}" Visibility="Collapsed"
+                                 AutomationProperties.Name="Checking" />
+                <local:DecorativeGlyph x:Name="StatusGlyph" DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}"
+                                       Margin="0,4,8,0" VerticalAlignment="Top" Visibility="Collapsed" />
                 <TextBlock x:Name="Status" TextWrapping="Wrap" Style="{StaticResource CardTitle}" AutomationProperties.LiveSetting="Polite" />
             </DockPanel>
             <!-- The list takes the height of its rows, up to what the window gives it, then scrolls. -->

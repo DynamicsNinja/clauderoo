@@ -106,8 +106,14 @@ internal partial class RemovedProfilesDialog : ClauderooWindow
         foreach (var c in copies) _rows.Add(new RemovedRow(c));
         FieldMessage.Show(Summary, message == null ? RemovedText.Summary(copies) : message + "  " + RemovedText.Summary(copies));
         UpdateButtons();
-        // Focus on open (C-06): the first row once there are rows, if the focus is still on Close.
-        if (_rows.Count > 0 && CloseButton.IsKeyboardFocused) Dialog.FocusFirst<System.Windows.Controls.ListViewItem>(List);
+        // On open (C-06, C-27): the first row selected, so Restore and Delete are ready, and focused if the focus is still
+        // on Close.
+        if (_rows.Count > 0 && List.SelectedItems.Count == 0) List.SelectedIndex = 0;
+        if (_rows.Count > 0 && CloseButton.IsKeyboardFocused)
+        {
+            List.UpdateLayout();
+            if (List.ItemContainerGenerator.ContainerFromIndex(Math.Max(0, List.SelectedIndex)) is System.Windows.Controls.ListViewItem row) row.Focus();
+        }
     }
 
     private void RestoreSelected()
@@ -143,10 +149,10 @@ internal partial class RemovedProfilesDialog : ClauderooWindow
         await LoadAsync(RemovedText.Purged(result));
     }
 
-    // Yes / No with No as the default (the delete can't be undone).
+    // Delete or Cancel, with Cancel as the default (the delete can't be undone): a verb, not Yes / No (C-22).
     private bool Confirm(string text, string caption) =>
         ConfirmForTest?.Invoke(text, caption) ??
-        ThemedMessage.Show(this, text, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        ThemedMessage.Confirm(this, null, text, "_Delete", destructive: true, caption: caption);
 
     private void Warn(string text)
     {
@@ -172,6 +178,7 @@ internal partial class RemovedProfilesDialog : ClauderooWindow
     internal Func<string, string, bool>? ConfirmForTest { get; set; }
     internal Action<string>? WarnForTest { get; set; }
     internal IReadOnlyList<RemovedRow> RowsForTest => _rows;
+    internal System.Windows.Controls.ListView ListForTest => List;
     internal string SummaryForTest => Summary.Content as string ?? "";
     internal void SelectForTest(params int[] indexes)
     {

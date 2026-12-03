@@ -1,4 +1,4 @@
-<!-- The themed message box behind Message.Show: text, an optional icon and the standard button sets. -->
+<!-- The themed message box behind Message.Show and Message.Confirm: an optional heading, the text, an icon and the buttons. -->
 <local:ClauderooWindow x:Class="Clauderoo.Tray.MessageWindow" x:ClassModifier="internal"
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -6,20 +6,26 @@
                  xmlns:local="clr-namespace:Clauderoo.Tray"
                  Width="440" MinWidth="0" MinHeight="0" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
                  ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterScreen">
-    <!-- The dialog template (Styles.xaml, "Dialogs"): the buttons are right-aligned, the default (primary) one last. -->
+    <!-- The dialog template (Styles.xaml, "Dialogs"): the buttons are right-aligned, the affirmative (accent) one last. -->
     <DockPanel>
-        <ui:TitleBar DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
+        <ui:TitleBar x:Name="Bar" DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
         <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
             <StackPanel x:Name="Buttons" Style="{StaticResource DialogActions}" />
         </DockPanel>
         <DockPanel Style="{StaticResource DialogBody}">
-            <Border x:Name="IconBadge" DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Margin="0,0,16,0"
-                    VerticalAlignment="Top" Visibility="Collapsed">
-                <TextBlock x:Name="IconGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16"
-                           FontWeight="Bold" Foreground="{DynamicResource AccTx}" />
+            <!-- The icon: a Segoe Fluent glyph in the state's colour, as in Windows' own dialogs (C-23). -->
+            <Border x:Name="IconBadge" DockPanel.Dock="Left" Width="{StaticResource IconSizeLarge}" Height="{StaticResource IconSizeLarge}"
+                    Margin="0,0,16,0" VerticalAlignment="Top"
+                    Visibility="Collapsed">
+                <!-- Decorative: the text carries the meaning, so screen readers skip the private-use glyph. -->
+                <local:DecorativeGlyph x:Name="IconGlyph" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       FontSize="{StaticResource IconSizeLarge}" FontFamily="{StaticResource IconFont}" />
             </Border>
-            <TextBlock x:Name="TextBlock" TextWrapping="Wrap" VerticalAlignment="Center" MinHeight="32"
-                       Foreground="{DynamicResource Tx}" />
+            <StackPanel VerticalAlignment="Center" MinHeight="24">
+                <TextBlock x:Name="Heading" Style="{StaticResource CardTitle}" TextWrapping="Wrap" Margin="0,2,0,8"
+                           Visibility="Collapsed" />
+                <TextBlock x:Name="TextBlock" TextWrapping="Wrap" Foreground="{DynamicResource Tx}" Margin="0,2,0,0" />
+            </StackPanel>
         </DockPanel>
     </DockPanel>
 </local:ClauderooWindow>

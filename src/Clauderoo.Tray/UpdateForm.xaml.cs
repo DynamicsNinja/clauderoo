@@ -1,7 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Windows.Interop;
-using System.Windows.Media.Imaging;
 using Clauderoo.Core;
 
 namespace Clauderoo.Tray;
@@ -44,7 +42,8 @@ internal sealed partial class UpdateForm : ClauderooWindow
         _askFirst = askFirst;
         _checked = checkedLatest ?? (_ => { });
         InitializeComponent();
-        SetIcon();
+        // The first frame already says what's happening (C-21): the check starts once it's up.
+        Step("Looking for the latest version…", $"You have {AppVersion.Current}.");
         // Starts once the first frame is up, as the WinForms window did on Shown.
         ContentRendered += (_, _) =>
         {
@@ -52,17 +51,6 @@ internal sealed partial class UpdateForm : ClauderooWindow
             _started = true;
             _ = RunAsync();
         };
-    }
-
-    // The taskbar icon, as before. The bitmap copies the pixels, so the Icon can go straight away.
-    private void SetIcon()
-    {
-        try
-        {
-            using var icon = AppIcons.Load(AppIconState.Normal, System.Windows.SystemParameters.HighContrast);
-            Icon = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, System.Windows.Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-        }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
     // Cancel, Not now, Close and Esc: IsCancel only works for ShowDialog, and this window is shown modeless. While the
@@ -96,18 +84,46 @@ internal sealed partial class UpdateForm : ClauderooWindow
     {
         Status.Text = status;
         Detail.Text = detail;
-        StatusGlyph.Visibility = System.Windows.Visibility.Collapsed;
+        Detail.Visibility = System.Windows.Visibility.Visible; // keeps its lines while running, so the window doesn't jump
+        HeadingGlyph.Set(StatusGlyph, null);
         FieldMessage.Announce(Status);
     }
 
+    /// <summary>
+    /// The end: the bar goes (an empty track reads as stalled), the heading gets the check mark or the error glyph, and a
+    /// failure offers Try again, which takes Enter and the focus (C-21).
+    /// </summary>
     private void Finish(string status, string detail = "", bool ok = false)
     {
         Step(status, detail);
-        if (!ok) StatusGlyph.Visibility = System.Windows.Visibility.Visible; // a failure: the error glyph by the heading
+        HeadingGlyph.Set(StatusGlyph, ok ? FieldMessage.Success : FieldMessage.Error);
         Bar.IsIndeterminate = false;
         Bar.Value = ok ? 100 : 0;
+        Bar.Visibility = System.Windows.Visibility.Collapsed;
+        if (detail.Length == 0) Detail.Visibility = System.Windows.Visibility.Collapsed; // no empty band under a bare heading
+        Go.Visibility = System.Windows.Visibility.Collapsed;
+        Go.IsDefault = false; // after the ask-first prompt: only Try again (on a failure) takes Enter
         CloseButton.Content = "Close";
         CloseButton.IsEnabled = true;
+        TryAgain.Visibility = ok ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+        TryAgain.IsDefault = !ok;
+        if (!ok && IsActive) TryAgain.Focus();
+    }
+
+    /// <summary>The heading's glyph: Error, Success or null while it runs (for tests).</summary>
+    internal string? StatusState => HeadingGlyph.State(StatusGlyph);
+
+    // Try again: back to the first step, with the bar, and the check runs again from the start.
+    private void OnTryAgain(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (_running) return;
+        TryAgain.Visibility = System.Windows.Visibility.Collapsed;
+        TryAgain.IsDefault = false;
+        Bar.Visibility = System.Windows.Visibility.Visible;
+        Bar.IsIndeterminate = true;
+        CloseButton.Content = "Cancel";
+        CloseButton.Focus();
+        _ = RunAsync();
     }
 
     /// <summary>
@@ -121,8 +137,11 @@ internal sealed partial class UpdateForm : ClauderooWindow
             Finish($"Updated to {version}.", "clauderoo runs the new version the next time it starts.", ok: true);
     }
 
+    private bool _running;
+
     private async Task RunAsync()
     {
+        _running = true;
         var current = AppVersion.Parse(AppVersion.Current) ?? new Version(0, 0);
         var tmp = Path.Combine(Path.GetTempPath(), "clauderoo-upgrade-" + Guid.NewGuid().ToString("N"));
         using HttpMessageHandler handler = HandlerFactory?.Invoke() ?? new SocketsHttpHandler();
@@ -198,6 +217,7 @@ internal sealed partial class UpdateForm : ClauderooWindow
         }
         finally
         {
+            _running = false;
             try { if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }

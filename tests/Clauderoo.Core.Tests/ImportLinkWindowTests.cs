@@ -383,13 +383,39 @@ public class ImportLinkWindowTests
     });
 
     [Fact]
-    public void ImportButton_IsBeforeCancel_InTabOrder() => Run(() =>
+    public void Footer_TabOrderFollowsTheVisualOrder_PreviewCancelImport() => Run(() =>
     {
         var dlg = Make(new Calls()); using var _c = new Closes(dlg);
-        Assert.True(dlg.ImportTabIndexForTest < dlg.CancelTabIndexForTest);
+        dlg.LinkForTest = Link;
+        MainShellTests.Show(dlg);
+        dlg.PreviewButtonForTest.IsEnabled = true;
+        dlg.ImportButtonForTest.IsEnabled = true; // as after a preview, so Tab can reach it
+        MainShellTests.FocusIn(dlg, dlg.PreviewButtonForTest);
+        System.Windows.Input.Keyboard.Focus(dlg.PreviewButtonForTest);
+        Assert.True(dlg.PreviewButtonForTest.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next)));
+        Assert.Same(dlg.CancelButtonForTest, System.Windows.Input.Keyboard.FocusedElement);
+        Assert.True(dlg.CancelButtonForTest.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next)));
+        Assert.Same(dlg.ImportButtonForTest, System.Windows.Input.Keyboard.FocusedElement);
         Assert.True(dlg.CancelIsCancelForTest); // Esc
         Assert.True(dlg.PreviewIsDefaultForTest); // Enter
         return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Enter_MovesToImport_OnceAPreviewIsReady_AndBackWhenItGoesStale() => Run(async () =>
+    {
+        var dlg = Make(new Calls()); using var _c = new Closes(dlg);
+        Assert.True(dlg.PreviewIsDefaultForTest);
+        Assert.False(dlg.ImportIsDefaultForTest);
+        dlg.LinkForTest = Link;
+        await dlg.PreviewForTest();
+        Assert.True(dlg.ImportIsDefaultForTest); // the accent and Enter: Import
+        Assert.False(dlg.PreviewIsDefaultForTest);
+        Assert.Same(dlg.FindResource("DialogButton"), dlg.PreviewButtonForTest.Style);
+        dlg.LinkForTest = Link + "x"; // stale: back to Preview
+        Assert.True(dlg.PreviewIsDefaultForTest);
+        Assert.False(dlg.ImportIsDefaultForTest);
+        Assert.Same(dlg.FindResource("DialogPrimaryButton"), dlg.PreviewButtonForTest.Style);
     });
 
     [Fact]

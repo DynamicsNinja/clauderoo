@@ -13,7 +13,7 @@ internal sealed record FixOutcome(bool Ok, string Message);
 internal sealed record ProblemRow(Problem Problem)
 {
     public bool Severe => TrayText.IsSevere(Problem);
-    public string Glyph => Severe ? "✕" : "!";
+    public string Glyph => Severe ? StateGlyphs.Error : StateGlyphs.Warning; // Segoe Fluent, as FieldMessage
     public string Title => Problem.Title;
     public string Profile => Problem.Profile;
 }
@@ -67,7 +67,7 @@ internal partial class ProblemsForm : ClauderooWindow
             Summary.Text = any
                 ? $"{TrayText.Problems(problems.Count)} from the last sync. Select one to see what clauderoo can do."
                 : "clauderoo checks your profiles every time Claude's settings change.";
-            ShowEmpty(!any, "✓", "Ok", "No problems — every profile is in sync.");
+            ShowEmpty(!any, StateGlyphs.Success, "Ok", "No problems — every profile is in sync.");
 
             if (any)
             {
@@ -102,7 +102,7 @@ internal partial class ProblemsForm : ClauderooWindow
         Title = "Sync problems";
         Summary.Text = headline + ".";
         SetStatus(null, null);
-        ShowEmpty(true, "✕", "Bad",
+        ShowEmpty(true, StateGlyphs.Error, "Bad",
             "Problems can't be checked until this is sorted out. Click the clauderoo tray icon for options.");
         ShowSelected();
     }
@@ -239,6 +239,8 @@ internal partial class ProblemsForm : ClauderooWindow
     internal IReadOnlyList<string> TitlesForTest => _rows.Select(r => r.Title).ToList();
     internal IReadOnlyList<string> GlyphsForTest => _rows.Select(r => r.Glyph).ToList();
     internal string SummaryForTest => Summary.Text;
+    internal TextBlock SummaryBlockForTest => Summary;
+    internal System.Windows.Controls.Button ManageButtonForTest => ManageButton;
     internal bool ListVisibleForTest => ListCard.Visibility == Visibility.Visible;
     internal bool EmptyVisibleForTest => EmptyCard.Visibility == Visibility.Visible;
     internal string EmptyTextForTest => EmptyText.Text;

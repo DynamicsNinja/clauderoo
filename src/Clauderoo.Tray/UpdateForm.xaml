@@ -5,7 +5,8 @@
                  xmlns:local="clr-namespace:Clauderoo.Tray"
                  Title="Update" local:Dialog.FocusOnOpen="{Binding ElementName=CloseButton}" Width="460" MinWidth="0" MinHeight="0" SizeToContent="Height" ResizeMode="NoResize"
                  ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterScreen">
-    <!-- The dialog template (Styles.xaml, "Dialogs"). A failure shows the error glyph beside the heading (C-04). -->
+    <!-- The dialog template (Styles.xaml, "Dialogs"). The heading has a glyph once it's done: the error one on a failure, the
+         check mark on success (C-04, C-21); the bar only shows while something runs or waits. -->
     <DockPanel>
         <ui:TitleBar DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
         <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
@@ -13,12 +14,16 @@
                 <Button x:Name="CloseButton" Style="{StaticResource DialogButton}" Content="Cancel" IsCancel="True" Click="OnClose" />
                 <Button x:Name="Go" Style="{StaticResource DialogPrimaryButton}" Margin="{StaticResource ButtonGap}" Content="_Update now"
                         Visibility="Collapsed" Click="OnGo" />
+                <!-- After a failure: runs the whole check again (C-21). -->
+                <Button x:Name="TryAgain" Style="{StaticResource DialogPrimaryButton}" Margin="{StaticResource ButtonGap}" Content="_Try again"
+                        Visibility="Collapsed" Click="OnTryAgain" />
             </StackPanel>
         </DockPanel>
         <StackPanel Style="{StaticResource DialogBody}">
             <DockPanel Margin="0,0,0,12" MinHeight="20">
-                <TextBlock x:Name="StatusGlyph" DockPanel.Dock="Left" Text="&#xE783;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                           Foreground="{DynamicResource Bad}" Margin="0,3,8,0" VerticalAlignment="Top" Visibility="Collapsed" />
+                <!-- A decorative glyph: the heading says it all, so screen readers skip it. -->
+                <local:DecorativeGlyph x:Name="StatusGlyph" DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}"
+                                       Margin="0,4,8,0" VerticalAlignment="Top" Visibility="Collapsed" />
                 <TextBlock x:Name="Status" TextWrapping="Wrap" Style="{StaticResource CardTitle}"
                            AutomationProperties.LiveSetting="Polite" />
             </DockPanel>

@@ -1,3 +1,4 @@
+using Clauderoo.Core;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -22,16 +23,17 @@ internal partial class NewProfileDialog : ClauderooWindow
         {
             var name = new TextBlock { Text = c.Name, FontWeight = FontWeights.SemiBold };
             name.SetResourceReference(TextBlock.ForegroundProperty, "Strong");
-            var help = new TextBlock { Text = c.Description, FontSize = 12 };
-            help.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
+            var help = new TextBlock { Text = c.Description };
+            help.SetResourceReference(StyleProperty, "Caption");
             var radio = new RadioButton
             {
-                GroupName = "SignIn", Tag = c.Provider, IsChecked = c.Provider == Model.Provider,
+                GroupName = "SignIn", Tag = ChoiceGlyph(c.Provider), IsChecked = c.Provider == Model.Provider,
                 Style = (Style)FindResource("ChoiceRow"), Content = new StackPanel { Children = { name, help } },
             };
             AutomationProperties.SetName(radio, c.Name);
             AutomationProperties.SetHelpText(radio, c.Description);
-            radio.Checked += (_, _) => { Model.Provider = (string)radio.Tag; Update(); };
+            var provider = c.Provider;
+            radio.Checked += (_, _) => { Model.Provider = provider; Update(); };
             Choices.Children.Add(radio);
         }
         NameBox.TextChanged += (_, _) => Update();
@@ -44,6 +46,15 @@ internal partial class NewProfileDialog : ClauderooWindow
         Loaded += (_, _) => NameBox.Focus();
         Update();
     }
+
+    /// <summary>A sign-in choice's leading Segoe Fluent glyph: a person, a cloud, a key, a lock (C-13).</summary>
+    internal static string ChoiceGlyph(string provider) => provider switch
+    {
+        Providers.Login => "\uE77B",
+        Providers.Vertex => "\uE753",
+        Providers.ApiKey => "\uE8D7",
+        _ => "\uE72E",
+    };
 
     private bool _shownAsDialog; // set by ShowAsDialog: only a modal window can set DialogResult
 
