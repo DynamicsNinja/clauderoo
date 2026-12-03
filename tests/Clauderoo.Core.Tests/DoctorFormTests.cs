@@ -31,7 +31,7 @@ public class DoctorFormTests
             PumpUntil(() => w.StatusForTest == "Everything looks good.");
             Assert.Equal(1, runs);
             Assert.Equal(2, w.ListForTest.Count);
-            Assert.Equal("clauderoo — Check this PC", w.Title);
+            Assert.Equal("Check this PC", w.Title);
             Assert.IsAssignableFrom<ClauderooWindow>(w);
         }
         finally { w.Close(); }

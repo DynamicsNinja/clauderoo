@@ -9,13 +9,6 @@
                  ShowInTaskbar="False" WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True"
                  AutomationProperties.Name="Desktop shortcut">
     <local:ClauderooWindow.Resources>
-        <Style x:Key="Caption" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0,14,0,6" />
-        </Style>
-
         <!-- A picture tile: a radio button drawn as a square chip, raised and ringed when chosen. -->
         <Style x:Key="IconTile" TargetType="RadioButton">
             <Setter Property="Width" Value="36" />
@@ -23,26 +16,22 @@
             <Setter Property="Margin" Value="1" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="IsTabStop" Value="False" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="Chip" Background="Transparent" BorderBrush="{DynamicResource Bd}" BorderThickness="1"
-                                CornerRadius="{DynamicResource RadiusCorner}" SnapsToDevicePixels="True">
+                                CornerRadius="{DynamicResource RadiusControl}" SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Sel}" />
+                                <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Hover}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Sel}" />
                                 <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Acc}" />
                                 <Setter Property="IsTabStop" Value="True" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Acc}" />
-                                <Setter TargetName="Chip" Property="BorderThickness" Value="2" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -57,7 +46,7 @@
             <Setter Property="Margin" Value="2" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="IsTabStop" Value="False" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" /> <!-- the round ring below is its focus visual -->
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
@@ -72,7 +61,7 @@
                                 <Setter Property="IsTabStop" Value="True" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Focus" Property="Stroke" Value="{DynamicResource Acc}" />
+                                <Setter TargetName="Focus" Property="Stroke" Value="{DynamicResource FocusRing}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Dot" Property="Opacity" Value="0.3" />
@@ -85,28 +74,32 @@
         </Style>
     </local:ClauderooWindow.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <ui:TitleBar Grid.Row="0" Title="Desktop shortcut" ShowMinimize="False" ShowMaximize="False" />
+    <!-- The dialog template (Styles.xaml, "Dialogs"). -->
+    <DockPanel>
+        <ui:TitleBar DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
+        <!-- Visually Cancel, Create; Tab reaches Create first, as in the old dialog. -->
+        <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+            <StackPanel Style="{StaticResource DialogActions}">
+                <Button x:Name="CancelButton" Style="{StaticResource DialogButton}" Content="Cancel" IsCancel="True" TabIndex="1" />
+                <Button x:Name="CreateButton" Style="{StaticResource DialogPrimaryButton}" Margin="{StaticResource ButtonGap}"
+                        Content="_Create" IsDefault="True" TabIndex="0" />
+            </StackPanel>
+        </DockPanel>
 
-        <StackPanel Grid.Row="1" Margin="24,0,24,0">
-            <TextBlock Style="{StaticResource Caption}" Text="Folder" Margin="0,4,0,6" />
+        <StackPanel Style="{StaticResource DialogBody}">
+            <Label Style="{StaticResource FieldLabelFirst}" Content="Folder" Target="{Binding ElementName=Folder}" />
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBox x:Name="Folder" IsReadOnly="True" AutomationProperties.Name="Folder"
-                         FontFamily="{DynamicResource MonoFont}" VerticalContentAlignment="Center" />
-                <Button x:Name="BrowseButton" Grid.Column="1" Style="{StaticResource SubtleButton}" Content="_Browse…"
-                        MinWidth="88" Margin="8,0,0,0" />
+                         FontFamily="{DynamicResource MonoFont}" />
+                <Button x:Name="BrowseButton" Grid.Column="1" Style="{StaticResource DialogButton}" Content="_Browse…"
+                        Margin="{StaticResource ButtonGap}" />
             </Grid>
 
-            <TextBlock Style="{StaticResource Caption}" Text="Opens in" />
+            <Label Style="{StaticResource FieldLabel}" Content="Opens in" Target="{Binding ElementName=KindList}" />
             <ListBox x:Name="KindList" Style="{StaticResource Segmented}" AutomationProperties.Name="Opens in" SelectedIndex="0">
                 <ListBoxItem x:Name="TerminalItem"><AccessText Text="_Terminal" /></ListBoxItem>
                 <ListBoxItem x:Name="VsCodeItem"><AccessText Text="_VS Code" /></ListBoxItem>
@@ -115,7 +108,7 @@
                              Margin="0,10,0,0" Content="Start Claude in VS Code's terminal" />
 
             <StackPanel x:Name="PreviousRow">
-                <TextBlock Style="{StaticResource Caption}" Text="Previous conversation" />
+                <Label Style="{StaticResource FieldLabel}" Content="Previous conversation" Target="{Binding ElementName=PreviousList}" />
                 <ListBox x:Name="PreviousList" Style="{StaticResource Segmented}" AutomationProperties.Name="Previous conversation"
                          SelectedIndex="0">
                     <ListBoxItem Content="Resume the last one" />
@@ -124,10 +117,10 @@
                 </ListBox>
             </StackPanel>
 
-            <TextBlock Style="{StaticResource Caption}" Text="Name" />
-            <TextBox x:Name="ShortcutName" AutomationProperties.Name="Name" VerticalContentAlignment="Center" />
+            <Label Style="{StaticResource FieldLabel}" Content="Name" Target="{Binding ElementName=ShortcutName}" />
+            <TextBox x:Name="ShortcutName" AutomationProperties.Name="Name" />
 
-            <TextBlock Style="{StaticResource Caption}" Text="Icon" />
+            <Label Style="{StaticResource FieldLabel}" Content="Icon" />
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -146,21 +139,8 @@
                 </Border>
             </Grid>
 
-            <!-- One line is always reserved for the error, so the dialog doesn't jump. -->
-            <StackPanel Orientation="Horizontal" Margin="0,14,0,0" MinHeight="20">
-                <TextBlock x:Name="ErrorGlyph" Text="&#xE783;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                           Foreground="{DynamicResource Bad}" VerticalAlignment="Top" Margin="0,2,6,0" Visibility="Collapsed" />
-                <TextBlock x:Name="Error" Foreground="{DynamicResource Bad}" TextWrapping="Wrap" MaxWidth="520"
-                           AutomationProperties.LiveSetting="Assertive" />
-            </StackPanel>
+            <!-- The error (a FieldMessage keeps its line, so the dialog doesn't jump). -->
+            <ContentControl x:Name="Error" Style="{StaticResource FieldMessage}" Tag="Error" Margin="0,12,0,0" />
         </StackPanel>
-
-        <!-- Visually Cancel, Create; Tab reaches Create first, as in the old dialog. -->
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,4,24,20">
-            <Button x:Name="CancelButton" Style="{StaticResource SubtleButton}" Content="Cancel" IsCancel="True"
-                    MinWidth="88" Margin="0,0,8,0" TabIndex="1" />
-            <Button x:Name="CreateButton" Style="{StaticResource PrimaryButton}" Content="_Create" IsDefault="True" MinWidth="88"
-                    TabIndex="0" />
-        </StackPanel>
-    </Grid>
+    </DockPanel>
 </local:ClauderooWindow>

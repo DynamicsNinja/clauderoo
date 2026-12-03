@@ -81,15 +81,15 @@ internal partial class NewProfileDialog : ClauderooWindow
     internal TextBox NameField => NameBox;
     internal Button CreateAction => CreateButton;
     internal Button CancelAction => CancelButton;
-    internal TextBlock MessageText => Message;
+    internal string MessageText => Message.Content as string ?? "";
     internal Panel ChoicePanel => Choices;
 
     private void Update()
     {
         Model.Name = NameBox.Text;
         var error = Model.Error;
-        Message.Text = string.IsNullOrEmpty(error) ? Model.Hint : error;
-        Message.SetResourceReference(TextBlock.ForegroundProperty, string.IsNullOrEmpty(error) ? "Sub" : "Bad");
+        if (string.IsNullOrEmpty(error)) FieldMessage.Show(Message, Model.Hint, FieldMessage.Hint);
+        else FieldMessage.Show(Message, error, FieldMessage.Error);
         CreateButton.IsEnabled = Model.CanCreate;
         if (ProviderNote == null) return; // during InitializeComponent
         ProviderNote.Text = Model.ProviderNote ?? "";

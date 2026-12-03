@@ -7,18 +7,25 @@
                        Width="460" Height="440" MinWidth="340" MinHeight="300"
                        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
                        ExtendsContentIntoTitleBar="True">
+    <!-- The dialog template (Styles.xaml, "Dialogs"): Cancel, then OK on the right (C-01). -->
     <DockPanel TextElement.Foreground="{DynamicResource Tx}">
-        <ui:TitleBar x:Name="Bar" DockPanel.Dock="Top" ShowMaximize="False" ShowMinimize="False" />
-        <Grid Margin="20,8,20,20">
+        <ui:TitleBar x:Name="Bar" DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
+        <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+            <StackPanel Style="{StaticResource DialogActions}">
+                <Button x:Name="CancelButton" Style="{StaticResource DialogButton}" Content="Cancel" IsCancel="True" />
+                <Button x:Name="OkButton" Style="{StaticResource DialogPrimaryButton}" Margin="{StaticResource ButtonGap}" Content="OK"
+                        IsDefault="True" Click="OnOk" />
+            </StackPanel>
+        </DockPanel>
+        <Grid Style="{StaticResource DialogBody}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <TextBlock x:Name="Help" Grid.Row="0" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" Margin="0,0,0,10" />
-            <TextBlock x:Name="Empty" Grid.Row="1" Foreground="{DynamicResource Mute}" Margin="0,0,0,10" Visibility="Collapsed" />
+            <TextBlock x:Name="Help" Grid.Row="0" Style="{StaticResource PageIntro}" />
+            <TextBlock x:Name="Empty" Grid.Row="1" Foreground="{DynamicResource Sub}" Margin="0,0,0,12" Visibility="Collapsed" />
 
             <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8">
                 <ListBox x:Name="Entries" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Tx}"
@@ -48,11 +55,6 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
             </Border>
-
-            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-                <Button Style="{StaticResource PrimaryButton}" Content="OK" IsDefault="True" MinWidth="80" Margin="0,0,8,0" Click="OnOk" />
-                <Button Style="{StaticResource SubtleButton}" Content="Cancel" IsCancel="True" MinWidth="80" />
-            </StackPanel>
         </Grid>
     </DockPanel>
 </local:ClauderooWindow>

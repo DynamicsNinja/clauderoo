@@ -26,7 +26,6 @@ internal partial class DoctorForm : ClauderooWindow
     {
         _run = run;
         InitializeComponent();
-        WindowIcons.Apply(this, Bar);
         Loaded += (_, _) => Start();
         Closed += OnClosed;
     }
@@ -39,6 +38,7 @@ internal partial class DoctorForm : ClauderooWindow
         var seq = ++_seq;
         var model = new CheckProgressModel();
         AgainButton.IsEnabled = false;
+        StatusGlyph.Visibility = Visibility.Collapsed;
         Status.Text = "Checking…";
         var progress = new Progress(Dispatcher, item =>
         {
@@ -67,12 +67,19 @@ internal partial class DoctorForm : ClauderooWindow
     {
         if (seq != _seq) return;
         AgainButton.IsEnabled = true;
-        if (items == null) { Status.Text = error ?? "Cancelled."; return; }
+        if (items == null)
+        {
+            Status.Text = error ?? "Cancelled.";
+            StatusGlyph.Visibility = error != null ? Visibility.Visible : Visibility.Collapsed;
+            FieldMessage.Announce(Status);
+            return;
+        }
         var fails = items.Count(i => i.Status == CheckStatus.Fail);
         var warns = items.Count(i => i.Status == CheckStatus.Warn);
         Status.Text = fails > 0 ? $"{fails} problem{(fails == 1 ? "" : "s")} found."
             : warns > 0 ? $"Works, with {warns} warning{(warns == 1 ? "" : "s")}."
             : "Everything looks good.";
+        FieldMessage.Announce(Status);
         List.SetItems(items);
     }
 

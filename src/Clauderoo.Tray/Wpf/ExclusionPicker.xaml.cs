@@ -23,7 +23,6 @@ internal partial class ExclusionPicker : ClauderooWindow
     private ExclusionPicker(string help, string item, IReadOnlyList<string> inHome, IReadOnlyList<string> excluded)
     {
         InitializeComponent();
-        WindowIcons.Apply(this, Bar);
         Title = Bar.Title = $"Choose what's shared: {item}";
         System.Windows.Automation.AutomationProperties.SetName(Entries, item);
 
@@ -36,6 +35,8 @@ internal partial class ExclusionPicker : ClauderooWindow
         Help.Text = help;
         Empty.Text = $"Home has nothing in {item} yet.";
         Empty.Visibility = _entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        // Focus on open (C-06): the first check box, else OK.
+        Loaded += (_, _) => { if (!Dialog.FocusFirst<System.Windows.Controls.CheckBox>(Entries)) OkButton.Focus(); };
     }
 
     private void OnOk(object sender, RoutedEventArgs e)

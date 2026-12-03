@@ -100,9 +100,7 @@ internal partial class ImportLinkWindow : ClauderooWindow
 
     private void ShowStatus(string text, bool error)
     {
-        StatusText.Text = text;
-        StatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, error ? "Bad" : "Sub");
-        StatusIcon.Visibility = error && text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FieldMessage.Show(StatusText, text, error ? FieldMessage.Error : FieldMessage.Hint);
     }
 
     private void ShowError(string message) => ShowStatus(message, error: true);
@@ -203,8 +201,8 @@ internal partial class ImportLinkWindow : ClauderooWindow
     internal bool ImportEnabledForTest => ImportButton.IsEnabled;
     internal bool BusyForTest => _busy;
     internal string PreviewTextForTest => PreviewBox.Text;
-    internal string ErrorForTest => StatusText.Text;
-    internal string StatusForTest => StatusText.Text;
+    internal string ErrorForTest => StatusText.Content as string ?? "";
+    internal string StatusForTest => StatusText.Content as string ?? "";
     internal ImportResult? ResultForTest => Result;
     internal Task PreviewForTest() => PreviewAsync();
     internal void ImportForTest() => Import();

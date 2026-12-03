@@ -96,11 +96,14 @@ internal sealed partial class UpdateForm : ClauderooWindow
     {
         Status.Text = status;
         Detail.Text = detail;
+        StatusGlyph.Visibility = System.Windows.Visibility.Collapsed;
+        FieldMessage.Announce(Status);
     }
 
     private void Finish(string status, string detail = "", bool ok = false)
     {
         Step(status, detail);
+        if (!ok) StatusGlyph.Visibility = System.Windows.Visibility.Visible; // a failure: the error glyph by the heading
         Bar.IsIndeterminate = false;
         Bar.Value = ok ? 100 : 0;
         CloseButton.Content = "Close";

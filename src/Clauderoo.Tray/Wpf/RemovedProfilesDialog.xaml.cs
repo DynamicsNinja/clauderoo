@@ -64,7 +64,6 @@ internal partial class RemovedProfilesDialog : ClauderooWindow
         _list = list;
         _purge = purge;
         InitializeComponent();
-        WindowIcons.Apply(this, Bar);
         List.ItemsSource = _rows;
         Closing += (_, e) => { if (_busy) e.Cancel = true; }; // a delete is running
         Closed += (_, _) => _closed = true;
@@ -94,19 +93,21 @@ internal partial class RemovedProfilesDialog : ClauderooWindow
 
     private async Task LoadAsync(string? message = null)
     {
-        Summary.Text = "Reading removed profiles…";
+        FieldMessage.Show(Summary, "Reading removed profiles…");
         IReadOnlyList<RemovedCopy> copies;
         try { copies = await Task.Run(_list); } // sizes walk the folders: off the UI thread
         catch (Exception e)
         {
-            if (!_closed) Summary.Text = $"Couldn't read the removed profiles: {e.Message}";
+            if (!_closed) FieldMessage.Show(Summary, $"Couldn't read the removed profiles: {e.Message}", FieldMessage.Error);
             return;
         }
         if (_closed) return;
         _rows.Clear();
         foreach (var c in copies) _rows.Add(new RemovedRow(c));
-        Summary.Text = message == null ? RemovedText.Summary(copies) : message + "  " + RemovedText.Summary(copies);
+        FieldMessage.Show(Summary, message == null ? RemovedText.Summary(copies) : message + "  " + RemovedText.Summary(copies));
         UpdateButtons();
+        // Focus on open (C-06): the first row once there are rows, if the focus is still on Close.
+        if (_rows.Count > 0 && CloseButton.IsKeyboardFocused) Dialog.FocusFirst<System.Windows.Controls.ListViewItem>(List);
     }
 
     private void RestoreSelected()
@@ -125,7 +126,7 @@ internal partial class RemovedProfilesDialog : ClauderooWindow
         if (!Confirm(RemovedText.ConfirmDelete(sel), "Delete permanently")) return;
         _busy = true;
         UpdateButtons();
-        Summary.Text = "Deleting…";
+        FieldMessage.Show(Summary, "Deleting…");
         PurgeResult result;
         try { result = await _purge(sel); }
         catch (Exception e)
@@ -171,7 +172,7 @@ internal partial class RemovedProfilesDialog : ClauderooWindow
     internal Func<string, string, bool>? ConfirmForTest { get; set; }
     internal Action<string>? WarnForTest { get; set; }
     internal IReadOnlyList<RemovedRow> RowsForTest => _rows;
-    internal string SummaryForTest => Summary.Text;
+    internal string SummaryForTest => Summary.Content as string ?? "";
     internal void SelectForTest(params int[] indexes)
     {
         List.SelectedItems.Clear();

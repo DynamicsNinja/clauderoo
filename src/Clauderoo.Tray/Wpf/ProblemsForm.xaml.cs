@@ -39,10 +39,15 @@ internal partial class ProblemsForm : ClauderooWindow
         _fix = fix;
         _openProfiles = openProfiles;
         InitializeComponent();
-        WindowIcons.Apply(this, Bar);
         List.ItemsSource = _rows;
         Closed += (_, _) => _disposed = true;
         SetProblems([]);
+        // Focus on open (C-06): the selected problem's row, else Close.
+        Loaded += (_, _) =>
+        {
+            if (List.SelectedItem != null && List.ItemContainerGenerator.ContainerFromItem(List.SelectedItem) is System.Windows.Controls.ListViewItem row) row.Focus();
+            else CloseButton.Focus();
+        };
     }
 
     private Problem? Selected => ListCard.Visibility == Visibility.Visible && List.SelectedItem is ProblemRow r ? r.Problem : null;
@@ -58,6 +63,7 @@ internal partial class ProblemsForm : ClauderooWindow
             foreach (var p in problems) _rows.Add(new ProblemRow(p));
 
             var any = problems.Count > 0;
+            Title = any ? "Sync problems" : "Recent messages";
             Summary.Text = any
                 ? $"{TrayText.Problems(problems.Count)} from the last sync. Select one to see what clauderoo can do."
                 : "clauderoo checks your profiles every time Claude's settings change.";
@@ -93,6 +99,7 @@ internal partial class ProblemsForm : ClauderooWindow
         _updating = true;
         _rows.Clear();
         _updating = false;
+        Title = "Sync problems";
         Summary.Text = headline + ".";
         SetStatus(null, null);
         ShowEmpty(true, "✕", "Bad",
@@ -184,8 +191,7 @@ internal partial class ProblemsForm : ClauderooWindow
         if (_disposed) return;
         _statusOk = ok;
         StatusText.Visibility = text != null ? Visibility.Visible : Visibility.Collapsed;
-        StatusText.Text = text ?? "";
-        StatusText.SetResourceReference(TextBlock.ForegroundProperty, ok switch { true => "Ok", false => "Bad", _ => "Tx" });
+        FieldMessage.Show(StatusText, text, ok switch { true => FieldMessage.Success, false => FieldMessage.Error, _ => FieldMessage.Hint });
     }
 
     internal static string CopyText(Problem p) =>
@@ -240,7 +246,7 @@ internal partial class ProblemsForm : ClauderooWindow
     internal bool ActionsVisibleForTest => Actions.Visibility == Visibility.Visible;
     internal (bool Visible, string Text, bool Enabled) FixForTest =>
         (FixButton.Visibility == Visibility.Visible, FixButton.Content as string ?? "", FixButton.IsEnabled);
-    internal string StatusForTest => StatusText.Visibility == Visibility.Visible ? StatusText.Text : "";
+    internal string StatusForTest => StatusText.Visibility == Visibility.Visible ? StatusText.Content as string ?? "" : "";
     internal bool? StatusOkForTest => _statusOk;
     internal bool DetailsVisibleForTest => DetailsPanel.Visibility == Visibility.Visible;
     internal string DetailsForTest => Details.Text;

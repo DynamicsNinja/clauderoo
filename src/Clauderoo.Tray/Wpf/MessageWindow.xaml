@@ -6,20 +6,20 @@
                  xmlns:local="clr-namespace:Clauderoo.Tray"
                  Width="440" MinWidth="0" MinHeight="0" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
                  ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterScreen">
+    <!-- The dialog template (Styles.xaml, "Dialogs"): the buttons are right-aligned, the default (primary) one last. -->
     <DockPanel>
-        <ui:TitleBar DockPanel.Dock="Top" Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                     ShowMaximize="False" ShowMinimize="False" Padding="6,4,16,4" />
-        <StackPanel Margin="22,8,22,18">
-            <DockPanel>
-                <Border x:Name="IconBadge" DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Margin="0,0,14,0"
-                        VerticalAlignment="Top" Visibility="Collapsed">
-                    <TextBlock x:Name="IconGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16"
-                               FontWeight="Bold" Foreground="{DynamicResource AccTx}" />
-                </Border>
-                <TextBlock x:Name="TextBlock" TextWrapping="Wrap" VerticalAlignment="Center" MinHeight="32"
-                           Foreground="{DynamicResource Tx}" />
-            </DockPanel>
-            <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0" />
-        </StackPanel>
+        <ui:TitleBar DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
+        <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+            <StackPanel x:Name="Buttons" Style="{StaticResource DialogActions}" />
+        </DockPanel>
+        <DockPanel Style="{StaticResource DialogBody}">
+            <Border x:Name="IconBadge" DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Margin="0,0,16,0"
+                    VerticalAlignment="Top" Visibility="Collapsed">
+                <TextBlock x:Name="IconGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16"
+                           FontWeight="Bold" Foreground="{DynamicResource AccTx}" />
+            </Border>
+            <TextBlock x:Name="TextBlock" TextWrapping="Wrap" VerticalAlignment="Center" MinHeight="32"
+                       Foreground="{DynamicResource Tx}" />
+        </DockPanel>
     </DockPanel>
 </local:ClauderooWindow>

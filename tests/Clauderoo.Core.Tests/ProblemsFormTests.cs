@@ -26,7 +26,7 @@ public class ProblemsFormTests
         Assert.Equal("No problems — every profile is in sync.", w.EmptyTextForTest);
         Assert.Equal("clauderoo checks your profiles every time Claude's settings change.", w.SummaryForTest);
         Assert.False(w.ActionsVisibleForTest);
-        Assert.Equal("clauderoo — Problems", w.Title);
+        Assert.Equal("Recent messages", w.Title);
         Assert.IsAssignableFrom<ClauderooWindow>(w);
     });
 

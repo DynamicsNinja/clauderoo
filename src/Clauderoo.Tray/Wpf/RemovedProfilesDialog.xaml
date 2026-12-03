@@ -6,7 +6,7 @@
                        xmlns:local="clr-namespace:Clauderoo.Tray"
                        Title="Removed profiles" Width="640" Height="440" MinWidth="520" MinHeight="320"
                        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
-                       ExtendsContentIntoTitleBar="True">
+                       ExtendsContentIntoTitleBar="True" local:Dialog.FocusOnOpen="{Binding ElementName=CloseButton}">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -14,17 +14,26 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Window.Resources>
+    <!-- The dialog template (Styles.xaml, "Dialogs"). -->
     <DockPanel TextElement.Foreground="{DynamicResource Tx}">
-        <ui:TitleBar x:Name="Bar" DockPanel.Dock="Top" Title="Removed profiles" ShowMaximize="False" ShowMinimize="False" />
-        <Grid Margin="20,8,20,20">
+        <ui:TitleBar x:Name="Bar" DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
+        <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+            <Button x:Name="RestoreButton" DockPanel.Dock="Left" Style="{StaticResource DialogPrimaryButton}" Content="_Restore"
+                    Click="OnRestoreClick" />
+            <Button x:Name="DeleteButton" DockPanel.Dock="Left" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}"
+                    Content="_Delete permanently…" Click="OnDeleteClick" />
+            <StackPanel Style="{StaticResource DialogActions}">
+                <Button x:Name="CloseButton" Style="{StaticResource DialogButton}" Content="Close" IsCancel="True" />
+            </StackPanel>
+        </DockPanel>
+        <Grid Style="{StaticResource DialogBody}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" Margin="0,0,0,10"
+            <TextBlock Grid.Row="0" Style="{StaticResource PageIntro}"
                        Text="Removed profiles are kept here until you delete them. Restore brings one back with its settings; Delete permanently frees the space." />
 
             <Border Grid.Row="1" Style="{StaticResource Card}" Padding="4">
@@ -71,15 +80,8 @@
                 </ListView>
             </Border>
 
-            <TextBlock x:Name="Summary" Grid.Row="2" Margin="0,10,0,10" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" />
-
-            <DockPanel Grid.Row="3" LastChildFill="False">
-                <Button x:Name="RestoreButton" DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" Content="_Restore" MinWidth="80"
-                        Margin="0,0,8,0" Click="OnRestoreClick" />
-                <Button x:Name="DeleteButton" DockPanel.Dock="Left" Style="{StaticResource SubtleButton}" Content="_Delete permanently…"
-                        Click="OnDeleteClick" />
-                <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Content="Close" IsCancel="True" MinWidth="80" />
-            </DockPanel>
+            <!-- The summary, or why the list couldn't be read (FieldMessage Error, C-04). -->
+            <ContentControl x:Name="Summary" Grid.Row="2" Style="{StaticResource FieldMessage}" Margin="0,8,0,0" />
         </Grid>
     </DockPanel>
 </local:ClauderooWindow>

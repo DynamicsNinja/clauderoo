@@ -721,6 +721,12 @@
         <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource Strong}" />
+        <Style.Resources>
+            <!-- An access key's AccessText takes the label's size, not WPF-UI's implicit 14. -->
+            <Style TargetType="AccessText">
+                <Setter Property="FontSize" Value="{Binding FontSize, RelativeSource={RelativeSource AncestorType=Label}}" />
+            </Style>
+        </Style.Resources>
         <Style.Triggers>
             <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
                 <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />

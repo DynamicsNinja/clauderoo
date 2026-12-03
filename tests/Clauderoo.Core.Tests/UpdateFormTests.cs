@@ -41,7 +41,7 @@ public class UpdateFormTests
         Assert.Equal(System.Windows.Visibility.Collapsed, form.Go.Visibility);
         Assert.Contains("_Update now", form.Go.Content.ToString());
         Assert.Equal("Update progress", System.Windows.Automation.AutomationProperties.GetName(form.Bar));
-        Assert.Equal("clauderoo — Update", form.Title);
+        Assert.Equal("Update", form.Title);
     });
 
     // ---------- closing: the window is modeless, so IsCancel does nothing; the buttons and Esc close it themselves ----------

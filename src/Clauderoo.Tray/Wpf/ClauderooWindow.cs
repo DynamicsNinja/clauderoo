@@ -1,3 +1,5 @@
+using System.Windows;
+using System.Windows.Media;
 using Wpf.Ui.Controls;
 
 namespace Clauderoo.Tray;
@@ -18,6 +20,11 @@ namespace Clauderoo.Tray;
 /// client area, which the Mica and Acrylic materials need to show through, and WpfHost sets its WindowBackdropType.
 /// Windows put a WPF-UI TitleBar at the top (ExtendsContentIntoTitleBar).
 /// </para>
+/// <para>
+/// The dialog template (Styles.xaml, "Dialogs") relies on two things done here for every window: the app icon on the
+/// window and its TitleBar (audit C-03), and the control named by <see cref="Dialog.FocusOnOpenProperty"/> focused once
+/// the window is loaded (audit C-06).
+/// </para>
 /// </summary>
 internal abstract class ClauderooWindow : FluentWindow
 {
@@ -26,5 +33,27 @@ internal abstract class ClauderooWindow : FluentWindow
     // base constructors, so WPF is started while the chained constructor's argument is evaluated, which comes first.
     protected ClauderooWindow() : this(WpfHost.StartedToken()) { }
 
-    private ClauderooWindow(object? started) { }
+    private ClauderooWindow(object? started)
+    {
+        Loaded += (_, _) => Dialog.GetFocusOnOpen(this)?.Focus();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        WindowIcons.Apply(this, FindTitleBar(this));
+    }
+
+    /// <summary>The window's WPF-UI TitleBar: the first one in its content, searched breadth first.</summary>
+    internal static TitleBar? FindTitleBar(DependencyObject root)
+    {
+        var queue = new Queue<DependencyObject>([root]);
+        while (queue.Count > 0)
+        {
+            var node = queue.Dequeue();
+            if (node is TitleBar bar) return bar;
+            foreach (var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>()) queue.Enqueue(child);
+        }
+        return null;
+    }
 }

@@ -5,23 +5,21 @@
                  xmlns:local="clr-namespace:Clauderoo.Tray"
                  Width="400" MinWidth="0" MinHeight="0" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
                  ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterScreen">
+    <!-- The dialog template (Styles.xaml, "Dialogs"). -->
     <DockPanel>
-        <ui:TitleBar DockPanel.Dock="Top" Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                     ShowMaximize="False" ShowMinimize="False" Padding="6,4,16,4" />
-        <StackPanel Margin="22,8,22,18">
+        <ui:TitleBar DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
+        <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+            <StackPanel Style="{StaticResource DialogActions}">
+                <Button Style="{StaticResource DialogButton}" Content="Cancel" IsCancel="True" />
+                <Button x:Name="Ok" Style="{StaticResource DialogPrimaryButton}" Margin="{StaticResource ButtonGap}" Content="OK"
+                        IsDefault="True" Click="OnOk" />
+            </StackPanel>
+        </DockPanel>
+        <StackPanel Style="{StaticResource DialogBody}">
             <TextBlock x:Name="Prompt" TextWrapping="Wrap" Foreground="{DynamicResource Tx}" />
-            <TextBox x:Name="Box" Margin="0,10,0,4" TextChanged="OnTextChanged" />
-            <!-- One line is always reserved for the hint or the error, so the dialog doesn't jump while typing. -->
-            <StackPanel Orientation="Horizontal" MinHeight="18" Margin="0,0,0,14">
-                <TextBlock x:Name="MessageGlyph" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"
- />
-                <TextBlock x:Name="MessageLine" FontSize="12" TextWrapping="Wrap" MaxWidth="340" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Style="{StaticResource SubtleButton}" Content="Cancel" MinWidth="80" IsCancel="True" Margin="0,0,8,0" />
-                <Button x:Name="Ok" Style="{StaticResource PrimaryButton}" Content="OK" MinWidth="80" IsDefault="True"
-                        Click="OnOk" />
-            </StackPanel>
+            <TextBox x:Name="Box" Margin="0,12,0,0" TextChanged="OnTextChanged" />
+            <!-- The hint, or the error (a FieldMessage keeps its line, so the dialog doesn't jump while typing). -->
+            <ContentControl x:Name="Message" Style="{StaticResource FieldMessage}" />
         </StackPanel>
     </DockPanel>
 </local:ClauderooWindow>

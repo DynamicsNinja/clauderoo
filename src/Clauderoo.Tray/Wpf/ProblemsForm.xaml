@@ -5,40 +5,28 @@
                        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                        xmlns:local="clr-namespace:Clauderoo.Tray"
-                       Title="clauderoo — Problems" Width="680" Height="640" MinWidth="520" MinHeight="460"
+                       Title="Recent messages" Width="680" Height="640" MinWidth="520" MinHeight="460"
                        WindowStartupLocation="CenterScreen" ExtendsContentIntoTitleBar="True">
     <Window.Resources>
         <ResourceDictionary>
         <ResourceDictionary.MergedDictionaries>
             <ResourceDictionary Source="pack://application:,,,/clauderoow;component/Wpf/Themes/TableList.xaml" />
         </ResourceDictionary.MergedDictionaries>
-        <!-- A link in text: the accent colour, underlined, with a visible keyboard focus. -->
-        <Style x:Key="TextLink" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource Acc}" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Face" BorderThickness="1" BorderBrush="Transparent" CornerRadius="3" Padding="3,1">
-                            <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
-                                       TextDecorations="Underline" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Strong}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         </ResourceDictionary>
     </Window.Resources>
 
+    <!-- The dialog template (Styles.xaml, "Dialogs"). The title is "Sync problems" while there are some, else "Recent
+         messages" (set in code, C-03). -->
     <DockPanel TextElement.Foreground="{DynamicResource Tx}">
-        <ui:TitleBar x:Name="Bar" DockPanel.Dock="Top" Title="clauderoo — Problems" ShowMaximize="False" />
-        <Grid Margin="20,8,20,20">
+        <ui:TitleBar x:Name="Bar" DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
+        <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+            <Button x:Name="ManageButton" DockPanel.Dock="Left" Style="{StaticResource TextLink}" Content="Open Manage profiles"
+                    VerticalAlignment="Center" Click="OnManage" />
+            <StackPanel Style="{StaticResource DialogActions}">
+                <Button x:Name="CloseButton" Style="{StaticResource DialogButton}" Content="Close" IsCancel="True" Click="OnClose" />
+            </StackPanel>
+        </DockPanel>
+        <Grid Style="{StaticResource DialogBody}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />   <!-- summary -->
                 <RowDefinition Height="*" MinHeight="120" />   <!-- list or the empty state -->
@@ -47,10 +35,9 @@
                 <RowDefinition Height="Auto" />   <!-- result of the Fix -->
                 <RowDefinition Height="Auto" />   <!-- technical details -->
                 <RowDefinition Height="Auto" />   <!-- recent messages -->
-                <RowDefinition Height="Auto" />   <!-- Manage profiles, Close -->
             </Grid.RowDefinitions>
 
-            <TextBlock x:Name="Summary" Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,10" />
+            <TextBlock x:Name="Summary" Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,12" />
 
             <Grid Grid.Row="1">
                 <Border x:Name="ListCard" Style="{StaticResource Card}" Padding="4">
@@ -108,24 +95,18 @@
                 <Button x:Name="ToggleButton" Style="{StaticResource TextLink}" VerticalAlignment="Center" Click="OnToggle" />
             </StackPanel>
 
-            <TextBlock x:Name="StatusText" Grid.Row="4" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
+            <ContentControl x:Name="StatusText" Grid.Row="4" Style="{StaticResource FieldMessage}" Margin="0,8,0,0" Visibility="Collapsed" />
 
             <StackPanel x:Name="DetailsPanel" Grid.Row="5" Margin="0,12,0,0" Visibility="Collapsed">
-                <TextBlock Text="What clauderoo saw" FontWeight="SemiBold" Foreground="{DynamicResource Strong}" Margin="0,0,0,4" />
+                <TextBlock Text="What clauderoo saw" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
                 <TextBox x:Name="Details" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                          MinHeight="72" MaxHeight="150" AutomationProperties.Name="What clauderoo saw" FontFamily="{DynamicResource MonoFont}" />
             </StackPanel>
 
             <StackPanel x:Name="RecentPanel" Grid.Row="6" Margin="0,12,0,0" Visibility="Collapsed">
-                <TextBlock Text="Recent messages" FontWeight="SemiBold" Foreground="{DynamicResource Strong}" Margin="0,0,0,4" />
+                <TextBlock Text="Recent messages" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
                 <TextBlock x:Name="RecentText" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" />
             </StackPanel>
-
-            <DockPanel Grid.Row="7" Margin="0,16,0,0" LastChildFill="False">
-                <Button x:Name="ManageButton" DockPanel.Dock="Left" Style="{StaticResource TextLink}" Content="Open Manage profiles"
-                        VerticalAlignment="Center" Click="OnManage" />
-                <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Content="Close" IsCancel="True" MinWidth="80" Click="OnClose" />
-            </DockPanel>
         </Grid>
     </DockPanel>
 </local:ClauderooWindow>

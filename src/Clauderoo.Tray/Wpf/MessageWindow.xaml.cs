@@ -39,16 +39,18 @@ internal sealed partial class MessageWindow : ClauderooWindow
         foreach (var (result, label) in set)
         {
             var isDefault = result == defaultButton;
-            var button = new WpfButton
-            {
-                Content = label, MinWidth = 80, Margin = new Thickness(Buttons.Children.Count == 0 ? 0 : 8, 0, 0, 0),
-                IsDefault = isDefault, IsCancel = result == _closeResult,
-            };
-            button.SetResourceReference(StyleProperty, isDefault ? "PrimaryButton" : "SubtleButton");
+            var button = new WpfButton { Content = label, IsDefault = isDefault, IsCancel = result == _closeResult };
+            button.SetResourceReference(StyleProperty, isDefault ? "DialogPrimaryButton" : "DialogButton");
             var chosen = result;
             button.Click += (_, _) => { Result = chosen; Close(); };
-            Buttons.Children.Add(button);
             _buttons.Add((button, result));
+        }
+        // The dialog template's order (C-01): right-aligned, the set reversed, so the affirmative answer (Yes, OK) is the
+        // rightmost button and Cancel / No sit to its left.
+        foreach (var (button, _) in Enumerable.Reverse(_buttons))
+        {
+            button.Margin = new Thickness(Buttons.Children.Count == 0 ? 0 : 8, 0, 0, 0);
+            Buttons.Children.Add(button);
         }
         Loaded += (_, _) => _buttons.First(b => b.Result == defaultButton).Button.Focus();
 
@@ -68,6 +70,6 @@ internal sealed partial class MessageWindow : ClauderooWindow
         }
     }
 
-    /// <summary>The buttons, left to right, with the answer each gives (for tests).</summary>
+    /// <summary>The buttons in the set's order (they show right to left), with the answer each gives (for tests).</summary>
     internal IReadOnlyList<(WpfButton Button, MessageBoxResult Result)> ButtonList => _buttons;
 }

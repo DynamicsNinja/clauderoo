@@ -150,19 +150,19 @@ public class NewProfileDialogTests
         try
         {
             Assert.False(w.CreateAction.IsEnabled); // nothing typed
-            Assert.Equal(w.Model.Hint, w.MessageText.Text);
+            Assert.Equal(w.Model.Hint, w.MessageText);
 
             w.NameField.Text = "Bad Name";
             Assert.False(w.CreateAction.IsEnabled);
-            Assert.Equal("Use only lowercase letters, digits and - (no spaces).", w.MessageText.Text);
+            Assert.Equal("Use only lowercase letters, digits and - (no spaces).", w.MessageText);
 
             w.NameField.Text = "personal";
             Assert.False(w.CreateAction.IsEnabled);
-            Assert.Equal("There is already a profile named 'personal'.", w.MessageText.Text);
+            Assert.Equal("There is already a profile named 'personal'.", w.MessageText);
 
             w.NameField.Text = "client-x";
             Assert.True(w.CreateAction.IsEnabled);
-            Assert.Equal(w.Model.Hint, w.MessageText.Text);
+            Assert.Equal(w.Model.Hint, w.MessageText);
 
             w.NameField.Text = "";
             Assert.False(w.CreateAction.IsEnabled);
@@ -180,8 +180,8 @@ public class NewProfileDialogTests
             Assert.True(w.CancelAction.IsCancel);
             Assert.Equal(CharacterCasing.Lower, w.NameField.CharacterCasing);
             Assert.Equal("Profile name", System.Windows.Automation.AutomationProperties.GetName(w.NameField));
-            Assert.Equal("C_reate", w.CreateAction.Content);
-            Assert.Equal("_Cancel", w.CancelAction.Content);
+            Assert.Equal("_Create", w.CreateAction.Content);
+            Assert.Equal("Cancel", w.CancelAction.Content);
             var radios = w.ChoicePanel.Children.OfType<RadioButton>().ToList();
             Assert.Equal(["Claude login", "Google Vertex AI", "API key", "Claude token"],
                 radios.Select(System.Windows.Automation.AutomationProperties.GetName));

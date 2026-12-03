@@ -4,29 +4,35 @@
                        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                        xmlns:local="clr-namespace:Clauderoo.Tray"
-                       Title="clauderoo — Check this PC" Width="620" Height="520" MinWidth="480" MinHeight="340"
+                       Title="Check this PC" local:Dialog.FocusOnOpen="{Binding ElementName=CloseButton}" Width="620" Height="520" MinWidth="480" MinHeight="340"
                        WindowStartupLocation="CenterScreen" ExtendsContentIntoTitleBar="True">
+    <!-- The dialog template (Styles.xaml, "Dialogs"): the actions on the left, Close on the right (C-01). -->
     <DockPanel TextElement.Foreground="{DynamicResource Tx}">
-        <ui:TitleBar x:Name="Bar" DockPanel.Dock="Top" Title="clauderoo — Check this PC" ShowMaximize="False" />
-        <Grid Margin="20,8,20,20">
+        <ui:TitleBar x:Name="Bar" DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
+        <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+            <Button x:Name="AgainButton" DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" Content="_Check again" Click="OnAgain" />
+            <Button x:Name="CopyButton" DockPanel.Dock="Left" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}"
+                    Content="Cop_y results" Click="OnCopy" />
+            <StackPanel Style="{StaticResource DialogActions}">
+                <Button x:Name="CloseButton" Style="{StaticResource DialogButton}" Content="Close" IsCancel="True" Click="OnClose" />
+            </StackPanel>
+        </DockPanel>
+        <Grid Style="{StaticResource DialogBody}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <TextBlock x:Name="Status" Grid.Row="0" Margin="0,0,0,10" TextWrapping="Wrap" FontWeight="SemiBold"
-                       Foreground="{DynamicResource Strong}" />
+            <!-- The heading; a failure gets the error glyph (C-04). -->
+            <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                <TextBlock x:Name="StatusGlyph" DockPanel.Dock="Left" Text="&#xE783;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           Foreground="{DynamicResource Bad}" Margin="0,3,8,0" VerticalAlignment="Top" Visibility="Collapsed" />
+                <TextBlock x:Name="Status" TextWrapping="Wrap" Style="{StaticResource CardTitle}" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
             <!-- The list takes the height of its rows, up to what the window gives it, then scrolls. -->
             <Grid x:Name="ListHost" Grid.Row="1">
                 <local:CheckRowList x:Name="List" VerticalAlignment="Top" MaxHeight="{Binding ActualHeight, ElementName=ListHost}" />
             </Grid>
-
-            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
-                <Button x:Name="AgainButton" Style="{StaticResource PrimaryButton}" Content="_Check again" Margin="0,0,8,0" Click="OnAgain" />
-                <Button x:Name="CopyButton" Style="{StaticResource SubtleButton}" Content="Cop_y results" Margin="0,0,8,0" Click="OnCopy" />
-                <Button x:Name="CloseButton" Style="{StaticResource SubtleButton}" Content="Close" IsCancel="True" Click="OnClose" />
-            </StackPanel>
         </Grid>
     </DockPanel>
 </local:ClauderooWindow>

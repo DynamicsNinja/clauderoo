@@ -5,31 +5,28 @@
                  xmlns:local="clr-namespace:Clauderoo.Tray"
                  Title="Folder launcher hotkey" Width="400" MinWidth="0" MinHeight="0" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
                  ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterScreen">
+    <!-- The dialog template (Styles.xaml, "Dialogs"): title bar, body, footer with the primary on the right. -->
     <DockPanel>
-        <ui:TitleBar DockPanel.Dock="Top" Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                     ShowMaximize="False" ShowMinimize="False" Padding="6,4,16,4" />
-        <StackPanel Margin="22,8,22,18">
+        <ui:TitleBar DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
+        <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+            <Button x:Name="Off" DockPanel.Dock="Left" Style="{StaticResource SubtleButton}" Content="Turn _off" Click="OnOff" />
+            <Button x:Name="Default" DockPanel.Dock="Left" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}"
+                    Content="_Default" Click="OnDefault" />
+            <StackPanel Style="{StaticResource DialogActions}">
+                <Button x:Name="Cancel" Style="{StaticResource DialogButton}" Content="Cancel" IsCancel="True" />
+                <Button x:Name="Ok" Style="{StaticResource DialogPrimaryButton}" Margin="{StaticResource ButtonGap}" Content="OK"
+                        IsDefault="True" IsEnabled="False" Click="OnOk" />
+            </StackPanel>
+        </DockPanel>
+        <StackPanel Style="{StaticResource DialogBody}">
             <TextBlock Text="Press the shortcut you want to use. It needs Ctrl, Alt, Shift or Win, plus one other key."
                        TextWrapping="Wrap" Foreground="{DynamicResource Tx}" />
-            <TextBox x:Name="Box" Margin="0,10,0,4" IsReadOnly="True" IsUndoEnabled="False" TextAlignment="Center"
+            <TextBox x:Name="Box" Margin="0,12,0,0" IsReadOnly="True" IsUndoEnabled="False" TextAlignment="Center"
                      ContextMenu="{x:Null}" InputMethod.IsInputMethodEnabled="False"
                      FontFamily="{DynamicResource MonoFont}" AutomationProperties.Name="Press a new shortcut"
                      PreviewKeyDown="OnBoxPreviewKeyDown" />
-            <!-- One line is always reserved for the reason a combination is refused, so the dialog doesn't jump. -->
-            <TextBlock x:Name="Hint" TextWrapping="Wrap" MinHeight="18" FontSize="12" Margin="0,0,0,14"
-                       Foreground="{DynamicResource Bad}" />
-            <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                    <Button x:Name="Off" Style="{StaticResource SubtleButton}" Content="Turn off" Margin="0,0,8,0" Click="OnOff" />
-                    <Button x:Name="Default" Style="{StaticResource SubtleButton}" Content="Default" Click="OnDefault" />
-                </StackPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button x:Name="Cancel" Style="{StaticResource SubtleButton}" Content="Cancel" MinWidth="80" IsCancel="True"
-                            Margin="0,0,8,0" />
-                    <Button x:Name="Ok" Style="{StaticResource PrimaryButton}" Content="OK" MinWidth="80" IsDefault="True"
-                            IsEnabled="False" Click="OnOk" />
-                </StackPanel>
-            </DockPanel>
+            <!-- Why a combination is refused (a FieldMessage keeps its line, so the dialog doesn't jump). -->
+            <ContentControl x:Name="Hint" Style="{StaticResource FieldMessage}" Tag="Error" />
         </StackPanel>
     </DockPanel>
 </local:ClauderooWindow>

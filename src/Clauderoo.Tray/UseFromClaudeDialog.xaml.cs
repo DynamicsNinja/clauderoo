@@ -25,7 +25,7 @@ sealed partial class UseFromClaudeDialog : ClauderooWindow
 
     internal string CommandText => Command.Text;
     internal string ExplanationText => Explanation.Text;
-    internal string StatusText => Status.Text;
+    internal string StatusText => Status.Content as string ?? "";
 
     private void OnCopy(object sender, System.Windows.RoutedEventArgs e) => Copy();
 
@@ -34,16 +34,8 @@ sealed partial class UseFromClaudeDialog : ClauderooWindow
         bool ok;
         try { ok = _copyToClipboard(Command.Text); }
         catch (Exception) { ok = false; }
-        if (ok) Show("✓", "Ok", "Copied. Paste it into a terminal and run it once.");
-        else Show("!", "Warn", "Couldn't copy to the clipboard. Select the command and copy it yourself.");
-    }
-
-    private void Show(string glyph, string brush, string text)
-    {
-        StatusGlyph.Text = glyph;
-        Status.Text = text;
-        StatusGlyph.SetResourceReference(TextBlock.ForegroundProperty, brush);
-        Status.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        if (ok) FieldMessage.Show(Status, "Copied. Paste it into a terminal and run it once.", FieldMessage.Success);
+        else FieldMessage.Show(Status, "Couldn't copy to the clipboard. Select the command and copy it yourself.", FieldMessage.Warning);
     }
 
     private static bool SetClipboard(string text)

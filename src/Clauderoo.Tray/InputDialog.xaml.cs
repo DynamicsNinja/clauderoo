@@ -38,16 +38,11 @@ sealed partial class InputDialog : ClauderooWindow
         var error = text.Length == 0 ? "" : _validate?.Invoke(text);
         if (string.IsNullOrEmpty(error))
         {
-            MessageGlyph.Text = "";
-            MessageLine.Text = _hint;
-            MessageLine.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
+            FieldMessage.Show(Message, _hint, FieldMessage.Hint);
         }
         else
         {
-            MessageGlyph.Text = "✕";
-            MessageGlyph.SetResourceReference(TextBlock.ForegroundProperty, "Bad");
-            MessageLine.Text = error;
-            MessageLine.SetResourceReference(TextBlock.ForegroundProperty, "Bad");
+            FieldMessage.Show(Message, error, FieldMessage.Error);
         }
         Ok.IsEnabled = error == null;
         return error == null ? text : null;
@@ -55,7 +50,7 @@ sealed partial class InputDialog : ClauderooWindow
 
     /// <summary>What is typed, trimmed; setting it runs the check (for tests).</summary>
     internal string InputText { get => Box.Text; set => Box.Text = value; }
-    internal string MessageText => MessageLine.Text;
+    internal string MessageText => Message.Content as string ?? "";
     internal bool OkEnabled => Ok.IsEnabled;
 
     /// <param name="owner">Window to stack above (e.g. the main window); null from the tray menu.</param>

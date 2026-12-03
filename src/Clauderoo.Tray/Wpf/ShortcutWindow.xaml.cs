@@ -91,11 +91,11 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         };
         Loaded += (_, _) => ClearFolderSelection();
         ContentRendered += (_, _) => ClearFolderSelection();
-        System.Windows.Input.FocusManager.SetFocusedElement(this, Folder);
-
         if (!string.IsNullOrEmpty(initialDir)) SetFolder(initialDir);
         UpdateCreate();
         RefreshIcon();
+        // Focus on open (C-06): Browse while there's no folder yet, else the name; never the read-only folder box.
+        System.Windows.Input.FocusManager.SetFocusedElement(this, Folder.Text.Length == 0 ? BrowseButton : ShortcutName);
     }
 
     // The app-icon tile, 20 picture tiles in neutral grey, then 20 colour dots, with the preview on the right.
@@ -274,8 +274,7 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
 
     private void ShowError(string message)
     {
-        Error.Text = message;
-        ErrorGlyph.Visibility = message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FieldMessage.Show(Error, message, FieldMessage.Error);
     }
 
     private void Create()
@@ -393,7 +392,7 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
     internal int FolderSelectionStartForTest => Folder.SelectionStart;
     internal bool IconFellBackForTest => IconFellBack;
     internal bool CreateEnabledForTest => CreateButton.IsEnabled;
-    internal string ErrorForTest => Error.Text;
+    internal string ErrorForTest => Error.Content as string ?? "";
     internal void CreateForTest() => Create();
     internal bool PreviewHasImageForTest => Preview.Source is not null;
 }

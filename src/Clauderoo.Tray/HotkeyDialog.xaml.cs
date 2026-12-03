@@ -39,7 +39,7 @@ internal sealed partial class HotkeyDialog : ClauderooWindow
     /// <summary>Records <paramref name="h"/> as the new shortcut (what a key press in the box does).</summary>
     internal void Record(Hotkey h)
     {
-        Hint.Text = "";
+        FieldMessage.Show(Hint, "", FieldMessage.Error);
         _captured = h;
         Box.Text = h.ToString();
         Ok.IsEnabled = true;
@@ -76,7 +76,7 @@ internal sealed partial class HotkeyDialog : ClauderooWindow
 
     /// <summary>The box's text, the reason shown under it and whether OK can be pressed (for tests).</summary>
     internal string BoxText => Box.Text;
-    internal string HintText => Hint.Text;
+    internal string HintText => Hint.Content as string ?? "";
     internal bool OkEnabled => Ok.IsEnabled;
 
     private void OnBoxPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -96,7 +96,7 @@ internal sealed partial class HotkeyDialog : ClauderooWindow
         var r = Classify(keyCode, modifiers, win);
         if (r.Action == KeyAction.PassThrough) return false;
         if (r.Action == KeyAction.Accept) Record(r.Hotkey!.Value);
-        else if (r.Action == KeyAction.Reject) Hint.Text = r.Hint ?? "";
+        else if (r.Action == KeyAction.Reject) FieldMessage.Show(Hint, r.Hint, FieldMessage.Error);
         return true;
     }
 

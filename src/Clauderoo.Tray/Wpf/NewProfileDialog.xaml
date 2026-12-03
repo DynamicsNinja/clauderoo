@@ -11,7 +11,7 @@
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
             <Setter Property="Margin" Value="0,0,0,4" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualCard}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
@@ -19,17 +19,13 @@
                                 CornerRadius="{DynamicResource RadiusCorner}" Padding="14,8" MinHeight="48">
                             <DockPanel>
                                 <Ellipse x:Name="Dot" DockPanel.Dock="Right" Width="12" Height="12" VerticalAlignment="Center"
-                                         Stroke="{DynamicResource Mute}" StrokeThickness="1.5" Fill="Transparent" />
+                                         Stroke="{DynamicResource Sub}" StrokeThickness="1.5" Fill="Transparent" />
                                 <ContentPresenter VerticalAlignment="Center" />
                             </DockPanel>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf2}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderThickness" Value="2" />
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Acc}" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf2Hover}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Acc}" />
@@ -42,22 +38,23 @@
             </Setter>
         </Style>
     </Window.Resources>
+    <!-- The dialog template (Styles.xaml, "Dialogs"). -->
     <DockPanel>
-        <ui:TitleBar DockPanel.Dock="Top" Title="New profile" ShowMaximize="False" ShowMinimize="False" />
-        <StackPanel Margin="22,4,22,20">
-            <Label Content="_Name" Target="{Binding ElementName=NameBox}" Padding="0" FontWeight="SemiBold"
-                   Foreground="{DynamicResource Strong}" Margin="0,8,0,6" />
-            <TextBox x:Name="NameBox" CharacterCasing="Lower" AutomationProperties.Name="Profile name" />
-            <TextBlock x:Name="Message" TextWrapping="Wrap" MinHeight="18" Margin="0,5,0,0" FontSize="12"
-                       AutomationProperties.LiveSetting="Polite" />
-            <TextBlock Text="How does it sign in?" FontWeight="SemiBold" Foreground="{DynamicResource Strong}" Margin="0,12,0,6" />
-            <StackPanel x:Name="Choices" />
-            <TextBlock x:Name="ProviderNote" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" Visibility="Collapsed"
-                       Foreground="{DynamicResource Sub}" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-                <Button x:Name="CancelButton" Style="{StaticResource SubtleButton}" Content="_Cancel" IsCancel="True" Margin="0,0,8,0" />
-                <Button x:Name="CreateButton" Style="{StaticResource PrimaryButton}" Content="C_reate" IsDefault="True" IsEnabled="False" />
+        <ui:TitleBar DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
+        <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+            <StackPanel Style="{StaticResource DialogActions}">
+                <Button x:Name="CancelButton" Style="{StaticResource DialogButton}" Content="Cancel" IsCancel="True" />
+                <Button x:Name="CreateButton" Style="{StaticResource DialogPrimaryButton}" Margin="{StaticResource ButtonGap}"
+                        Content="_Create" IsDefault="True" IsEnabled="False" />
             </StackPanel>
+        </DockPanel>
+        <StackPanel Style="{StaticResource DialogBody}">
+            <Label Style="{StaticResource FieldLabelFirst}" Content="_Name" Target="{Binding ElementName=NameBox}" />
+            <TextBox x:Name="NameBox" CharacterCasing="Lower" AutomationProperties.Name="Profile name" />
+            <ContentControl x:Name="Message" Style="{StaticResource FieldMessage}" />
+            <Label Style="{StaticResource FieldLabel}" Content="How does it sign in?" />
+            <StackPanel x:Name="Choices" />
+            <TextBlock x:Name="ProviderNote" Style="{StaticResource Caption}" Margin="0,4,0,0" Visibility="Collapsed" />
         </StackPanel>
     </DockPanel>
 </local:ClauderooWindow>
