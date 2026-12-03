@@ -682,10 +682,14 @@
          </local:ClauderooWindow>
          The primary is always the rightmost button; the window icon comes from ClauderooWindow; titles are bare names. -->
 
-    <!-- The title bar of a dialog: no minimise or maximise; the title is the window's. ClauderooWindow adds the icon. -->
-    <Style x:Key="DialogTitleBar" TargetType="ui:TitleBar">
+    <!-- The title bar of a dialog: no minimise or maximise; the title is the window's. ClauderooWindow adds the icon.
+         BasedOn WPF-UI's own style: an explicit Style otherwise replaces it, and the bar has no template at all (no title,
+         no close button). 44 tall with the title in Sub, as the mockup's .dlg .tb (C-03). -->
+    <Style x:Key="DialogTitleBar" TargetType="ui:TitleBar" BasedOn="{StaticResource {x:Type ui:TitleBar}}">
         <Setter Property="ShowMinimize" Value="False" />
         <Setter Property="ShowMaximize" Value="False" />
+        <Setter Property="Height" Value="44" />
+        <Setter Property="Foreground" Value="{DynamicResource Sub}" />
         <Setter Property="Title" Value="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" />
     </Style>
 
