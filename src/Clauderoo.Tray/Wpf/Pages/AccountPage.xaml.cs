@@ -273,7 +273,7 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         ProviderIcon.Symbol = NewProfileDialog.ChoiceGlyph(p);
         VertexFields.Visibility = Vis(editable && p == Providers.Vertex);
         ModelsFields.Visibility = Vis(editable && p == Providers.Vertex && _modelsOpen);
-        ModelsToggle.Content = (_modelsOpen ? "▾ " : "▸ ") + "Models (optional)";
+        ModelsChevron.Symbol = _modelsOpen ? Wpf.Ui.Controls.SymbolRegular.ChevronDown24 : Wpf.Ui.Controls.SymbolRegular.ChevronRight24;
         ApiKeyFields.Visibility = Vis(editable && p == Providers.ApiKey);
         TokenFields.Visibility = Vis(editable && p == Providers.Token);
         AccountRow.Visibility = Vis(_info != null && (_home || p == Providers.Login));
@@ -547,7 +547,7 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         {
             _modelsOpen = false;
             ModelsFields.Visibility = Visibility.Collapsed;
-            ModelsToggle.Content = "▸ Models (optional)";
+            ModelsChevron.Symbol = Wpf.Ui.Controls.SymbolRegular.ChevronRight24;
         }
         if (show) CheckList.SetItems(items!, live);
         CheckList.Visibility = Vis(show);

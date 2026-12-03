@@ -69,8 +69,9 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="AllStar" TargetType="TextBlock">
-            <Setter Property="Text" Value="★" />
+        <Style x:Key="AllStar" TargetType="local:DecorativeSymbol" BasedOn="{StaticResource RowIcon}">
+            <Setter Property="Symbol" Value="Star24" />
+            <Setter Property="FontSize" Value="{StaticResource IconSize}" />
             <Setter Property="Visibility" Value="Collapsed" />
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -110,7 +111,7 @@
                 <Grid DockPanel.Dock="Left" Width="28" Margin="0,0,10,0">
                     <ContentControl Style="{StaticResource ProfileAvatar}" Content="{Binding Name}" HorizontalAlignment="Center"
                                     Background="{Binding Name, Converter={x:Static local:ProfileColors.Converter}}" />
-                    <TextBlock Style="{StaticResource AllStar}" />
+                    <local:DecorativeSymbol Style="{StaticResource AllStar}" />
                 </Grid>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />

@@ -64,7 +64,11 @@ internal sealed class CheckRow : INotifyPropertyChanged
     public string Label => _item?.Label ?? "";
     public string Hint => _item?.Hint ?? "";
     public string Detail => _item?.Detail ?? "";
-    public string SummaryText => (OkCount == 1 ? "1 check passed" : $"{OkCount} checks passed") + (_expanded ? "  ▾" : "  ▸");
+    public string SummaryText => OkCount == 1 ? "1 check passed" : $"{OkCount} checks passed";
+
+    /// <summary>The summary's chevron after its text: down while open, right while folded.</summary>
+    public Wpf.Ui.Controls.SymbolRegular Chevron =>
+        _expanded ? Wpf.Ui.Controls.SymbolRegular.ChevronDown24 : Wpf.Ui.Controls.SymbolRegular.ChevronRight24;
     public string LinkText => _detailOpen ? "Hide details" : "Show details";
 
     public Visibility SummaryVisible => IsSummary ? Visibility.Visible : Visibility.Collapsed;
@@ -76,7 +80,7 @@ internal sealed class CheckRow : INotifyPropertyChanged
     /// <summary>What a screen reader says: the CLI line of the check, or the summary with its state.</summary>
     public string AccessName => _item is { } i
         ? CheckItemFormatter.Format(i)
-        : SummaryText.TrimEnd(' ', '▸', '▾') + (_expanded ? " (expanded)" : " (collapsed)");
+        : SummaryText + (_expanded ? " (expanded)" : " (collapsed)");
 
     private void Raise() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
 }

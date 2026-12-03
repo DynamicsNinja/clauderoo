@@ -17,7 +17,12 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" Background="Transparent" />
+                        <!-- The text, then the row's chevron (CheckRow.Chevron): open or folded. -->
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" />
+                            <local:DecorativeSymbol Symbol="{Binding Chevron}" FontSize="{StaticResource IconSizeSmall}" Margin="6,1,0,0"
+                                                    VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" />
+                        </StackPanel>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

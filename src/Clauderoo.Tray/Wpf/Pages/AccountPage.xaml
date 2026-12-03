@@ -74,7 +74,15 @@
                         <ui:TextBox x:Name="RegionBox" Grid.Column="1" Style="{StaticResource Field}" PlaceholderText="e.g. eu or europe-west1"
                                     AutomationProperties.Name="Region" TextChanged="OnFieldChanged" />
                     </Grid>
-                    <Button x:Name="ModelsToggle" Style="{StaticResource InlineLink}" Margin="-4,4,0,4" Click="OnModelsToggle" />
+                    <Button x:Name="ModelsToggle" Style="{StaticResource InlineLink}" Margin="-4,4,0,4" Click="OnModelsToggle"
+                            AutomationProperties.Name="Models (optional)">
+                        <!-- A chevron before the words: right while folded, down while open (ModelsChevron, in code). -->
+                        <StackPanel Orientation="Horizontal">
+                            <local:DecorativeSymbol x:Name="ModelsChevron" Symbol="ChevronRight24" FontSize="{StaticResource IconSizeSmall}"
+                                                    Margin="0,1,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Models (optional)" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <StackPanel x:Name="ModelsFields">
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>

@@ -4,7 +4,7 @@ using System.Drawing.Text;
 
 namespace Clauderoo.Tray;
 
-/// <summary>Icons for the tray's right-click menu (Segoe Fluent Icons code points; the same ones exist in Segoe MDL2 Assets).</summary>
+/// <summary>Icons for the tray's right-click menu: the app's Fluent System Icons (<see cref="Glyphs.Symbol"/>).</summary>
 internal enum Glyph
 {
     Play,          // E768  Start session
@@ -21,12 +21,73 @@ internal enum Glyph
 }
 
 /// <summary>
-/// Renders <see cref="Glyph"/>s to bitmaps at a given DPI with Segoe Fluent Icons (Windows 11), falling back to
-/// Segoe MDL2 Assets (Windows 10) and then to plain text. Grayscale anti-aliasing, so the bitmaps have clean alpha.
+/// Renders <see cref="Glyph"/>s to bitmaps at a given DPI with the Fluent System Icons font WPF-UI ships (the windows'
+/// icon set, loaded into GDI+ from WPF-UI's assembly, so the menu and the windows draw the same symbols), at the design
+/// made for the pixels it gets (16, 20 or 24). Should that font not load, Segoe Fluent Icons (Windows 11), then Segoe
+/// MDL2 Assets (Windows 10), then plain text. Grayscale anti-aliasing, so the bitmaps have clean alpha.
 /// </summary>
 internal static class Glyphs
 {
+    static readonly PrivateFontCollection? FluentFonts = LoadFluent();
+    static readonly FontFamily? FluentFamily = FluentFonts?.Families.FirstOrDefault();
     static readonly FontFamily? IconFamily = FindFamily("Segoe Fluent Icons") ?? FindFamily("Segoe MDL2 Assets");
+
+    /// <summary>The glyph's Fluent icon (its name in WPF-UI's SymbolRegular, without the size).</summary>
+    public static string Symbol(Glyph glyph) => glyph switch
+    {
+        Glyph.Play => "Play",
+        Glyph.FolderOpen => "FolderOpen",
+        Glyph.Settings => "Settings",
+        Glyph.Add => "Add",
+        Glyph.Warning => "Warning",
+        Glyph.Error => "ErrorCircle",
+        Glyph.Info => "Info",
+        Glyph.Exit => "Power",
+        Glyph.Refresh => "ArrowClockwise",
+        Glyph.Download => "ArrowDownload",
+        Glyph.History => "History",
+        _ => throw new ArgumentOutOfRangeException(nameof(glyph), glyph, null),
+    };
+
+    /// <summary>The Fluent code point of <paramref name="glyph"/> at <paramref name="px"/> pixels: the 16, 20 or 24 design.</summary>
+    internal static int FluentCodePoint(Glyph glyph, int px)
+    {
+        var name = Symbol(glyph);
+        foreach (var size in (px <= 18 ? [16, 20, 24] : px <= 22 ? [20, 24, 16] : new[] { 24, 20, 16 }))
+            if (Enum.TryParse<Wpf.Ui.Controls.SymbolRegular>(name + size, out var symbol)) return (int)symbol;
+        throw new InvalidOperationException($"No Fluent design for {name}.");
+    }
+
+    /// <summary>True when the menu draws with WPF-UI's Fluent font (false: a Segoe fallback).</summary>
+    internal static bool UsesFluentFont => FluentFamily != null;
+
+    // WPF-UI's own TTF, out of its resources (resources/fonts/fluentsystemicons-regular.ttf), into a GDI+ collection.
+    static PrivateFontCollection? LoadFluent()
+    {
+        try
+        {
+            var asm = typeof(Wpf.Ui.Controls.SymbolIcon).Assembly;
+            using var res = asm.GetManifestResourceStream("Wpf.Ui.g.resources");
+            if (res is null) return null;
+            using var reader = new System.Resources.ResourceReader(res);
+            foreach (System.Collections.DictionaryEntry e in reader)
+            {
+                if ((string)e.Key != "resources/fonts/fluentsystemicons-regular.ttf" || e.Value is not Stream font) continue;
+                using var ms = new MemoryStream();
+                font.CopyTo(ms);
+                var bytes = ms.ToArray();
+                var fonts = new PrivateFontCollection();
+                var mem = System.Runtime.InteropServices.Marshal.AllocCoTaskMem(bytes.Length);
+                // GDI+ keeps reading the font from this memory: it stays allocated for the life of the process.
+                System.Runtime.InteropServices.Marshal.Copy(bytes, 0, mem, bytes.Length);
+                fonts.AddMemoryFont(mem, bytes.Length);
+                return fonts.Families.Length > 0 ? fonts : null;
+            }
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or ArgumentException or System.Runtime.InteropServices.ExternalException
+            or BadImageFormatException) { }
+        return null;
+    }
 
     public static char CodePoint(Glyph glyph) => glyph switch
     {
@@ -93,7 +154,16 @@ internal static class Glyphs
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var brush = new SolidBrush(color ?? SystemColors.ControlText);
 
-        if (IconFamily is { } family)
+        if (FluentFamily is { } fluent)
+        {
+            // The Fluent font draws each design inside a 1 em square whose bottom is the baseline: that square is the bitmap.
+            using var font = new Font(fluent, px, GraphicsUnit.Pixel);
+            var ascent = px * fluent.GetCellAscent(FontStyle.Regular) / (float)fluent.GetEmHeight(FontStyle.Regular);
+            using var format = (StringFormat)StringFormat.GenericTypographic.Clone();
+            format.FormatFlags |= StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
+            g.DrawString(char.ConvertFromUtf32(FluentCodePoint(glyph, px)), font, brush, 0, MathF.Round(px - ascent), format);
+        }
+        else if (IconFamily is { } family)
         {
             // The icon fonts draw each glyph inside a 1 em square that sits on the baseline; put that square on the bitmap.
             using var font = new Font(family, px, GraphicsUnit.Pixel);

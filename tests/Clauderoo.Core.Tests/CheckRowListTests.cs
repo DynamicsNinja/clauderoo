@@ -39,7 +39,8 @@ public class CheckRowListTests
         Assert.Equal(["F", "W", "", "S"], list.RowsForTest.Select(r => r.Label));
         Assert.Equal([StateSymbols.Error, StateSymbols.Warning, StateSymbols.Success, StateSymbols.Skipped], list.RowsForTest.Select(r => r.Glyph));
         Assert.Equal(["Fail", "Warn", "Ok", "Skip"], list.RowsForTest.Select(r => r.Kind));
-        Assert.Equal("2 checks passed  ▸", list.RowsForTest[2].SummaryText);
+        Assert.Equal("2 checks passed", list.RowsForTest[2].SummaryText);
+        Assert.Equal(Wpf.Ui.Controls.SymbolRegular.ChevronRight24, list.RowsForTest[2].Chevron);
         Assert.True(list.RowsForTest[2].IsSummary);
     });
 
@@ -62,7 +63,7 @@ public class CheckRowListTests
         list.ToggleSummaryForTest();
         Assert.Equal(["F", "", "A", "B"], list.RowsForTest.Select(r => r.Label));
         Assert.Same(summary, list.RowsForTest[1]); // the row keeps its place, so it keeps the focus
-        Assert.Equal("2 checks passed  ▾", summary.SummaryText);
+        Assert.Equal(Wpf.Ui.Controls.SymbolRegular.ChevronDown24, summary.Chevron);
         Assert.Contains("(expanded)", summary.AccessName);
 
         list.ToggleSummaryForTest();

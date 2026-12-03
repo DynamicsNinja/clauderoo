@@ -204,13 +204,14 @@ public class AccountPageTests
         var rig = new Rig(pm);
         var page = rig.Page("work");
         Assert.False(Shown(page.ModelsFields));
-        Assert.Equal("▸ Models (optional)", page.ModelsToggle.Content);
+        Assert.Equal(Wpf.Ui.Controls.SymbolRegular.ChevronRight24, page.ModelsChevron.Symbol);
+        Assert.Equal("Models (optional)", System.Windows.Automation.AutomationProperties.GetName(page.ModelsToggle));
         Assert.Equal("Op_us model:", page.OpusLabel.Content);
 
         // One click opens them, and that isn't an edit.
         Invoke(page.ModelsToggle);
         Assert.True(Shown(page.ModelsFields));
-        Assert.Equal("▾ Models (optional)", page.ModelsToggle.Content);
+        Assert.Equal(Wpf.Ui.Controls.SymbolRegular.ChevronDown24, page.ModelsChevron.Symbol);
         Assert.False(page.IsDirty);
 
         pm.SetProvider("work", Providers.Vertex, new VertexSettings { Project = "p", Region = "r", OpusModel = "claude-opus-5-5" });
@@ -722,7 +723,7 @@ public class AccountPageTests
             }
             // Reset is off (no start folder), Copy too (nothing checked yet), Live check is for keys and tokens only.
             // The start folder's row is in the profile's row group, above Check setup (B-35): Tab follows that order.
-            Assert.Equal(["Provider", "Project", "Region", "ModelsToggle", "Sonnet model", "Opus model", "Haiku model",
+            Assert.Equal(["Provider", "Project", "Region", "Models (optional)", "Sonnet model", "Opus model", "Haiku model",
                 "Change the start folder", "Check setup", "Sign in to Google"], order.Take(10));
 
             // Every field's label moves the focus to it, and no access key is used twice on the page.
