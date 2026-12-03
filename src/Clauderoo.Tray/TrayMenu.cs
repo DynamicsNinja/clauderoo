@@ -269,6 +269,7 @@ internal static class TrayMenu
     {
         item.DropDown.ImageScalingSize = ImageSize(dpi);
         item.DropDown.ShowItemToolTips = true;
+        RoundCorners(item.DropDown); // as the top menu
         HookKeepOpen(item.DropDown);
     }
 
@@ -335,6 +336,12 @@ internal static class TrayMenu
     /// rounded Sel pill under the hovered item, Bd separators, Tx text, Sub for headers and detail lines (static text),
     /// Mute for a disabled item. Header glyphs keep their colour although the header is disabled.
     /// </summary>
+    /// <summary>An item's text colour (see <see cref="TrayRenderer"/>): on the Sel pill, SelItemTx.</summary>
+    internal static Color TextColorFor(MenuPalette p, bool enabled, bool selected, AccessibleRole role) =>
+        enabled && selected ? p.SelText
+        : enabled ? p.Text
+        : role == AccessibleRole.StaticText ? p.Sub : p.Mute;
+
     sealed class TrayRenderer(MenuPalette palette) : ToolStripProfessionalRenderer(new PaletteTable(palette))
     {
         public MenuPalette Palette { get; } = palette;
@@ -383,9 +390,11 @@ internal static class TrayMenu
             base.OnRenderItemText(e);
         }
 
-        /// <summary>Tx; Sub for a header or detail line (static text); Mute for a disabled action.</summary>
-        internal Color TextColor(ToolStripItem item) =>
-            item.Enabled ? Palette.Text : item.AccessibleRole == AccessibleRole.StaticText ? Palette.Sub : Palette.Mute;
+        /// <summary>
+        /// SelItemTx on the Sel pill (hovered or selected: in high contrast that's the highlight text on the highlight);
+        /// Tx otherwise; Sub for a header or detail line (static text); Mute for a disabled action.
+        /// </summary>
+        internal Color TextColor(ToolStripItem item) => TextColorFor(Palette, item.Enabled, item.Selected, item.AccessibleRole);
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
@@ -431,13 +440,14 @@ internal static class TrayMenu
 }
 
 /// <summary>
-/// The tray menu's colours, from the WPF theme's tokens (Bg, Bd2, Bd, Sel, Tx, Sub, Mute) as they are when the menu is
+/// The tray menu's colours, from the WPF theme's tokens (Bg, Bd2, Bd, Sel, Tx, Sub, Mute, SelItemTx) as they are when the menu is
 /// built; the system menu colours before WPF has started.
 /// </summary>
-internal sealed record MenuPalette(Color Bg, Color Border, Color Separator, Color Sel, Color Text, Color Sub, Color Mute)
+internal sealed record MenuPalette(Color Bg, Color Border, Color Separator, Color Sel, Color Text, Color Sub, Color Mute,
+    Color SelText)
 {
     public static readonly MenuPalette Fallback = new(SystemColors.Menu, SystemColors.ControlDark, SystemColors.ControlLight,
-        SystemColors.MenuHighlight, SystemColors.MenuText, SystemColors.GrayText, SystemColors.GrayText);
+        SystemColors.MenuHighlight, SystemColors.MenuText, SystemColors.GrayText, SystemColors.GrayText, SystemColors.HighlightText);
 
     public static MenuPalette Current()
     {
@@ -448,6 +458,6 @@ internal sealed record MenuPalette(Color Bg, Color Border, Color Separator, Colo
                 : fallback;
         var f = Fallback;
         return new MenuPalette(Token("Bg", f.Bg), Token("Bd2", f.Border), Token("Bd", f.Separator), Token("Sel", f.Sel),
-            Token("Tx", f.Text), Token("Sub", f.Sub), Token("Mute", f.Mute));
+            Token("Tx", f.Text), Token("Sub", f.Sub), Token("Mute", f.Mute), Token("SelItemTx", f.SelText));
     }
 }

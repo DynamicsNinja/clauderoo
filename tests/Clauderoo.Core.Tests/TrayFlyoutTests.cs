@@ -1175,6 +1175,32 @@ public class TrayShortMenuTests
     });
 
     [Fact]
+    public void ShortMenu_HighContrast_TheHoveredItemIsHighlightTextOnHighlight() => Sta.RunWpf(() =>
+    {
+        // On the Sel pill the text is SelItemTx: in high contrast, the highlight text on the highlight (not WindowText).
+        var saved = ThemeService.HighContrast;
+        ThemeService.HighContrast = () => true;
+        try
+        {
+            ThemeService.Apply(AppTheme.Light);
+            using var menu = new ContextMenuStrip();
+            TrayMenu.BuildShort(menu, State(), new TrayMenuActions());
+            var p = MenuPalette.Current();
+            Assert.Equal(System.Drawing.SystemColors.Highlight.ToArgb(), p.Sel.ToArgb());
+            Assert.Equal(System.Drawing.SystemColors.HighlightText.ToArgb(), p.SelText.ToArgb());
+            Assert.Equal(p.SelText, TrayMenu.TextColorFor(p, enabled: true, selected: true, AccessibleRole.MenuItem));
+            Assert.Equal(p.Text, TrayMenu.TextColorFor(p, enabled: true, selected: false, AccessibleRole.MenuItem));
+            Assert.Equal(p.Sub, TrayMenu.TextColorFor(p, enabled: false, selected: false, AccessibleRole.StaticText));
+            Assert.Equal(p.Mute, TrayMenu.TextColorFor(p, enabled: false, selected: true, AccessibleRole.MenuItem));
+        }
+        finally
+        {
+            ThemeService.HighContrast = saved;
+            ThemeService.Apply(AppTheme.Light);
+        }
+    });
+
+    [Fact]
     public void FallbackMenu_DetailIsStaticText_SoItIsDrawnInSub() => Sta.Run(() =>
     {
         using var menu = new ContextMenuStrip();

@@ -44,7 +44,13 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         Confirm = text => ThemedMessage.Show(Window.GetWindow(this), text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
         ShowError = text => ThemedMessage.Show(Window.GetWindow(this), text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
         AskShortcut = DefaultAskShortcut;
-        Unloaded += (_, _) => _generation++; // answers of checks that were still running are no longer wanted
+        Unloaded += (_, _) =>
+        {
+            _generation++; // answers of checks that were still running are no longer wanted
+            _undoTimer?.Stop(); // and Undo goes with the page
+            _undo = null;
+            UndoButton.Visibility = Visibility.Collapsed;
+        };
         if (_app)
         {
             HotkeyRow.Visibility = Visibility.Visible;
@@ -262,6 +268,14 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     private void OnUndo(object sender, RoutedEventArgs e) => Guard(() =>
     {
         if (_undo is not var (dir, profile)) return;
+        // Mapped again meanwhile (elsewhere, or by Add here): Undo would take it from that profile, so it doesn't.
+        var now = _s.Pm.Maps().Where(m => string.Equals(m.Dir, dir, StringComparison.OrdinalIgnoreCase)).Select(m => m.Profile).FirstOrDefault();
+        if (now != null)
+        {
+            ShowResult(string.Equals(now, profile, StringComparison.OrdinalIgnoreCase)
+                ? $"{dir} already uses {profile}." : $"{dir} uses {now} now, so it wasn't changed back.");
+            return;
+        }
         _s.Write(() => _s.Pm.Map(profile, dir));
         Rebuild(dir);
         ShowResult($"{dir} uses {profile} again.");

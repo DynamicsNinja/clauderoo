@@ -85,10 +85,11 @@
             </DockPanel>
         </Border>
         <!-- The heading, and Add beside it: on the app page with the profile it adds to, labelled and next to the button
-             it controls (A-27). Clear of the page's scrollbar, which sits over the right edge. A section's 16 above the
-             hotkey row (A-30). -->
+             it controls (A-27). The page's scrollbar overlays the right edge, so the group keeps 16 px to it (the
+             scrollbar's width plus a gap) rather than sitting under it. On the app page a section's 16 above, under the
+             hotkey row (A-30, set in code). -->
         <DockPanel x:Name="HeadingRow" Margin="0,4,0,4">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,8,0" VerticalAlignment="Center">
+            <StackPanel x:Name="AddGroup" DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,16,0" VerticalAlignment="Center">
                 <Label x:Name="AddProfileLabel" Content="Add t_o" Target="{Binding ElementName=AddProfile}"
                        Style="{StaticResource InlineLabel}" Visibility="Collapsed" />
                 <ComboBox x:Name="AddProfile" Visibility="Collapsed" MinWidth="120" Margin="0,0,8,0"
@@ -124,8 +125,30 @@
                         <ListBox x:Name="FolderList" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="120" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                                  ItemContainerStyle="{StaticResource FolderItem}" AutomationProperties.Name="Folders"
                                  SelectionChanged="OnSelectionChanged">
+                            <!-- No chrome of its own: WPF-UI's ListBox insets its items, which put the paths about 5 px
+                                 right of the headers (A-28). The page scrolls, so no scroll viewer either. -->
+                            <ListBox.Template>
+                                <ControlTemplate TargetType="ListBox">
+                                    <ItemsPresenter />
+                                </ControlTemplate>
+                            </ListBox.Template>
                             <ListBox.GroupStyle>
                                 <GroupStyle>
+                                    <!-- WPF's group indents its rows 5 px; ours start on the headers' x (A-28). -->
+                                    <GroupStyle.ContainerStyle>
+                                        <Style TargetType="GroupItem">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="GroupItem">
+                                                        <StackPanel>
+                                                            <ContentPresenter />
+                                                            <ItemsPresenter />
+                                                        </StackPanel>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </GroupStyle.ContainerStyle>
                                     <GroupStyle.HeaderTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" Margin="12,10,0,2">

@@ -363,7 +363,7 @@ public class FoldersPageTests
         var i = p.RowsForTest.ToList().FindIndex(x => x.Dir == Lib);
         p.SelectForTest(i);
         Assert.Equal("ci", p.AddProfile.SelectedItem);
-        Assert.True(p.AddProfile.Margin.Right >= 8, "the heading's profile box sits clear of the scrollbar");
+        Assert.True(p.AddGroup.Margin.Right >= 16, "Add sits clear of the page's overlay scrollbar");
 
         Click(p.TerminalButton);
         WpfWindowTestUtil.PumpUntil(() => r.Cli.Count == 1);
@@ -608,6 +608,39 @@ public class FoldersPageTests
     });
 
     [Fact]
+    public void Undo_DoesntRemap_AFolderMappedElsewhereMeanwhile() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        var r = new Rig(pm, false, "work");
+        r.Page.SelectForTest(r.Page.RowsForTest.ToList().FindIndex(x => x.Dir == Api));
+        Click(r.Page.RemoveButton);
+        pm.Map("ci", Api); // another window maps it meanwhile
+        r.Page.UndoForTest();
+        Assert.Equal("ci", pm.Config.Folders[Api]);
+        Assert.Equal($"{Api} uses ci now, so it wasn't changed back.", r.Page.ResultText.Text);
+        Assert.False(r.Page.UndoOffered);
+    });
+
+    [Fact]
+    public void Undo_GoesWithThePage() => Sta.RunWpf(() =>
+    {
+        var (pm, home) = Make();
+        using var _h = home;
+        var r = new Rig(pm, false, "work");
+        var w = new System.Windows.Window { Content = r.Page, Width = 900, Height = 700, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000 };
+        w.Show();
+        Sta.DoEvents();
+        r.Page.SelectForTest(0);
+        Click(r.Page.RemoveButton);
+        Assert.True(r.Page.UndoOffered);
+        w.Content = null; // the shell shows another page
+        Sta.DoEvents();
+        Assert.False(r.Page.UndoOffered);
+        w.Close();
+    });
+
+    [Fact]
     public void Folders_AtTheWindowsMinimumSize_NothingClips_BothThemes() => Sta.RunWpf(() =>
     {
         var (pm, home) = Make();
@@ -637,6 +670,9 @@ public class FoldersPageTests
                         Assert.True(b.ActualWidth + b.Margin.Left + b.Margin.Right >= b.DesiredSize.Width - 0.5, $"{b.Name} isn't squeezed");
                     }
                     Assert.True(Inside(page.AddButton, page), "Add folder is inside the page");
+                    // Clear of the page's overlay scrollbar on the right edge, with a gap.
+                    var addRight = page.AddButton.TranslatePoint(new Point(page.AddButton.ActualWidth, 0), page).X;
+                    Assert.True(addRight <= page.ActualWidth - 16 + 0.5, $"Add folder ends {page.ActualWidth - addRight} px from the edge");
                     // Open stays right of the edit actions, or on a row of its own under them: never on top of them.
                     var editBottom = page.ShortcutButton.TranslatePoint(new Point(0, page.ShortcutButton.ActualHeight), card).Y;
                     var openTop = page.TerminalButton.TranslatePoint(new Point(0, 0), card).Y;
@@ -649,6 +685,49 @@ public class FoldersPageTests
         }
         ThemeService.Apply(AppTheme.Light);
     });
+
+    [Fact]
+    public void Folders_ColumnHeaders_LineUpWithTheCells_BothModes() => Sta.RunWpf(() =>
+    {
+        // A-28: the "Folder" and "Last used" headers start on the same x as the path and the time under them.
+        var (pm, home) = Make();
+        using var _h = home;
+        var s = new LauncherState();
+        s.MarkUsed(App, new DateTimeOffset(Now).AddHours(-3));
+        s.Save(pm.Paths);
+        foreach (var app in new[] { false, true })
+        {
+            var r = new Rig(pm, app, "work");
+            var w = new System.Windows.Window { Content = r.Page, Width = 900, Height = 700, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000 };
+            w.Show();
+            try
+            {
+                Sta.DoEvents();
+                r.Page.UpdateLayout();
+                double X(UIElement e) => e.TranslatePoint(new Point(0, 0), r.Page.Table).X;
+                var headers = Descendants<TextBlock>(r.Page.ColumnHeaders).ToList();
+                var folderHeader = headers.Single(t => t.Text == "Folder");
+                var usedHeader = headers.Single(t => t.Text == "Last used");
+                var row = (ListBoxItem)r.Page.FolderList.ItemContainerGenerator.ContainerFromItem(r.Page.RowsForTest.Single(x => x.Dir == App));
+                var cells = Descendants<TextBlock>(row).ToList();
+                var path = cells.Single(t => t.Text == App);
+                var used = cells.Single(t => t.Text == "3 hours ago");
+                Assert.Equal(X(folderHeader), X(path), 0.5);
+                Assert.Equal(X(usedHeader), X(used), 0.5);
+            }
+            finally { w.Close(); }
+        }
+    });
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T t) yield return t;
+            foreach (var d in Descendants<T>(child)) yield return d;
+        }
+    }
 
     [Fact]
     public void Folders_Registered_AsTheTabAndTheAppPage()
