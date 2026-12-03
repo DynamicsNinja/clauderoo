@@ -96,6 +96,35 @@ public class MainWindowPolishTests
     });
 
     [Fact]
+    public void Folders_InTheWindow_RemoveReportsInTheFooter_WithUndoAsItsLink() => Sta.RunWpf(() =>
+    {
+        // B-21 on A's Folders page: the result is the footer's; Undo (A-32) is the footer line's link, not a button on
+        // the page, and maps the folder back.
+        var (pm, home) = Make();
+        using var _h = home;
+        var w = Open(pm, 1100, "work", "folders");
+        try
+        {
+            var page = Assert.IsType<FoldersPage>(w.Model.Page);
+            page.SelectForTest(0);
+            WpfWindowTestUtil.Click(page.RemoveButton);
+            Sta.DoEvents();
+            Assert.False(pm.Config.Folders.ContainsKey(@"C:\src\app"));
+            Assert.Equal(@"C:\src\app no longer uses work.", w.Model.Status);
+            Assert.Equal("Undo", w.Model.StatusLink);
+            Assert.Equal(Visibility.Collapsed, page.UndoButton.Visibility);
+            Assert.Equal(Visibility.Collapsed, page.ResultText.Visibility);
+
+            w.Model.RunStatusLink();
+            Sta.DoEvents();
+            Assert.Equal("work", pm.Config.Folders[@"C:\src\app"]);
+            Assert.Equal(@"C:\src\app uses work again.", w.Model.Status);
+            Assert.Equal("", w.Model.StatusLink);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
     public void Header_AtTheMinimumWidth_KeepsTheNameAndPills_AndSetAsDefaultIsItsStar() => Sta.RunWpf(() =>
     {
         // B-18: the right-hand buttons used to push the pills off and trim the name.
