@@ -128,7 +128,7 @@ public class UiWindowsTests
             pm.SetDefault("work"); // the tray's Set default, or an automatic switch
             UiWindows.RefreshProfilesList();
             Assert.True(w.Model.Profiles.Single(p => p.Name == "work").IsDefault);
-            Assert.Contains("default", w.Model.Labels);
+            Assert.Contains("Default", w.Model.Labels);
         }
         finally { Close(); }
     });

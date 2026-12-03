@@ -156,7 +156,7 @@ public class MainShellTests
         Assert.Equal("personal", rig.Model.SelectedProfile);
         Assert.Equal(["Account", "Folders", "Sharing"], rig.Model.Tabs.Select(t => t.Caption));
         Assert.Equal(["account", "folders", "sharing"], rig.Model.Tabs.Select(t => t.Key));
-        Assert.Equal(["default", "home"], rig.Model.Labels);
+        Assert.Equal(["Default", "Home"], rig.Model.Labels);
 
         Assert.True(rig.Model.SelectProfile("work"));
         Assert.Equal(["Account", "Folders (1)", "Environment (2)", "Sharing"], rig.Model.Tabs.Select(t => t.Caption));
@@ -436,7 +436,7 @@ public class MainShellTests
         var infos = rig.Model.Profiles.ToDictionary(i => i.Name);
         Assert.True(infos["work"].IsDefault);
         Assert.False(infos["personal"].IsDefault);
-        Assert.Contains("default", rig.Model.Labels);
+        Assert.Contains("Default", rig.Model.Labels);
         Assert.False(rig.Model.CanSetDefault);
 
         // Clean: the list is read again and the page reloaded.

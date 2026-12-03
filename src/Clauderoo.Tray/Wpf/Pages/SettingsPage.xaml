@@ -6,30 +6,6 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Focusable="False">
     <UserControl.Resources>
-        <Style x:Key="RowGlyph" TargetType="ui:SymbolIcon">
-            <Setter Property="DockPanel.Dock" Value="Left" />
-            <Setter Property="Width" Value="22" />
-            <Setter Property="Margin" Value="0,0,12,0" />
-            <Setter Property="FontSize" Value="16" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-        </Style>
-        <Style x:Key="RowTitle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Strong}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style x:Key="RowNote" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="Margin" Value="0,2,0,0" />
-        </Style>
-        <Style x:Key="GroupHeading" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="2,14,0,6" />
-        </Style>
         <Style x:Key="RowActions" TargetType="StackPanel">
             <Setter Property="DockPanel.Dock" Value="Right" />
             <Setter Property="Orientation" Value="Horizontal" />
@@ -40,18 +16,11 @@
             <Setter Property="Width" Value="200" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <!-- A text button, as the mockup's .btn.sub. -->
-        <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource SubtleButton}">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource Acc}" />
-        </Style>
     </UserControl.Resources>
 
     <StackPanel>
         <!-- The version, under the window's Settings heading, as in the mockup. -->
-        <TextBlock x:Name="HeaderVersionText" Margin="2,0,0,12" Foreground="{DynamicResource Sub}" FontSize="12.5"
-                   Style="{x:Null}" />
+        <TextBlock x:Name="HeaderVersionText" Style="{StaticResource PageIntro}" FontSize="{StaticResource FontSizeCaption}" />
 
         <!-- Theme: System, Light, Dark; applied to every open window at once. -->
         <Border x:Name="ThemeRow" Style="{StaticResource SettingRow}">
@@ -157,14 +126,14 @@
         </Border>
 
         <!-- Profiles: moving them between PCs, removed copies, and Claude's access to clauderoo. -->
-        <TextBlock Text="Profiles" Style="{StaticResource GroupHeading}" />
+        <TextBlock Text="Profiles" Style="{StaticResource SectionLabel}" />
         <Border x:Name="ImportRow" Style="{StaticResource SettingRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="ArrowImport24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
                     <Button x:Name="ImportFileButton" Style="{StaticResource SubtleButton}" Content="Fro_m a file…" Click="OnImportFile"
                             AutomationProperties.Name="Import profiles from a file" />
-                    <Button x:Name="ImportLinkButton" Style="{StaticResource SubtleButton}" Content="From a lin_k…" Margin="6,0,0,0"
+                    <Button x:Name="ImportLinkButton" Style="{StaticResource SubtleButton}" Content="From a lin_k…" Margin="{StaticResource ButtonGap}"
                             Click="OnImportLink" AutomationProperties.Name="Import profiles from a link"
                             ToolTip="Download a shared export from an https link." />
                 </StackPanel>
@@ -193,7 +162,7 @@
                 <StackPanel Grid.Column="2" Style="{StaticResource RowActions}">
                     <ComboBox x:Name="ExportWhichBox" Style="{StaticResource Choice}" Width="230"
                               AutomationProperties.Name="Profiles to export" />
-                    <Button x:Name="ExportButton" Style="{StaticResource SubtleButton}" Content="E_xport…" Margin="6,0,0,0"
+                    <Button x:Name="ExportButton" Style="{StaticResource SubtleButton}" Content="E_xport…" Margin="{StaticResource ButtonGap}"
                             Click="OnExport" AutomationProperties.Name="Export profiles" />
                 </StackPanel>
             </Grid>
@@ -227,7 +196,7 @@
         </Border>
 
         <!-- Troubleshoot, as the tray's group was: Check this PC and the profiles folder. -->
-        <TextBlock Text="Troubleshoot" Style="{StaticResource GroupHeading}" />
+        <TextBlock Text="Troubleshoot" Style="{StaticResource SectionLabel}" />
         <Border x:Name="DoctorRow" Style="{StaticResource SettingRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="Stethoscope24" Style="{StaticResource RowGlyph}" />
@@ -257,7 +226,7 @@
         </Border>
 
         <!-- The version, and About. -->
-        <Border x:Name="AboutRow" Style="{StaticResource SettingRow}" Margin="0,14,0,4">
+        <Border x:Name="AboutRow" Style="{StaticResource SettingRow}" Margin="0,24,0,4">
             <DockPanel>
                 <ui:SymbolIcon Symbol="Info24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
@@ -271,7 +240,7 @@
         </Border>
 
         <!-- What the last action did. -->
-        <DockPanel Margin="2,8,0,0">
+        <DockPanel Margin="0,8,0,0">
             <Button x:Name="ResultLink" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Open Problems…"
                     Visibility="Collapsed" Click="OnResultLink" VerticalAlignment="Top" />
             <TextBlock x:Name="ResultText" TextWrapping="Wrap" Foreground="{DynamicResource Tx}" VerticalAlignment="Center"

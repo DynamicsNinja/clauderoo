@@ -24,15 +24,14 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Item}" Foreground="{DynamicResource Strong}" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding Note}" Foreground="{DynamicResource Sub}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="0,2,0,0" />
+                                <TextBlock Text="{Binding Item}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{Binding Note}" Style="{StaticResource RowNote}" />
                             </StackPanel>
                             <Button Grid.Column="1" Style="{StaticResource SubtleButton}" Content="Choose what's shared…"
                                     Click="OnChooseClick" VerticalAlignment="Center" Margin="12,0,0,0"
                                     Visibility="{Binding CanChoose, Converter={StaticResource BoolToVis}}"
                                     AutomationProperties.Name="{Binding ChooseName}" />
-                            <TextBlock Grid.Column="2" Text="{Binding Label}" Foreground="{DynamicResource Sub}" FontSize="12"
+                            <TextBlock Grid.Column="2" Text="{Binding Label}" Foreground="{DynamicResource Sub}" FontSize="{StaticResource FontSizeCaption}"
                                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,10,0" />
                             <ui:ToggleSwitch Grid.Column="3" IsChecked="{Binding Shared, Mode=OneWay}" Click="OnToggleClick"
                                              VerticalAlignment="Center"

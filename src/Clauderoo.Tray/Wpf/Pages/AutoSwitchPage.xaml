@@ -8,8 +8,7 @@
              xmlns:local="clr-namespace:Clauderoo.Tray"
              Focusable="False">
     <StackPanel>
-        <TextBlock Text="Move the default to the next profile before you hit a limit" Foreground="{DynamicResource Sub}"
-                   TextWrapping="Wrap" Margin="2,0,0,10" />
+        <TextBlock Text="Move the default to the next profile before you hit a limit" Style="{StaticResource PageIntro}" />
 
         <ui:ToggleSwitch x:Name="EnabledSwitch" Style="{StaticResource ToggleRow}"
                          Content="Switch the default profile _automatically"
@@ -28,11 +27,12 @@
             </DockPanel>
         </Border>
 
-        <Border Style="{StaticResource Card}" Margin="0,8,0,0">
+        <Border Style="{StaticResource Card}" Margin="0,8,0,0"> <!-- 4 under the rows + 8 = the 12 between groups -->
             <StackPanel>
-                <Label x:Name="OrderLabel" Content="_Order" Foreground="{DynamicResource Strong}" FontWeight="SemiBold" Padding="0" />
+                <Label x:Name="OrderLabel" Content="_Order" Foreground="{DynamicResource Strong}" FontWeight="SemiBold" Padding="0"
+                       FontSize="{StaticResource FontSizeBody}" />
                 <TextBlock Text="{x:Static local:AutoSwitchModel.OrderHint}"
-                           Foreground="{DynamicResource Sub}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,10" />
+                           Style="{StaticResource Caption}" Margin="0,2,0,12" />
                 <!-- The list first, so Tab visits the rows before Move up and Move down. -->
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -50,9 +50,8 @@
             </StackPanel>
         </Border>
 
-        <TextBlock x:Name="LastSwitchText" Margin="2,10,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"
-                   FontSize="11.5" Visibility="Collapsed" />
-        <TextBlock x:Name="ResultText" Margin="2,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
+        <TextBlock x:Name="LastSwitchText" Style="{StaticResource Caption}" Margin="0,12,0,0" Visibility="Collapsed" />
+        <TextBlock x:Name="ResultText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
                    AutomationProperties.LiveSetting="Polite" />
     </StackPanel>
 </UserControl>

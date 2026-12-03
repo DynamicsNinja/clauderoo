@@ -9,11 +9,6 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/clauderoow;component/Wpf/Themes/TableList.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="FieldLabel" TargetType="Label">
-                <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-                <Setter Property="VerticalAlignment" Value="Center" />
-                <Setter Property="Padding" Value="0,0,6,0" />
-            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -26,15 +21,14 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" Text="Pick one to continue, in any profile" Foreground="{DynamicResource Sub}" FontSize="12.5"
-                   Margin="0,0,0,10" />
+        <TextBlock Grid.Row="0" Text="Pick one to continue, in any profile" Style="{StaticResource PageIntro}" />
 
         <!-- Search and the profile filter. -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
-            <Label Content="_Search" Target="{Binding ElementName=SearchBox}" Style="{StaticResource FieldLabel}" />
-            <TextBox x:Name="SearchBox" Width="240" Margin="0,0,16,0" VerticalContentAlignment="Center"
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+            <Label Content="_Search" Target="{Binding ElementName=SearchBox}" Style="{StaticResource InlineLabel}" />
+            <TextBox x:Name="SearchBox" Width="240" Margin="0,0,16,0"
                      AutomationProperties.Name="Search conversations" TextChanged="OnSearchChanged" KeyDown="OnEnterContinues" />
-            <Label Content="_Profile" Target="{Binding ElementName=FilterBox}" Style="{StaticResource FieldLabel}" />
+            <Label Content="_Profile" Target="{Binding ElementName=FilterBox}" Style="{StaticResource InlineLabel}" />
             <ComboBox x:Name="FilterBox" Width="160" AutomationProperties.Name="Profile filter"
                       SelectionChanged="OnFilterChanged" />
         </StackPanel>
@@ -48,7 +42,7 @@
                         <GridViewColumn Header="When" Width="165">
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Style="{StaticResource MonoText}" Text="{Binding When}" />
+                                    <TextBlock Style="{StaticResource MonoSubText}" Text="{Binding When}" />
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>
@@ -62,7 +56,7 @@
                         <GridViewColumn Header="Folder" Width="200">
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Style="{StaticResource MonoText}" Text="{Binding Folder}" TextTrimming="CharacterEllipsis"
+                                    <TextBlock Style="{StaticResource MonoSubText}" Text="{Binding Folder}" TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding Folder}" />
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
@@ -80,11 +74,11 @@
         </Border>
 
         <!-- The count, or what is happening; green or red after a Continue. -->
-        <TextBlock x:Name="StatusText" Grid.Row="3" Margin="2,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"
+        <TextBlock x:Name="StatusText" Grid.Row="3" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"
                    AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Status" />
 
         <DockPanel Grid.Row="4" Margin="0,12,0,0" LastChildFill="False">
-            <Label DockPanel.Dock="Left" Content="Continue _as" Target="{Binding ElementName=AsBox}" Style="{StaticResource FieldLabel}" />
+            <Label DockPanel.Dock="Left" Content="Continue _as" Target="{Binding ElementName=AsBox}" Style="{StaticResource InlineLabel}" />
             <ComboBox x:Name="AsBox" DockPanel.Dock="Left" Width="200" DisplayMemberPath="Label" Margin="0,0,12,0"
                       AutomationProperties.Name="Continue as" SelectionChanged="OnAsChanged" />
             <Button x:Name="GoButton" DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" Content="_Continue ↵"

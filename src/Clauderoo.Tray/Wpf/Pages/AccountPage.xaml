@@ -10,41 +10,9 @@
              xmlns:local="clr-namespace:Clauderoo.Tray"
              Focusable="False">
     <UserControl.Resources>
-        <Style x:Key="RowGlyph" TargetType="ui:SymbolIcon">
-            <Setter Property="DockPanel.Dock" Value="Left" />
-            <Setter Property="Width" Value="22" />
-            <Setter Property="Margin" Value="0,0,12,0" />
-            <Setter Property="FontSize" Value="16" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-        </Style>
-        <Style x:Key="RowTitle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Strong}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style x:Key="RowNote" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="Margin" Value="0,2,0,0" />
-        </Style>
-        <!-- A text button, as the mockup's .btn.sub (What's shared?). -->
-        <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource SubtleButton}">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource Acc}" />
-        </Style>
-        <!-- A link inside the card: Models (optional), Forget the saved key. -->
-        <Style x:Key="InlineLink" TargetType="Button" BasedOn="{StaticResource LinkButton}">
-            <Setter Property="Padding" Value="2,2" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-        </Style>
         <!-- A field's label, in the 120-wide label column (the field's column stops at 420); its access key moves the focus to its field. -->
-        <Style x:Key="FieldLabel" TargetType="Label">
-            <Setter Property="Padding" Value="0" />
+        <Style x:Key="FormLabel" TargetType="Label" BasedOn="{StaticResource InlineLabel}">
             <Setter Property="Margin" Value="0,0,16,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
         </Style>
         <!-- Fields are mono in Dark (MonoFont is the UI font in Light), as the mockup's .tc .inp. -->
@@ -65,11 +33,6 @@
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
-        <Style x:Key="Help" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
     </UserControl.Resources>
 
     <StackPanel>
@@ -88,14 +51,14 @@
         </Border>
 
         <!-- Any other profile: its provider and that provider's fields, in one card (mockup S.vertex). -->
-        <Border x:Name="ProviderCard" Style="{StaticResource Card}" Margin="0,0,0,8">
+        <Border x:Name="ProviderCard" Style="{StaticResource Card}" Margin="0,0,0,4">
             <StackPanel>
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="120" />
                         <ColumnDefinition Width="*" MaxWidth="420" />
                     </Grid.ColumnDefinitions>
-                    <Label Content="Pr_ovider:" Target="{Binding ElementName=ProviderBox}" Style="{StaticResource FieldLabel}" />
+                    <Label Content="Pr_ovider:" Target="{Binding ElementName=ProviderBox}" Style="{StaticResource FormLabel}" />
                     <ComboBox x:Name="ProviderBox" Grid.Column="1" MinWidth="240" MaxWidth="260" HorizontalAlignment="Left"
                               AutomationProperties.Name="Provider" SelectionChanged="OnProviderChanged" />
                 </Grid>
@@ -107,7 +70,7 @@
                             <ColumnDefinition Width="120" />
                             <ColumnDefinition Width="*" MaxWidth="420" />
                         </Grid.ColumnDefinitions>
-                        <Label Content="_Project:" Target="{Binding ElementName=ProjectBox}" Style="{StaticResource FieldLabel}" />
+                        <Label Content="_Project:" Target="{Binding ElementName=ProjectBox}" Style="{StaticResource FormLabel}" />
                         <ui:TextBox x:Name="ProjectBox" Grid.Column="1" Style="{StaticResource Field}" PlaceholderText="e.g. my-gcp-project"
                                     AutomationProperties.Name="Project" TextChanged="OnFieldChanged" />
                     </Grid>
@@ -116,18 +79,18 @@
                             <ColumnDefinition Width="120" />
                             <ColumnDefinition Width="*" MaxWidth="420" />
                         </Grid.ColumnDefinitions>
-                        <Label Content="_Region:" Target="{Binding ElementName=RegionBox}" Style="{StaticResource FieldLabel}" />
+                        <Label Content="_Region:" Target="{Binding ElementName=RegionBox}" Style="{StaticResource FormLabel}" />
                         <ui:TextBox x:Name="RegionBox" Grid.Column="1" Style="{StaticResource Field}" PlaceholderText="e.g. eu or europe-west1"
                                     AutomationProperties.Name="Region" TextChanged="OnFieldChanged" />
                     </Grid>
-                    <Button x:Name="ModelsToggle" Style="{StaticResource InlineLink}" Margin="0,4,0,4" Click="OnModelsToggle" />
+                    <Button x:Name="ModelsToggle" Style="{StaticResource InlineLink}" Margin="-4,4,0,4" Click="OnModelsToggle" />
                     <StackPanel x:Name="ModelsFields">
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="*" MaxWidth="420" />
                             </Grid.ColumnDefinitions>
-                            <Label x:Name="SonnetLabel" Content="Sonn_et model:" Target="{Binding ElementName=SonnetBox}" Style="{StaticResource FieldLabel}" />
+                            <Label x:Name="SonnetLabel" Content="Sonn_et model:" Target="{Binding ElementName=SonnetBox}" Style="{StaticResource FormLabel}" />
                             <ui:TextBox x:Name="SonnetBox" Grid.Column="1" Style="{StaticResource Field}" PlaceholderText="e.g. claude-sonnet-5-5"
                                         AutomationProperties.Name="Sonnet model" TextChanged="OnFieldChanged" />
                         </Grid>
@@ -136,7 +99,7 @@
                                 <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="*" MaxWidth="420" />
                             </Grid.ColumnDefinitions>
-                            <Label x:Name="OpusLabel" Content="Op_us model:" Target="{Binding ElementName=OpusBox}" Style="{StaticResource FieldLabel}" />
+                            <Label x:Name="OpusLabel" Content="Op_us model:" Target="{Binding ElementName=OpusBox}" Style="{StaticResource FormLabel}" />
                             <ui:TextBox x:Name="OpusBox" Grid.Column="1" Style="{StaticResource Field}" PlaceholderText="empty = Claude's default"
                                         AutomationProperties.Name="Opus model" TextChanged="OnFieldChanged" />
                         </Grid>
@@ -145,12 +108,12 @@
                                 <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="*" MaxWidth="420" />
                             </Grid.ColumnDefinitions>
-                            <Label Content="_Haiku model:" Target="{Binding ElementName=HaikuBox}" Style="{StaticResource FieldLabel}" />
+                            <Label Content="_Haiku model:" Target="{Binding ElementName=HaikuBox}" Style="{StaticResource FormLabel}" />
                             <ui:TextBox x:Name="HaikuBox" Grid.Column="1" Style="{StaticResource Field}" PlaceholderText="empty = Claude's default"
                                         AutomationProperties.Name="Haiku model" TextChanged="OnFieldChanged" />
                         </Grid>
                     </StackPanel>
-                    <TextBlock x:Name="VertexHelp" Style="{StaticResource Help}" Margin="0,2,0,0"
+                    <TextBlock x:Name="VertexHelp" Style="{StaticResource Caption}" Margin="0,2,0,0"
                                Text="Your Google Cloud admin can tell you the project and region. Leave a model empty to use Claude's default." />
                 </StackPanel>
 
@@ -160,7 +123,7 @@
                         <ColumnDefinition Width="120" />
                         <ColumnDefinition Width="*" MaxWidth="420" />
                     </Grid.ColumnDefinitions>
-                    <Label Content="API _key:" Target="{Binding ElementName=ApiKeyBox}" Style="{StaticResource FieldLabel}" />
+                    <Label Content="API _key:" Target="{Binding ElementName=ApiKeyBox}" Style="{StaticResource FormLabel}" />
                     <Grid Grid.Column="1">
                         <PasswordBox x:Name="ApiKeyBox" Style="{StaticResource Secret}" AutomationProperties.Name="API key"
                                      PasswordChanged="OnSecretChanged" />
@@ -175,24 +138,24 @@
                             <ColumnDefinition Width="120" />
                             <ColumnDefinition Width="*" MaxWidth="420" />
                         </Grid.ColumnDefinitions>
-                        <Label Content="Token:" Target="{Binding ElementName=TokenBox}" Style="{StaticResource FieldLabel}" />
+                        <Label Content="Token:" Target="{Binding ElementName=TokenBox}" Style="{StaticResource FormLabel}" />
                         <Grid Grid.Column="1">
                             <PasswordBox x:Name="TokenBox" Style="{StaticResource Secret}" AutomationProperties.Name="Claude token"
                                          PasswordChanged="OnSecretChanged" />
                             <TextBlock x:Name="TokenCue" Style="{StaticResource Cue}" />
                         </Grid>
                     </Grid>
-                    <TextBlock x:Name="TokenHelp" Style="{StaticResource Help}" Margin="0,6,0,0"
+                    <TextBlock x:Name="TokenHelp" Style="{StaticResource Caption}" Margin="0,6,0,0"
                                Text="Create one with 'claude setup-token'. Sessions started from clauderoo use it; a plain 'claude' isn't signed in with it." />
                 </StackPanel>
 
                 <!-- Under a saved key or token, whichever provider is picked: switching provider keeps it. -->
-                <Button x:Name="ForgetButton" Style="{StaticResource InlineLink}" Margin="0,6,0,0" Click="OnForget" />
+                <Button x:Name="ForgetButton" Style="{StaticResource InlineLink}" Margin="-4,6,0,0" Click="OnForget" />
 
                 <!-- What's still missing before Save. -->
                 <DockPanel x:Name="FieldErrorRow" Margin="0,8,0,0">
-                    <TextBlock Text="ⓘ" DockPanel.Dock="Left" Margin="0,0,6,0" Foreground="{DynamicResource Mute}" />
-                    <TextBlock x:Name="FieldErrorText" TextWrapping="Wrap" Foreground="{DynamicResource Mute}"
+                    <TextBlock Text="ⓘ" DockPanel.Dock="Left" Margin="0,0,6,0" Foreground="{DynamicResource Sub}" />
+                    <TextBlock x:Name="FieldErrorText" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"
                                AutomationProperties.LiveSetting="Polite" />
                 </DockPanel>
             </StackPanel>
@@ -211,9 +174,9 @@
 
         <!-- Check setup, in a card as the mockup: its title (with "· n of m done" while it runs), the buttons, the
              status line, then the results as check rows. -->
-        <Border x:Name="CheckSection" Style="{StaticResource Card}" Margin="0,0,0,8">
+        <Border x:Name="CheckSection" Style="{StaticResource Card}" Margin="0,8,0,4">
             <StackPanel>
-                <TextBlock x:Name="CheckTitle" Text="Check setup" FontWeight="SemiBold" Foreground="{DynamicResource Strong}"
+                <TextBlock x:Name="CheckTitle" Text="Check setup" Style="{StaticResource CardTitle}"
                            Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
                 <WrapPanel Margin="0,0,0,4">
                     <Button x:Name="CheckButton" Style="{StaticResource SubtleButton}" Margin="0,0,8,4" Click="OnCheck" />
@@ -225,7 +188,7 @@
                     <Button x:Name="SignInButton" Style="{StaticResource SubtleButton}" Content="Sign _in to Google…" Margin="0,0,8,4"
                             Click="OnSignIn" AutomationProperties.Name="Sign in to Google" />
                 </WrapPanel>
-                <TextBlock x:Name="LiveNote" Style="{StaticResource Help}" Margin="0,0,0,6" />
+                <TextBlock x:Name="LiveNote" Style="{StaticResource Caption}" Margin="0,0,0,6" />
                 <DockPanel x:Name="CheckStatusRow" Margin="0,2,0,6">
                     <TextBlock x:Name="CheckStatusGlyph" DockPanel.Dock="Left" Margin="0,0,6,0" FontWeight="Bold" />
                     <TextBlock x:Name="CheckStatusText" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
@@ -243,7 +206,7 @@
                     <!-- Ch_ange: C is Check setup's, E is Sonnet's; Reset takes none, as the old window's. -->
                     <Button x:Name="ChangeStartDirButton" Style="{StaticResource SubtleButton}" Content="Ch_ange…"
                             Click="OnChangeStartDir" AutomationProperties.Name="Change the start folder" />
-                    <Button x:Name="ResetStartDirButton" Style="{StaticResource SubtleButton}" Content="Reset" Margin="6,0,0,0"
+                    <Button x:Name="ResetStartDirButton" Style="{StaticResource SubtleButton}" Content="Reset" Margin="{StaticResource ButtonGap}"
                             Click="OnResetStartDir" AutomationProperties.Name="Reset the start folder" />
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
@@ -254,10 +217,10 @@
         </Border>
 
         <!-- The result line, with Open Problems… after a save with problems. -->
-        <StackPanel Margin="2,8,0,0">
+        <StackPanel Margin="0,8,0,0">
             <TextBlock x:Name="ResultText" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
                        AutomationProperties.LiveSetting="Polite" />
-            <Button x:Name="ResultLink" Style="{StaticResource InlineLink}" Margin="-2,2,0,0" Visibility="Collapsed"
+            <Button x:Name="ResultLink" Style="{StaticResource InlineLink}" Margin="-4,2,0,0" Visibility="Collapsed"
                     Content="Open Problems…" Click="OnResultLink" />
         </StackPanel>
     </StackPanel>

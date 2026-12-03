@@ -179,9 +179,9 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>The pills after the name: "default", "home".</summary>
+    /// <summary>The pills after the name: "Default", "Home" (sentence case, B-36).</summary>
     public IReadOnlyList<string> Labels =>
-        Current is not { } info ? [] : [.. info.IsDefault ? new[] { "default" } : [], .. info.IsHome ? new[] { "home" } : []];
+        Current is not { } info ? [] : [.. info.IsDefault ? new[] { "Default" } : [], .. info.IsHome ? new[] { "Home" } : []];
 
     public bool IsDefault => Current?.IsDefault == true;
 
