@@ -20,7 +20,22 @@ internal enum CommandKind
 
 /// <summary>A command-bar entry: its title and the line under it, and what it acts on.</summary>
 internal sealed record Command(CommandKind Kind, string Title, string Detail, string? Profile = null, string? Dir = null, string? Page = null,
-    bool Missing = false);
+    bool Missing = false)
+{
+    /// <summary>
+    /// The row's leading icon (a WPF-UI symbol name), so the kinds scan apart: Start is the play action, a profile its
+    /// person, a folder its terminal or VS Code (as Settings' Terminal row and the Folders page's VS Code button), a page
+    /// the page's own sidebar icon.
+    /// </summary>
+    public string Icon => Kind switch
+    {
+        CommandKind.StartProfile => "Play24",
+        CommandKind.OpenProfile => "Person24",
+        CommandKind.FolderTerminal => "WindowText24",
+        CommandKind.FolderCode => "Code24",
+        _ => Page is { } page ? ShellPages.AppPageIcon(page) : "Document24",
+    };
+}
 
 /// <summary>
 /// The Ctrl+K bar, with no UI: profiles (start, open), mapped folders (open in a terminal or VS Code) and the app

@@ -165,6 +165,31 @@ public class MainWindowPolishTests
     });
 
     [Fact]
+    public void MainWindow_EveryPagesIcons_AreSilentToScreenReaders() => Sta.RunWpf(() =>
+    {
+        // The icon pass: the sidebar, the header, the command bar and every tab and app page draw their icons as
+        // DecorativeSymbols, which UI Automation skips (DialogChromeTests.AssertIconsAreSilent).
+        var (pm, home) = Make();
+        using var _h = home;
+        var w = Open(pm, 1100, "work", "account");
+        try
+        {
+            foreach (var (profile, page) in new (string?, string)[]
+                     { ("work", "account"), ("work", "sharing"), ("work", "folders"), ("work", "env"),
+                       (null, "folders-launcher"), (null, "conversations"), (null, "auto-switch"), (null, "settings") })
+            {
+                w.Open(profile, page);
+                Sta.DoEvents();
+                DialogChromeTests.AssertIconsAreSilent(w, $"main window, {page}");
+            }
+            w.OpenCommandBar();
+            Sta.DoEvents();
+            DialogChromeTests.AssertIconsAreSilent(w, "command bar");
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
     public void Header_AtTheMinimumWidth_KeepsTheNameAndPills_AndSetAsDefaultIsItsStar() => Sta.RunWpf(() =>
     {
         // B-18: the right-hand buttons used to push the pills off and trim the name.

@@ -25,6 +25,8 @@
                                          Click="OnToggleClick"
                                          AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding How}">
                             <DockPanel>
+                                <!-- The kind's symbol at the row's start (SharingText.Icon), as Settings' rows. -->
+                                <local:DecorativeSymbol Symbol="{Binding Icon}" Style="{StaticResource RowGlyph}" />
                                 <!-- MinWidth: "Shared" and "Own" take one width, so the links and switches line up down the rows. -->
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Label}" Style="{StaticResource Caption}"
                                            VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="40" TextAlignment="Right" />

@@ -40,6 +40,25 @@ internal static class SharingText
         _ => item,
     };
 
+    /// <summary>
+    /// The item's symbol at the start of its row: what kind of thing it is at a glance. An extra item: a folder or a
+    /// document, by whether its name has an extension.
+    /// </summary>
+    public static Wpf.Ui.Controls.SymbolRegular Icon(string item) => item switch
+    {
+        "plugins" => Wpf.Ui.Controls.SymbolRegular.PuzzlePiece24,
+        "skills" => Wpf.Ui.Controls.SymbolRegular.Lightbulb24,
+        "hooks" => Wpf.Ui.Controls.SymbolRegular.Flash24,
+        "agents" => Wpf.Ui.Controls.SymbolRegular.Bot24,
+        "commands" => Wpf.Ui.Controls.SymbolRegular.SlashForward24,
+        "output-styles" => Wpf.Ui.Controls.SymbolRegular.PaintBrush24,
+        "settings.json" => Wpf.Ui.Controls.SymbolRegular.Settings24,
+        "CLAUDE.md" => Wpf.Ui.Controls.SymbolRegular.DocumentText24,
+        "keybindings.json" => Wpf.Ui.Controls.SymbolRegular.Keyboard24,
+        SharedItems.McpServers => Wpf.Ui.Controls.SymbolRegular.PlugConnected24,
+        _ => Path.HasExtension(item) ? Wpf.Ui.Controls.SymbolRegular.Document24 : Wpf.Ui.Controls.SymbolRegular.Folder24,
+    };
+
     public static string PickerHelp(string profile, string item) => item switch
     {
         SharedItems.Plugins =>
@@ -63,6 +82,9 @@ internal sealed record SharingToggleRow(SharedItemStatus Status, string Profile)
 
     /// <summary>The item's name in words (B-22): "Output styles" for output-styles; an extra item keeps its own name.</summary>
     public string DisplayName => SharingText.DisplayName(Item);
+
+    /// <summary>The kind's symbol (<see cref="SharingText.Icon"/>).</summary>
+    public Wpf.Ui.Controls.SymbolRegular Icon => SharingText.Icon(Item);
 
     /// <summary>The note under the name: the folder or file it is (when the name is in words), then <see cref="Note"/>.</summary>
     public string Detail =>

@@ -198,8 +198,13 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock x:Name="EmptyText" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"
-                                   Margin="12,14" VerticalAlignment="Top" IsHitTestVisible="False" />
+                        <!-- No folders yet: a folder icon and how to add one, where the first row would be. -->
+                        <DockPanel Margin="12,14" VerticalAlignment="Top" IsHitTestVisible="False"
+                                   Visibility="{Binding Visibility, ElementName=EmptyText}">
+                            <local:DecorativeSymbol Symbol="FolderAdd24" Style="{StaticResource Icon}" DockPanel.Dock="Left"
+                                                    VerticalAlignment="Top" Margin="0,1,8,0" />
+                            <TextBlock x:Name="EmptyText" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" />
+                        </DockPanel>
                     </Grid>
                 </Border>
                 <!-- The selected folder's actions: Remove and the shortcut on the left, open on the right (with the

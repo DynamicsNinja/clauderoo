@@ -165,6 +165,7 @@ internal partial class ConversationsPage : System.Windows.Controls.UserControl, 
         var none = _all.Count == 0;
         EmptyState.Visibility = _shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyTitle.Text = none ? NoneTitle : NoMatchTitle;
+        EmptyIcon.Symbol = none ? Wpf.Ui.Controls.SymbolRegular.History24 : Wpf.Ui.Controls.SymbolRegular.Search24;
         EmptyDetail.Text = none ? NoneDetail
             : SearchBox.Text.Trim().Length > 0 ? NoMatchDetail : "None in this profile.";
         ClearSearchButton.Visibility = !none && SearchBox.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

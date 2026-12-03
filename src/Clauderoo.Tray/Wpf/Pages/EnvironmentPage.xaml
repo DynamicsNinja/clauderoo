@@ -201,13 +201,16 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
-            <TextBlock x:Name="EmptyHint" Style="{StaticResource Caption}" Margin="{StaticResource ListRowPadding}"
-                       Text="No extra variables. Type a name to add one." Visibility="Collapsed" />
+            <DockPanel Margin="{StaticResource ListRowPadding}" Visibility="{Binding Visibility, ElementName=EmptyHint}">
+                <local:DecorativeSymbol Symbol="BracesVariable24" Style="{StaticResource Icon}" DockPanel.Dock="Left" Margin="0,0,8,0" />
+                <TextBlock x:Name="EmptyHint" Style="{StaticResource Caption}" VerticalAlignment="Center"
+                           Text="No extra variables. Type a name to add one." Visibility="Collapsed" />
+            </DockPanel>
             </StackPanel>
         </Border>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
-            <ui:SymbolIcon x:Name="ErrorIcon" Symbol="ErrorCircle24" Foreground="{DynamicResource Bad}" FontSize="14"
+            <local:DecorativeSymbol x:Name="ErrorIcon" Symbol="ErrorCircle24" Foreground="{DynamicResource Bad}" FontSize="{StaticResource IconSize}"
                            Margin="0,2,6,0" VerticalAlignment="Top" Visibility="Collapsed" />
             <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Bad}" TextWrapping="Wrap"
                        AutomationProperties.LiveSetting="Polite" />

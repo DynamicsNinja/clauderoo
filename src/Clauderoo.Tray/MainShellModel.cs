@@ -805,10 +805,10 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         catch (Exception) { /* notes only */ }
         var next = new List<ShellAppItem>
         {
-            new("folders-launcher", ShellPages.AppPageTitle("folders-launcher"), "Folder24", folders > 0 ? folders.ToString(CultureInfo.InvariantCulture) : ""),
-            new("conversations", ShellPages.AppPageTitle("conversations"), "History24", ""),
-            new("auto-switch", ShellPages.AppPageTitle("auto-switch"), "ArrowSwap24", auto),
-            new("settings", ShellPages.AppPageTitle("settings"), "Settings24", ""),
+            new("folders-launcher", ShellPages.AppPageTitle("folders-launcher"), ShellPages.AppPageIcon("folders-launcher"), folders > 0 ? folders.ToString(CultureInfo.InvariantCulture) : ""),
+            new("conversations", ShellPages.AppPageTitle("conversations"), ShellPages.AppPageIcon("conversations"), ""),
+            new("auto-switch", ShellPages.AppPageTitle("auto-switch"), ShellPages.AppPageIcon("auto-switch"), auto),
+            new("settings", ShellPages.AppPageTitle("settings"), ShellPages.AppPageIcon("settings"), ""),
         };
         return AppItems.SequenceEqual(next) ? AppItems : next; // the same list when nothing changed: no rebuild
     }

@@ -270,6 +270,7 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         var p = SelectedProvider;
         HomeRow.Visibility = Vis(_info != null && _home);
         ProviderCard.Visibility = Vis(editable);
+        ProviderIcon.Symbol = NewProfileDialog.ChoiceGlyph(p);
         VertexFields.Visibility = Vis(editable && p == Providers.Vertex);
         ModelsFields.Visibility = Vis(editable && p == Providers.Vertex && _modelsOpen);
         ModelsToggle.Content = (_modelsOpen ? "▾ " : "▸ ") + "Models (optional)";

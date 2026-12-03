@@ -79,6 +79,9 @@
             <!-- No conversations, or none that match (A-23): on the table, where the eye lands, not under it. -->
             <StackPanel x:Name="EmptyState" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
                         Margin="24" MaxWidth="360">
+                <!-- What's missing at a glance: no conversations yet (History, as the page's icon), or no match (Search). -->
+                <local:DecorativeSymbol x:Name="EmptyIcon" Symbol="History24" Style="{StaticResource Icon}"
+                                        FontSize="{StaticResource IconSizeLarge}" HorizontalAlignment="Center" Margin="0,0,0,8" />
                 <TextBlock x:Name="EmptyTitle" Style="{StaticResource CardTitle}" HorizontalAlignment="Center"
                            TextAlignment="Center" TextWrapping="Wrap" />
                 <TextBlock x:Name="EmptyDetail" Style="{StaticResource Caption}" HorizontalAlignment="Center" TextAlignment="Center"

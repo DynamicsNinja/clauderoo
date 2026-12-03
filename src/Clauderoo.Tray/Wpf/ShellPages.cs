@@ -319,4 +319,14 @@ internal static class ShellPages
         "settings" => "Settings",
         _ => throw new ArgumentException($"No app page '{key}'.", nameof(key)),
     };
+
+    /// <summary>The app page's icon (a WPF-UI symbol name), the same in the sidebar and the command bar.</summary>
+    public static string AppPageIcon(string key) => key switch
+    {
+        "folders-launcher" => "Folder24",
+        "conversations" => "History24",
+        "auto-switch" => "ArrowSwap24",
+        "settings" => "Settings24",
+        _ => throw new ArgumentException($"No app page '{key}'.", nameof(key)),
+    };
 }

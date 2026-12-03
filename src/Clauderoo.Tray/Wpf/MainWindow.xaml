@@ -730,16 +730,22 @@
                             </ListBox.ItemContainerStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:Command}">
-                                    <StackPanel>
-                                        <TextBlock x:Name="CommandTitle" Text="{Binding Title}" />
-                                        <TextBlock x:Name="CommandDetail" Text="{Binding Detail}" FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource Sub}"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
+                                    <!-- What it is at a glance: Start, a profile, a terminal or VS Code, a page (Command.Icon). -->
+                                    <DockPanel>
+                                        <local:DecorativeSymbol x:Name="CommandIcon" Symbol="{Binding Icon}" Style="{StaticResource RowIcon}"
+                                                                DockPanel.Dock="Left" Margin="0,0,12,0" />
+                                        <StackPanel>
+                                            <TextBlock x:Name="CommandTitle" Text="{Binding Title}" />
+                                            <TextBlock x:Name="CommandDetail" Text="{Binding Detail}" Style="{StaticResource RowCaption}"
+                                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DockPanel>
                                     <!-- A folder that isn't there: muted, as the launcher shows it. -->
                                     <DataTemplate.Triggers>
                                         <DataTrigger Binding="{Binding Missing}" Value="True">
                                             <Setter TargetName="CommandTitle" Property="Foreground" Value="{DynamicResource Mute}" />
                                             <Setter TargetName="CommandDetail" Property="Foreground" Value="{DynamicResource Mute}" />
+                                            <Setter TargetName="CommandIcon" Property="Foreground" Value="{DynamicResource Mute}" />
                                         </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>

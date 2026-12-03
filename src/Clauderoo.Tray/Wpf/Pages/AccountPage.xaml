@@ -38,6 +38,10 @@
     <StackPanel>
         <!-- Any other profile: its provider and that provider's fields, in one card (mockup S.vertex). -->
         <Border x:Name="ProviderCard" Style="{StaticResource Card}" Margin="0,0,0,12">
+            <!-- The provider's symbol at the card's start, as the rows' (the same as New profile's sign-in choices). -->
+            <DockPanel>
+            <local:DecorativeSymbol x:Name="ProviderIcon" Symbol="Person24" Style="{StaticResource RowGlyph}" VerticalAlignment="Top"
+                                    Margin="0,8,12,0" />
             <StackPanel>
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
@@ -141,11 +145,13 @@
 
                 <!-- What's still missing before Save. -->
                 <DockPanel x:Name="FieldErrorRow" Margin="0,8,0,0">
-                    <TextBlock Text="ⓘ" DockPanel.Dock="Left" Margin="0,0,6,0" Foreground="{DynamicResource Sub}" />
+                    <local:DecorativeSymbol Symbol="Info24" Style="{StaticResource Icon}" DockPanel.Dock="Left" Margin="0,1,6,0"
+                                            VerticalAlignment="Top" />
                     <TextBlock x:Name="FieldErrorText" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"
                                AutomationProperties.LiveSetting="Polite" />
                 </DockPanel>
             </StackPanel>
+            </DockPanel>
         </Border>
 
         <!-- The profile's rows in one group (B-35): home and its account, or a login's account, and the start folder.
@@ -200,8 +206,11 @@
              status line, then the results as check rows. -->
         <Border x:Name="CheckSection" Style="{StaticResource Card}" Margin="0,8,0,4">
             <StackPanel>
-                <TextBlock x:Name="CheckTitle" Text="Check setup" Style="{StaticResource CardTitle}"
-                           Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
+                <DockPanel Margin="0,0,0,8">
+                    <local:DecorativeSymbol Symbol="Stethoscope24" Style="{StaticResource Icon}" DockPanel.Dock="Left" Margin="0,0,8,0" />
+                    <TextBlock x:Name="CheckTitle" Text="Check setup" Style="{StaticResource CardTitle}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
                 <WrapPanel Margin="0,0,0,4">
                     <Button x:Name="CheckButton" Style="{StaticResource SubtleButton}" Margin="0,0,8,4" Click="OnCheck" />
                     <!-- No access key: every letter of "Live check" is taken by another control. -->
