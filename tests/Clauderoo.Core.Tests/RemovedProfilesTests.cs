@@ -77,6 +77,55 @@ public class RemovedProfilesTests
         Assert.True(Directory.Exists(r.Copy("work", T0))); // still where it was
     }
 
+    [Fact]
+    public void Remove_IsolatedMoveFails_TheRollbackRetriesToo_AndPutsTheProfileBack()
+    {
+        // The isolated folder can't move (5 tries), so the profile folder goes back; that move fails twice and then works.
+        using var r = new Rig();
+        r.Pm.Add("work");
+        File.WriteAllText(Path.Combine(r.Paths.ProfileDir("work"), "marker.txt"), "m");
+        Directory.CreateDirectory(r.Paths.IsolatedDir("work"));
+        r.Pm.RetryDelay = _ => { };
+        var calls = 0;
+        r.Pm.MoveDirectory = (from, to) =>
+        {
+            calls++;
+            if (calls is >= 2 and <= 8) throw new IOException($"locked {calls}"); // the isolated move 2-6, the rollback 7-8
+            Directory.Move(from, to);
+        };
+        var e = Assert.Throws<ClauderooException>(() => r.Pm.Remove("work"));
+        Assert.Equal(9, calls);
+        Assert.Contains("isolated folder", e.Message);
+        Assert.Contains("locked 6", e.Message); // the isolated move's own reason
+        Assert.DoesNotContain("move it back", e.Message); // the rollback worked
+        Assert.True(File.Exists(Path.Combine(r.Paths.ProfileDir("work"), "marker.txt")));
+        Assert.True(r.Pm.Config.Profiles.ContainsKey("work"));
+    }
+
+    [Fact]
+    public void MoveFolder_AMissingFolder_FailsAtOnce_WithoutRetrying()
+    {
+        using var r = new Rig();
+        var waits = 0;
+        r.Pm.RetryDelay = _ => waits++;
+        var tries = 0;
+        r.Pm.MoveDirectory = (_, _) => { tries++; throw new DirectoryNotFoundException("gone"); };
+        Assert.Throws<DirectoryNotFoundException>(() => r.Pm.MoveFolder(Path.Combine(r.Paths.Root, "nope"), Path.Combine(r.Paths.Root, "x")));
+        Assert.Equal((1, 0), (tries, waits));
+    }
+
+    [Fact]
+    public void Remove_AMoveThatKeepsFailing_SaysWhy()
+    {
+        using var r = new Rig();
+        r.Pm.Add("work");
+        r.Pm.RetryDelay = _ => { };
+        r.Pm.MoveDirectory = (_, _) => throw new IOException("being used by another process");
+        var e = Assert.Throws<ClauderooException>(() => r.Pm.Remove("work"));
+        Assert.Contains("being used by another process", e.Message);
+        Assert.True(Directory.Exists(r.Paths.ProfileDir("work")));
+    }
+
     // ---------- SafeTree: the one real delete never follows a junction ----------
 
     [Fact]

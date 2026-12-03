@@ -158,7 +158,7 @@ public partial class ProfileManager
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ClauderooException)
         {
-            try { Directory.Move(dir, source); } catch (Exception) { /* leave it; the message says where it is */ }
+            try { MoveFolder(dir, source); } catch (Exception) { /* leave it; the message says where it is */ }
             throw new ClauderooException($"Couldn't restore {name}: {e.Message}");
         }
         try { File.Delete(entryFile); } catch (Exception) { }

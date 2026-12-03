@@ -141,7 +141,7 @@ public partial class ProfileManager
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 throw new ClauderooException(
-                    $"Couldn't move {name}'s folder — close {name}'s Claude sessions and try again.");
+                    $"Couldn't move {name}'s folder — close {name}'s Claude sessions and try again. ({e.Message})");
             }
             keyDir = moved;
             movedProfile = moved;
@@ -161,13 +161,13 @@ public partial class ProfileManager
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                var msg = $"Couldn't move {name}'s isolated folder — close {name}'s Claude sessions and try again.";
+                var msg = $"Couldn't move {name}'s isolated folder — close {name}'s Claude sessions and try again. ({e.Message})";
                 // Put the profile folder back so the profile stays whole and the remove can be retried.
                 if (movedProfile != null)
                 {
                     try
                     {
-                        Directory.Move(movedProfile, dir);
+                        MoveFolder(movedProfile, dir);
                         try { File.Delete(Path.Combine(dir, EntryFileName)); } catch (Exception) { }
                     }
                     catch (Exception)
