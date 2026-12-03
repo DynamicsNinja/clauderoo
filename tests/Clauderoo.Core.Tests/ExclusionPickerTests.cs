@@ -121,4 +121,22 @@ public class ExclusionPickerTests
             foreach (var d in Descendants<T>(child)) yield return d;
         }
     }
+
+    [Fact]
+    public void Empty_IsSaidInsideTheCard_AndNoHelpLeavesNoGap() => Sta.RunWpf(() =>
+    {
+        var p = ExclusionPicker.CreateForTest("skills", [], []);
+        // C-28: the empty text sits where the list would be, inside the card, in Mute; an empty help line is collapsed.
+        Assert.NotNull(FindAncestor<System.Windows.Controls.Border>(p.EmptyForTest, b => b.Style == p.FindResource("Card")));
+        Assert.Equal(((System.Windows.Media.SolidColorBrush)p.FindResource("Mute")).Color,
+            ((System.Windows.Media.SolidColorBrush)p.EmptyForTest.Foreground).Color);
+        Assert.False(p.HelpVisibleForTest);
+    });
+
+    private static T? FindAncestor<T>(System.Windows.DependencyObject d, Func<T, bool> match) where T : System.Windows.DependencyObject
+    {
+        for (var p = System.Windows.LogicalTreeHelper.GetParent(d); p != null; p = System.Windows.LogicalTreeHelper.GetParent(p))
+            if (p is T t && match(t)) return t;
+        return null;
+    }
 }

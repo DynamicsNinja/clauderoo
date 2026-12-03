@@ -66,6 +66,8 @@ public class RemovedProfilesDialogTests
         var w = Open(() => [Work, Ci, IsolatedOnly]);
         try
         {
+            Assert.Equal((true, true), w.ButtonsForTest);     // on open the first row is selected (C-27)
+            w.SelectForTest();
             Assert.Equal((false, false), w.ButtonsForTest);   // nothing selected
             w.SelectForTest(0);
             Assert.Equal((true, true), w.ButtonsForTest);
@@ -206,5 +208,43 @@ public class RemovedProfilesDialogTests
             Assert.Equal(["_Restore", "_Delete permanently…", "Close"], order);
         }
         finally { w.Close(); }
+    });
+
+    // ---------- C-27: columns and the first selection ----------
+
+    [Fact]
+    public void Columns_AllHaveHeaders_AndSizeValuesEndUnderTheSizeHeader() => Sta.RunWpf(() =>
+    {
+        var w = Open(() => [Work, Ci]);
+        try
+        {
+            w.UpdateLayout();
+            var list = w.ListForTest;
+            var headers = MainShellTests.Visible<System.Windows.Controls.GridViewColumnHeader>(list)
+                .Where(h => h.Column != null).OrderBy(h => h.TransformToAncestor(list).Transform(new System.Windows.Point()).X).ToList();
+            Assert.Equal(["Profile", "Removed", "Size", "Note"], headers.Select(h => (string)h.Column.Header));
+            var size = headers.Single(h => (string)h.Column.Header == "Size");
+            var headerText = MainShellTests.Visible<System.Windows.Controls.TextBlock>(size).Single(t => t.Text == "Size");
+            double Right(System.Windows.FrameworkElement e) => e.TransformToAncestor(list).Transform(new System.Windows.Point(e.ActualWidth, 0)).X;
+            var cell = MainShellTests.Visible<System.Windows.Controls.TextBlock>(list).First(t => t.Text == RemovedProfiles.FormatSize(Work.Size));
+            Assert.Equal(Right(headerText), Right(cell), 1.0);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void OnOpen_TheFirstRowIsSelected_SoRestoreAndDeleteAreReady() => Sta.RunWpf(() =>
+    {
+        var w = Open(() => [Work, Ci]);
+        try
+        {
+            Assert.Same(w.RowsForTest[0], w.ListForTest.SelectedItem);
+            Assert.Equal((true, true), w.ButtonsForTest);
+        }
+        finally { w.Close(); }
+
+        var empty = Open(() => []);
+        try { Assert.Equal((false, false), empty.ButtonsForTest); }
+        finally { empty.Close(); }
     });
 }

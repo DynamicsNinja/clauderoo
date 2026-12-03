@@ -39,7 +39,7 @@ public class ProblemsFormTests
         Assert.True(w.ListVisibleForTest);
         Assert.False(w.EmptyVisibleForTest);
         Assert.Equal([Fixable.Title, Severe.Title], w.TitlesForTest);
-        Assert.Equal(["!", "✕"], w.GlyphsForTest); // amber when there is a fix, red when there is none
+        Assert.Equal([StateGlyphs.Warning, StateGlyphs.Error], w.GlyphsForTest); // amber when there is a fix, red when there is none
         Assert.Equal($"{TrayText.Problems(2)} from the last sync. Select one to see what clauderoo can do.", w.SummaryForTest);
         Assert.Equal(Fixable.Title, w.SelectedTitleForTest);
         Assert.Equal(TrayText.Explain(Fixable), w.ExplainForTest);
@@ -250,8 +250,17 @@ public class ProblemsFormTests
             var order = TabButtons((System.Windows.UIElement)w.FindName("List"));
             Assert.Equal("Close", order[^1]);
             Assert.Contains("_Share it again", order);
-            Assert.Contains("Open Manage profiles", order);
+            Assert.Contains("Manage profiles…", order);
         }
         finally { w.Close(); }
+    });
+
+    [Fact]
+    public void Summary_IsAHeading_TheWindowOpensCompact_AndTheLinkReadsAsAnAction() => Sta.RunWpf(() =>
+    {
+        var w = Make();
+        Assert.Same(w.FindResource("CardTitle"), w.SummaryBlockForTest.Style); // as Check this PC's heading (C-25)
+        Assert.Equal(520, w.Height);
+        Assert.Equal("Manage profiles…", w.ManageButtonForTest.Content);
     });
 }

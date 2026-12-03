@@ -33,6 +33,7 @@ internal partial class ExclusionPicker : ClauderooWindow
         Entries.ItemsSource = _entries;
 
         Help.Text = help;
+        Help.Visibility = string.IsNullOrWhiteSpace(help) ? Visibility.Collapsed : Visibility.Visible;
         Empty.Text = $"Home has nothing in {item} yet.";
         Empty.Visibility = _entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         // Focus on open (C-06): the first check box, else OK.
@@ -52,6 +53,8 @@ internal partial class ExclusionPicker : ClauderooWindow
 
     internal IReadOnlyList<PickerEntry> EntriesForTest => _entries;
     internal bool EmptyVisibleForTest => Empty.Visibility == Visibility.Visible;
+    internal bool HelpVisibleForTest => Help.Visibility == Visibility.Visible;
+    internal System.Windows.Controls.TextBlock EmptyForTest => Empty;
 
     internal static ExclusionPicker CreateForTest(string item, IReadOnlyList<string> inHome, IReadOnlyList<string> excluded) =>
         new("", item, inHome, excluded);
