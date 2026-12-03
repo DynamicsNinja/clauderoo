@@ -42,6 +42,23 @@ internal abstract class ClauderooWindow : FluentWindow
     {
         base.OnSourceInitialized(e);
         WindowIcons.Apply(this, FindTitleBar(this));
+        FitWorkArea();
+    }
+
+    /// <summary>
+    /// Never taller than the screen's work area (the icon picker's 560 doesn't fit a 1080p screen at 200 %): the height is
+    /// capped there, so the footer's buttons stay on screen; a window's own MaxHeight still applies when it is smaller.
+    /// </summary>
+    internal void FitWorkArea()
+    {
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero) return;
+        var work = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        if (work.Height <= 0 || dpi <= 0) return;
+        var fit = work.Height / dpi;
+        if (fit < MaxHeight) MaxHeight = fit;
+        if (MinHeight > MaxHeight) MinHeight = MaxHeight;
     }
 
     /// <summary>The window's WPF-UI TitleBar: the first one in its content, searched breadth first.</summary>

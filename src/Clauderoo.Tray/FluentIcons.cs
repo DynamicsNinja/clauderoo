@@ -49,9 +49,14 @@ internal static partial class FluentIcons
     private static (IReadOnlyList<FluentIcon>, Dictionary<string, FluentIcon>, Dictionary<string, SortedDictionary<int, SymbolRegular>>) Build()
     {
         var sizes = new Dictionary<string, SortedDictionary<int, SymbolRegular>>(StringComparer.Ordinal);
-        foreach (var symbol in Enum.GetValues<SymbolRegular>())
+        // By name, from GetNames (one per name; GetValues pairs them in the same order): a value's ToString could name
+        // another member sharing its number.
+        var names = Enum.GetNames<SymbolRegular>();
+        var values = Enum.GetValues<SymbolRegular>();
+        for (var i = 0; i < names.Length; i++)
         {
-            var m = SizedName().Match(symbol.ToString());
+            var symbol = values[i];
+            var m = SizedName().Match(names[i]);
             if (!m.Success) continue; // Empty
             var name = m.Groups["name"].Value;
             if (!sizes.TryGetValue(name, out var bySize)) sizes[name] = bySize = [];
@@ -157,15 +162,30 @@ internal static partial class FluentIcons
     /// The white picture of <paramref name="icon"/> for a shortcut tile of <paramref name="size"/> pixels, placed as the
     /// quick-pick pictures are (ShortcutIcons' PNG contract): centred on the front square (x 4–46, y 18–60 of 64) and as
     /// large as they draw (about 46 % of the tile at 256). At the small sizes it is drawn a little larger, at a design's own
-    /// size (12 at 16 px, 16 at 24, 20 at 32, 28 at 48), so its strokes land on whole pixels, as the quick picks thicken
-    /// theirs there. Drawn by WPF from WPF-UI's bundled font: offline, on the calling (STA) thread.
+    /// size (12 at 16 px, else 10; 16 at 24; 20 at 32; 28 at 48) with its corner on a whole pixel, so its strokes land on
+    /// whole pixels, as the quick picks thicken theirs there. Drawn by WPF from WPF-UI's bundled font: offline, on the calling (STA) thread.
     /// </summary>
     public static System.Drawing.Bitmap RenderPicture(FluentIcon icon, int size)
     {
         var bySize = Catalogue.Value.Sizes[icon.Name];
-        // The em box: 56 % of a large tile (a 24 design's ink is ~20/24 of it, so the ink is ~46 %), up to 75 % of a small one.
-        var em = size switch { <= 16 => 12.0, <= 24 => 16.0, <= 32 => 20.0, <= 48 => 28.0, _ => size * 0.56 };
-        var design = DesignSizes.Where(bySize.ContainsKey).OrderBy(s => Math.Abs(s - em)).ThenByDescending(s => s).First();
+        // The em box: 56 % of a large tile (a 24 design's ink is ~20/24 of it, so the ink is ~46 %). A small tile takes the
+        // design made for the size it gets, drawn at exactly that size so its strokes fall on whole pixels: 12 for 16 px
+        // (else 10), 16 for 24, 20 for 32, 28 for 48. An icon without it is scaled from its nearest larger design.
+        var (target, fallback) = size switch { <= 16 => (12, 10), <= 24 => (16, 0), <= 32 => (20, 0), <= 48 => (28, 0), _ => (0, 0) };
+        int design;
+        double em;
+        if (target == 0)
+        {
+            em = size * 0.56;
+            design = DesignSizes.Where(bySize.ContainsKey).OrderBy(s => Math.Abs(s - em)).ThenByDescending(s => s).First();
+        }
+        else if (bySize.ContainsKey(target) || bySize.ContainsKey(fallback))
+            em = design = bySize.ContainsKey(target) ? target : fallback;
+        else
+        {
+            em = target;
+            design = DesignSizes.Where(bySize.ContainsKey).OrderBy(s => s < target ? 1 : 0).ThenBy(s => Math.Abs(s - target)).First();
+        }
         var symbol = bySize[design];
         var typeface = new Typeface(IconFont.Value, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         // Never a stand-in from another font: the icon font must have the glyph.
@@ -180,10 +200,17 @@ internal static partial class FluentIcons
         {
             if (!ink.IsEmpty)
             {
-                // Centre the ink on the front square's centre (25, 39 of 64), the quick picks' centre too.
-                // Whole pixels at the small sizes, so a design drawn at its own size keeps its strokes sharp.
-                double dx = size * 25 / 64.0 - (ink.Left + ink.Width / 2), dy = size * 39 / 64.0 - (ink.Top + ink.Height / 2);
-                if (size <= 48) (dx, dy) = (Math.Round(dx), Math.Round(dy));
+                // Centred on the front square's centre (25, 39 of 64), the quick picks' centre too: the ink at the large
+                // size; at the small ones the em box (the design's pixel grid, which the icon is centred in), with its corner
+                // on a whole pixel, so a design drawn at its own size has its grid, and its strokes, on the bitmap's pixels.
+                // The em box's top is the baseline less one em; its left is the origin.
+                double cx = size * 25 / 64.0, cy = size * 39 / 64.0, dx, dy;
+                if (size <= 48)
+                {
+                    dx = Math.Round(cx - em / 2);
+                    dy = Math.Round(cy - em / 2) - (text.Baseline - em);
+                }
+                else (dx, dy) = (cx - (ink.Left + ink.Width / 2), cy - (ink.Top + ink.Height / 2));
                 dc.PushTransform(new TranslateTransform(dx, dy));
                 dc.DrawGeometry(Brushes.White, null, glyph);
                 dc.Pop();

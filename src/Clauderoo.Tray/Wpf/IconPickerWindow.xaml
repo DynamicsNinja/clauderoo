@@ -57,7 +57,7 @@
                 <Button x:Name="ChooseButton" Style="{StaticResource DialogPrimaryButton}" Margin="{StaticResource ButtonGap}"
                         Content="_Choose" IsDefault="True" />
             </StackPanel>
-            <!-- The icon under the pointer or chosen, by name (the grid shows only the symbols). -->
+            <!-- By name: the icon under the pointer, else the chosen one (the grid shows only the symbols). -->
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                 <local:DecorativeSymbol x:Name="NameIcon" Style="{StaticResource Icon}" Margin="0,0,8,0" />
                 <TextBlock x:Name="NameText" Style="{StaticResource MonoText}" VerticalAlignment="Center"

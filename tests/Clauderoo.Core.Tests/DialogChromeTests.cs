@@ -159,7 +159,10 @@ public class DialogChromeTests : IDisposable
 
     internal static void AssertIconsAreSilent(Window w, string title)
     {
-        static bool IconText(string? t) => t is { Length: > 0 } && t.Any(c => c is >= '' and <= '');
+        // A private-use character: the BMP's (U+E000-U+F8FF), or planes 15 and 16 (U+F0000-U+10FFFF, where newer
+        // Fluent symbols live), whole or as a stray half of a surrogate pair.
+        static bool IconText(string? t) => t is { Length: > 0 }
+            && (t.EnumerateRunes().Any(r => r.Value is >= 0xE000 and <= 0xF8FF or >= 0xF0000) || t.Any(char.IsSurrogate));
         static bool InWpfUi(DependencyObject d)
         {
             for (var p = VisualTreeHelper.GetParent(d); p != null; p = VisualTreeHelper.GetParent(p))

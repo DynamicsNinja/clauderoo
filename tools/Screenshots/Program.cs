@@ -138,6 +138,7 @@ static class Renderer
             MainWindowShots(world, only: null);
             OtherWindowShots(world, only: null);
             TrayMenuShots(world);
+            FluentIcoFrames();
         }
         else
         {
@@ -380,6 +381,26 @@ static class Renderer
                     }
                 }
         }
+    }
+
+    // A Fluent icon's small .ico frames (More icons…), as the shortcut gets them: 16, 24 and 32 px, each blown up 8 times
+    // with no smoothing so the pixels can be judged. Star has a 12 px design; Code and FolderOpen don't.
+    static void FluentIcoFrames()
+    {
+        foreach (var name in new[] { "Star", "Code", "FolderOpen" })
+            foreach (var size in new[] { 16, 24, 32 })
+            {
+                using var frame = ShortcutIcons.Render("fluent:" + name, "ocean", size, ShortcutIcons.LoadPicture);
+                using var big = new Bitmap(size * 8, size * 8);
+                using (var g = Graphics.FromImage(big))
+                {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                    g.Clear(Color.White);
+                    g.DrawImage(frame, new Rectangle(0, 0, big.Width, big.Height));
+                }
+                Save(big, $"ico-{name}-{size}.png");
+            }
     }
 
     // A dialog whose constructor is private (it's shown through its static Ask).

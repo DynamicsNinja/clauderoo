@@ -146,18 +146,25 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         SetFluent(icon);
     }
 
+    /// <summary>Draws a Fluent icon's tile picture (a test replaces it to fail).</summary>
+    internal Func<string, System.Drawing.Bitmap> DrawTile { get; set; } = key => ShortcutIcons.Thumbnail(key, NeutralTile, TileImageDip * Oversample);
+
     private void SetFluent(FluentIcon icon)
     {
         var key = FluentIcons.Key(icon);
         ImageSource image;
+        ShowError("");
         try
         {
-            using var bitmap = ShortcutIcons.Thumbnail(key, NeutralTile, TileImageDip * Oversample);
+            using var bitmap = DrawTile(key);
             image = ToSource(bitmap);
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Runtime.InteropServices.ExternalException)
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Runtime.InteropServices.ExternalException
+            or NotSupportedException)
         {
-            return; // not drawable here: the choice stays as it was
+            // Not drawable here: the choice stays as it was, and says why.
+            ShowError($"Couldn't draw {icon.Spoken} ({e.Message}), so the icon stays as it was.");
+            return;
         }
         if (_fluentTile is null)
         {
@@ -369,7 +376,7 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         if (_picture is null) return null;
         try { return _ensureIcon(_picture, _colour); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
-            or ArgumentException or System.Runtime.InteropServices.ExternalException)
+            or ArgumentException or System.Runtime.InteropServices.ExternalException or NotSupportedException)
         {
             IconFellBack = true;
             ShowError($"Couldn't save the chosen icon ({e.Message}), so the shortcut uses the clauderoo icon.");

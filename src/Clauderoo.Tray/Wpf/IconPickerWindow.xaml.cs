@@ -22,6 +22,9 @@ internal partial class IconPickerWindow : ClauderooWindow
     private IReadOnlyList<FluentIcon> _shown = [];
     private bool _modal;
 
+    /// <summary>Has a screen reader read the count after a search (a test replaces it).</summary>
+    internal Action<UIElement> Announce { get; set; } = FieldMessage.Announce;
+
     /// <summary>The icon chosen with Choose, Enter or a double-click; null until then (and on Cancel).</summary>
     internal FluentIcon? Chosen { get; private set; }
 
@@ -33,6 +36,9 @@ internal partial class IconPickerWindow : ClauderooWindow
         IconList.PreviewKeyDown += OnListKey;
         IconList.PreviewTextInput += OnListText;
         IconList.SelectionChanged += (_, _) => ShowName();
+        // The footer names the icon under the pointer, and the chosen one again when the pointer leaves.
+        IconList.MouseMove += (_, e) => ShowName((ItemUnder(e.OriginalSource as DependencyObject)?.DataContext as FluentIcon) ?? Selected);
+        IconList.MouseLeave += (_, _) => ShowName();
         IconList.MouseDoubleClick += (_, e) =>
         {
             if (ItemUnder(e.OriginalSource as DependencyObject) is { } item) { IconList.SelectedItem = item.DataContext; Choose(); }
@@ -62,9 +68,11 @@ internal partial class IconPickerWindow : ClauderooWindow
         _shown = FluentIcons.Search(SearchBox.Text);
         IconList.ItemsSource = _shown;
         var all = FluentIcons.All.Count;
+        var before = CountText.Text;
         CountText.Text = SearchBox.Text.Trim().Length == 0
             ? $"{all.ToString("N0", CultureInfo.CurrentCulture)} icons"
             : _shown.Count == 1 ? "1 icon matches" : $"{_shown.Count.ToString("N0", CultureInfo.CurrentCulture)} icons match";
+        if (before.Length > 0 && CountText.Text != before) Announce(CountText); // a polite live region: say the new count
         EmptyState.Visibility = _shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ChooseButton.IsEnabled = _shown.Count > 0;
         // The best match is chosen, so Enter takes it; with no search, the one chosen before stays.
@@ -73,11 +81,13 @@ internal partial class IconPickerWindow : ClauderooWindow
         ShowName();
     }
 
-    private void ShowName()
+    private void ShowName() => ShowName(Selected);
+
+    private void ShowName(FluentIcon? icon)
     {
-        NameText.Text = Selected?.Name ?? "";
-        NameIcon.Symbol = Selected?.Symbol ?? Wpf.Ui.Controls.SymbolRegular.Empty;
-        NameIcon.Visibility = Selected is null ? Visibility.Collapsed : Visibility.Visible;
+        NameText.Text = icon?.Name ?? "";
+        NameIcon.Symbol = icon?.Symbol ?? Wpf.Ui.Controls.SymbolRegular.Empty;
+        NameIcon.Visibility = icon is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void Choose()

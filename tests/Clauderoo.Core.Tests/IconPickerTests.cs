@@ -112,6 +112,72 @@ public class IconPickerTests : IDisposable
         }
     });
 
+    [Fact]
+    public void Guard_NoPlainSymbolIcon_InTheSource()
+    {
+        // Every icon is a DecorativeSymbol: a plain SymbolIcon is read out by Narrator and garbles symbols past U+FFFF.
+        var src = Path.Combine(RepoRoot(), "src");
+        var forbidden = new System.Text.RegularExpressions.Regex(
+            @"<ui:SymbolIcon\b|\{ui:SymbolIcon\b|new\s+SymbolIcon\s*[({]|new\s+Wpf\.Ui\.Controls\.SymbolIcon\s*[({]");
+        var hits = Directory.EnumerateFiles(src, "*.*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".cs") || f.EndsWith(".xaml"))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
+                        && Path.GetFileName(f) != "DecorativeSymbol.cs")
+            .SelectMany(f => File.ReadLines(f).Select((line, i) => (f, i, line)))
+            .Where(x => forbidden.IsMatch(x.line))
+            .Select(x => $"{Path.GetFileName(x.f)}:{x.i + 1}: {x.line.Trim()}")
+            .ToList();
+        Assert.Empty(hits);
+        // The scan finds what it is meant to.
+        Assert.Matches(forbidden, "Icon=\"{ui:SymbolIcon Search24}\"");
+        Assert.Matches(forbidden, "<ui:SymbolIcon Symbol=\"Add24\" />");
+        Assert.Matches(forbidden, "var s = new SymbolIcon { Symbol = x };");
+        Assert.Matches(forbidden, "new Wpf.Ui.Controls.SymbolIcon()");
+    }
+
+    private static string RepoRoot()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "clauderoo.slnx"))) return d.FullName;
+        throw new InvalidOperationException("clauderoo.slnx not found above the test folder.");
+    }
+
+    [Fact]
+    public void TrayMenuGlyphs_DrawWithTheBundledFluentFont()
+    {
+        // The WinForms menu draws the windows' icon set: WPF-UI's Fluent font, loaded into GDI+, at each size's design.
+        Assert.True(Glyphs.UsesFluentFont);
+        foreach (var glyph in Enum.GetValues<Glyph>())
+            foreach (var px in new[] { 16, 20, 24 })
+            {
+                var cp = Glyphs.FluentCodePoint(glyph, px);
+                Assert.True(Enum.IsDefined(typeof(SymbolRegular), cp), $"{glyph} at {px}");
+                Assert.Matches("(16|20|24)$", ((SymbolRegular)cp).ToString()); // the size's design where there is one
+                using var b = Glyphs.Render(glyph, px, 96, Color.Black);
+                var ink = 0;
+                for (var y = 0; y < b.Height; y++)
+                    for (var x = 0; x < b.Width; x++)
+                        if (b.GetPixel(x, y).A > 100) ink++;
+                Assert.True(ink >= px, $"{glyph} at {px} px is blank");
+            }
+    }
+
+    [Fact]
+    public void Shortcut_AnIconThatCantBeDrawn_SaysSo_AndKeepsTheChoice() => Sta.RunWpf(() =>
+    {
+        var dlg = Shortcut();
+        dlg.PictureForTest = "code";
+        Assert.True(FluentIcons.TryGet("Rocket", out var rocket));
+        dlg.PickIcon = _ => rocket;
+        dlg.DrawTile = _ => throw new NotSupportedException("no imaging here");
+        dlg.MoreIconsForTest();
+        Assert.Equal("code", dlg.PictureForTest);
+        Assert.Null(dlg.FluentTileForTest);
+        Assert.Contains("Couldn't draw Rocket", dlg.ErrorForTest);
+        Assert.Contains("no imaging here", dlg.ErrorForTest);
+    });
+
     // ---------- the .ico ----------
 
     [Fact]
@@ -134,10 +200,11 @@ public class IconPickerTests : IDisposable
                 for (var x = 0; x < bmp.Width; x++)
                 {
                     var p = bmp.GetPixel(x, y);
-                    if (p.A > 200 && p.R > 220 && p.G > 220 && p.B > 220) white++;
+                    // White ink, or at 16 px (a 16 design scaled to 12) ink well lighter than the tile.
+                    if (p.A > 200 && p.R > ocean.R + 60 && p.G > ocean.G + 60 && p.B > Math.Min(250, ocean.B + 40)) white++;
                     if (p.A == 255 && Math.Abs(p.R - ocean.R) + Math.Abs(p.G - ocean.G) + Math.Abs(p.B - ocean.B) <= 12) tile++;
                 }
-            Assert.True(tile >= f.Width * f.Width / 6, $"{f.Width} px: only {tile} pixels in the colour");
+            Assert.True(tile >= f.Width * f.Width / 8, $"{f.Width} px: only {tile} pixels in the colour");
             Assert.True(white >= f.Width * f.Width / 60, $"{f.Width} px: only {white} white pixels");
         }
         // A second ask reuses the file.
@@ -160,6 +227,37 @@ public class IconPickerTests : IDisposable
         Assert.InRange((minY + maxY) / 2.0, 150, 162);
         Assert.InRange(Math.Max(maxX - minX, maxY - minY), 95, 135);
     });
+
+    /// <summary>Of the glyph's drawn pixels (alpha over 20), the share only partly covered (alpha 41 to 214).</summary>
+    private static double Soft(string name, int size)
+    {
+        Assert.True(FluentIcons.TryGet(name, out var icon));
+        using var b = FluentIcons.RenderPicture(icon, size);
+        int ink = 0, partial = 0;
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var a = b.GetPixel(x, y).A;
+                if (a > 20) ink++;
+                if (a is > 40 and < 215) partial++;
+            }
+        Assert.True(ink > size, $"{name} at {size} px is blank");
+        return (double)partial / ink;
+    }
+
+    [Fact]
+    public void SmallFrames_DrawTheirOwnDesign_OnWholePixels()
+    {
+        // FolderOpen has no 12 px design: its 24 frame is the 16 design at 16 px, on the pixel grid; Home's 16 frame is its
+        // 12 design at 12 px. Curves and diagonals always leave some soft pixels; a scaled or half-pixel glyph leaves most
+        // of them soft (0.75-0.95 measured before this).
+        Assert.False(Enum.IsDefined(typeof(SymbolRegular), "FolderOpen12"));
+        Assert.InRange(Soft("FolderOpen", 24), 0, 0.5);
+        Assert.InRange(Soft("Home", 16), 0, 0.5);
+        Assert.InRange(Soft("Home", 24), 0, 0.5);
+        // With no 12 or 10 design, the 16 frame is the 16 design scaled to 12 px: soft, but drawn.
+        Assert.InRange(Soft("FolderOpen", 16), 0, 1);
+    }
 
     [Fact]
     public void QuickPicks_AreUnchanged() => Sta.RunWpf(() =>
@@ -184,6 +282,8 @@ public class IconPickerTests : IDisposable
     public void Picker_TypeToFilter_ArrowsMove_EnterChooses() => Sta.RunWpf(() =>
     {
         var w = new IconPickerWindow();
+        var announced = new List<string>();
+        w.Announce = e => announced.Add(((System.Windows.Controls.TextBlock)e).Text);
         WpfHost.ShowModeless(w, Backdrop.None);
         try
         {
@@ -199,6 +299,12 @@ public class IconPickerTests : IDisposable
             Assert.Equal("Folder", w.SelectedForTest!.Name); // the best match is chosen, so Enter takes it
             Assert.Equal("Folder", w.NameForTest);
             Assert.EndsWith("icons match", w.CountForTest);
+            Assert.Equal([w.CountForTest], announced); // the new count is read out (a polite live region)
+            w.SearchForTest = "folder "; // the same count: not read again
+            Sta.DoEvents();
+            Assert.Single(announced);
+            w.SearchForTest = "folder";
+            Sta.DoEvents();
 
             // Down: into the grid; Right, Down: one on, one row down.
             MainShellTests.Press(Key.Down);
@@ -268,6 +374,24 @@ public class IconPickerTests : IDisposable
             // Virtualised: only what shows is made.
             var made = Enumerable.Range(0, FluentIcons.All.Count).Count(i => w.ListForTest.ItemContainerGenerator.ContainerFromIndex(i) != null);
             Assert.InRange(made, 1, 400);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void Windows_AreNeverTallerThanTheWorkArea() => Sta.RunWpf(() =>
+    {
+        // ClauderooWindow caps every window at its screen's work area (the picker's 560 didn't fit 1080p at 200 %).
+        var w = new IconPickerWindow { Height = 5000, MinHeight = 4000 };
+        WpfHost.ShowModeless(w, Backdrop.None);
+        try
+        {
+            Sta.DoEvents();
+            var handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            var work = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea.Height
+                       / System.Windows.Media.VisualTreeHelper.GetDpi(w).DpiScaleY;
+            Assert.True(w.ActualHeight <= work + 1, $"{w.ActualHeight} > {work}");
+            Assert.True(w.MaxHeight <= work + 1);
         }
         finally { w.Close(); }
     });

@@ -40,7 +40,11 @@ internal static class ShortcutIcons
     public static string FileName(string picture, string colour) =>
         (FluentIcons.IsKey(picture) ? "fluent-" + picture[FluentIcons.KeyPrefix.Length..] : picture) + $"-{colour}.ico";
 
-    /// <summary>The picture and colour a cached .ico's <see cref="FileName"/> stands for; false for any other file.</summary>
+    /// <summary>
+    /// The picture and colour a cached .ico's <see cref="FileName"/> stands for; false for any other file. The inverse of
+    /// FileName, kept so the stored form is proven unambiguous (tests) and so a later clean-up of unused cached icons can
+    /// tell which file is which; nothing in the app reads it today.
+    /// </summary>
     public static bool TryParseFileName(string fileName, out string picture, out string colour)
     {
         picture = colour = "";
