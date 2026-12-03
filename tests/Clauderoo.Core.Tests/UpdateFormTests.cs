@@ -231,6 +231,7 @@ public class UpdateFormTests
             WaitFor(() => form.StatusText.Contains("up to date"));
             Assert.Equal(2, calls);
             Assert.Equal(FieldMessage.Success, form.StatusState); // the check mark
+            Assert.Equal(System.Windows.Visibility.Collapsed, form.Detail.Visibility); // nothing to say: no empty band
             Assert.Equal(System.Windows.Visibility.Collapsed, form.Bar.Visibility);
             Assert.Equal(System.Windows.Visibility.Collapsed, form.TryAgain.Visibility);
             Assert.False(form.TryAgain.IsDefault);

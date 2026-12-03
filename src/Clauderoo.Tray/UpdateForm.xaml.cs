@@ -84,6 +84,7 @@ internal sealed partial class UpdateForm : ClauderooWindow
     {
         Status.Text = status;
         Detail.Text = detail;
+        Detail.Visibility = System.Windows.Visibility.Visible; // keeps its lines while running, so the window doesn't jump
         HeadingGlyph.Set(StatusGlyph, null);
         FieldMessage.Announce(Status);
     }
@@ -99,6 +100,7 @@ internal sealed partial class UpdateForm : ClauderooWindow
         Bar.IsIndeterminate = false;
         Bar.Value = ok ? 100 : 0;
         Bar.Visibility = System.Windows.Visibility.Collapsed;
+        if (detail.Length == 0) Detail.Visibility = System.Windows.Visibility.Collapsed; // no empty band under a bare heading
         Go.Visibility = System.Windows.Visibility.Collapsed;
         CloseButton.Content = "Close";
         CloseButton.IsEnabled = true;
