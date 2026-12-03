@@ -138,7 +138,8 @@ public class MainWindowPolishTests
             w.Open(null, "conversations");
             Sta.DoEvents();
             Assert.Equal("Pick one to continue, in any profile", w.Model.HeaderSubline); // A-21
-            Assert.Equal(Visibility.Visible, w.HeaderSub.Visibility);
+            Assert.Equal(Visibility.Collapsed, w.HeaderSub.Visibility); // the profile's mono line
+            Assert.Equal(Visibility.Visible, w.HeaderAppSub.Visibility); // an app page's sentence, in Caption
         }
         finally { w.Close(); }
     });
@@ -352,5 +353,121 @@ public class MainWindowPolishTests
             Assert.Contains(rows, t => System.Windows.Automation.AutomationProperties.GetName(t) == "Output styles");
         }
         finally { w.Content = null; w.Close(); }
+    });
+
+    // The name gets exactly the room the pills leave, the pills are whole, and nothing is stale.
+    static void AssertHeaderFits(MainWindow w)
+    {
+        Sta.DoEvents();
+        w.UpdateLayout();
+        Sta.DoEvents();
+        var row = Bounds(w.HeaderTitleRow, w);
+        foreach (var pill in WpfWindowTestUtil.Descendants<Border>(w.HeaderLabels).Where(b => b.IsVisible))
+        {
+            var r = Bounds(pill, w);
+            Assert.True(r.Right <= row.Right + 0.5, $"a pill ends at {r.Right}, past {row.Right}");
+        }
+        w.HeaderLabels.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var pills = w.HeaderLabels.DesiredSize.Width;
+        Assert.Equal(w.HeaderTitleRow.ActualWidth - pills, w.HeaderTitle.MaxWidth, tolerance: 0.5);
+        Assert.True(Bounds(w.HeaderTitle, w).Right <= row.Right - pills + 0.5);
+    }
+
+    [Fact]
+    public void Header_FollowsTheProfileShown_AndTheDefaultChanging_AtTheMinimumWidth() => Sta.RunWpf(() =>
+    {
+        // Review item 1: the name's room was worked out on resize only, so it went stale on another profile.
+        var (pm, home) = Make();
+        using var _h = home;
+        const string Long = "a-rather-long-profile-name";
+        pm.Add(Long);
+        pm.SetDefault(Long);
+        var w = Open(pm, 760, "work", "account"); // no pills
+        try
+        {
+            Assert.Empty(w.Model.Labels);
+            AssertHeaderFits(w);
+            w.Open(Long, "account");
+            Assert.Equal(["Default"], w.Model.Labels);
+            AssertHeaderFits(w);
+            Assert.True(w.HeaderLabels.IsVisible);
+
+            // The default moves away: the pill goes, Set as default comes back, and the name gets the new room.
+            pm.SetDefault("work"); // the default moves elsewhere (the tray, auto-switch)
+            w.RefreshList();
+            Assert.Empty(w.Model.Labels);
+            Assert.Equal(Visibility.Visible, w.DefaultButton.Visibility);
+            AssertHeaderFits(w);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void Header_CompactSetAsDefault_KeepsItsAccessKey() => Sta.RunWpf(() =>
+    {
+        // Review item 9: the star-only button still answers Alt+D.
+        var (pm, home) = Make();
+        using var _h = home;
+        var w = Open(pm, 760, "work", "account");
+        try
+        {
+            Assert.True(w.HeaderIsCompact);
+            var source = PresentationSource.FromVisual(w)!;
+            Assert.True(System.Windows.Input.AccessKeyManager.IsKeyRegistered(source, "D"));
+            System.Windows.Input.AccessKeyManager.ProcessKey(source, "D", false);
+            WpfWindowTestUtil.PumpUntil(() => pm.Config.DefaultProfile == "work");
+            Assert.Equal("work", pm.Config.DefaultProfile);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void Results_AreAnnounced_InTheFooter_AndInTheCommandBar() => Sta.RunWpf(() =>
+    {
+        // Review item 3: a result in the footer, and the command bar's "no match", are read out once.
+        var (pm, home) = Make();
+        using var _h = home;
+        var w = Open(pm, 960, "work", "account");
+        try
+        {
+            var said = new List<UIElement>();
+            w.Announce = said.Add;
+            var account = Assert.IsType<AccountPage>(w.Model.Page);
+            account.ResetStartDirButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Sta.DoEvents();
+            Assert.Equal([w.StatusText], said);
+
+            said.Clear();
+            w.OpenCommandBar();
+            w.CommandBarSearch.Text = "zzzz";
+            Sta.DoEvents();
+            Assert.Equal([w.CommandBarEmpty], said);
+            w.CommandBarSearch.Text = "zzzzz"; // a new "no match" line: read again
+            Sta.DoEvents();
+            Assert.Equal(2, said.Count);
+            w.CloseCommandBar();
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void Footer_ALongResult_IsCappedAtAboutThreeLines_WithTheWholeTextAsItsTooltip() => Sta.RunWpf(() =>
+    {
+        // Review item 4.
+        var (pm, home) = Make();
+        using var _h = home;
+        var w = Open(pm, 960, "work", "account");
+        try
+        {
+            var services = (ShellServices)typeof(MainWindow)
+                .GetField("_s", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(w)!;
+            var text = string.Join(Environment.NewLine, Enumerable.Range(1, 8).Select(i => $"Line {i}"));
+            services.ShowStatus!(w.Model.Page!, text, false, null);
+            Sta.DoEvents();
+            w.UpdateLayout();
+            Assert.True(w.StatusText.ActualHeight <= 60.5);
+            Assert.Equal(text, w.StatusText.ToolTip);
+        }
+        finally { w.Close(); }
     });
 }

@@ -8,9 +8,6 @@
              Focusable="False">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="PageStyles.xaml" />
-            </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVis" />
         </ResourceDictionary>
     </UserControl.Resources>
@@ -27,8 +24,11 @@
                                          Click="OnToggleClick"
                                          AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding How}">
                             <DockPanel>
+                                <!-- MinWidth: "Shared" and "Own" take one width, so the links and switches line up down the rows. -->
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Label}" Style="{StaticResource Caption}"
                                            VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="40" TextAlignment="Right" />
+                                <!-- 12 from the title column; -4 on the right undoes the link's own 4 px inset (LinkButton's
+                                     -4 margin, mirrored), so its text sits 12 from the label as the label does from the switch. -->
                                 <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Choose…"
                                         Click="OnChooseClick" VerticalAlignment="Center" Margin="12,0,-4,0"
                                         Visibility="{Binding CanChoose, Converter={StaticResource BoolToVis}}"

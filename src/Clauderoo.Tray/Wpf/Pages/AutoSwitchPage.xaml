@@ -7,43 +7,6 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:local="clr-namespace:Clauderoo.Tray"
              Focusable="False">
-    <UserControl.Resources>
-        <!-- An order row (B-24): flat inside the card, a hairline under each but the last; Hover under the pointer, Sel when
-             picked (Tag="Selected"; the last row drops its hairline in code), with the accent bar on its left in Light as the sidebar's rows. Focus is the check
-             box's ring. -->
-        <Style x:Key="OrderRow" TargetType="Border">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Bd}" />
-            <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="Padding" Value="{StaticResource ListRowPadding}" />
-            <Setter Property="SnapsToDevicePixels" Value="True" />
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource Hover}" />
-                </Trigger>
-                <Trigger Property="Tag" Value="Selected">
-                    <Setter Property="Background" Value="{DynamicResource Sel}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="OrderBar" TargetType="Border">
-            <Setter Property="Width" Value="3" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="Margin" Value="0,8" />
-            <Setter Property="CornerRadius" Value="{DynamicResource RadiusSmall}" />
-            <Setter Property="Background" Value="{DynamicResource Acc}" />
-            <Setter Property="Visibility" Value="Collapsed" />
-            <Style.Triggers>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Border}}" Value="Selected" />
-                        <Condition Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="False" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Visibility" Value="Visible" />
-                </MultiDataTrigger>
-            </Style.Triggers>
-        </Style>
-    </UserControl.Resources>
     <StackPanel>
         <TextBlock Text="Move the default to the next profile before you hit a limit" Style="{StaticResource PageIntro}" />
 
@@ -78,7 +41,8 @@
                     </Grid.ColumnDefinitions>
                     <!-- -12: the rows' text lines up with the card's title; their hover and selection reach into the padding. -->
                     <StackPanel x:Name="OrderPanel" AutomationProperties.Name="Order" Margin="-12,0,0,0" />
-                    <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Top">
+                    <!-- SpaceL from the list (set in code from the token). -->
+                    <StackPanel x:Name="MovePanel" Grid.Column="1" VerticalAlignment="Top">
                         <Button x:Name="UpButton" Style="{StaticResource SubtleButton}" Content="Move _up" MinWidth="88"
                                 Click="OnMoveUp" AutomationProperties.Name="Move up" />
                         <Button x:Name="DownButton" Style="{StaticResource SubtleButton}" Content="Move _down" MinWidth="88"

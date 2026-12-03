@@ -543,13 +543,22 @@ public class SettingsPageTests
         try
         {
             var first = (IInputElement)page.ThemeList.ItemContainerGenerator.ContainerFromIndex(page.ThemeList.SelectedIndex);
+            // The off-screen window must be the active one, or another test's window keeps the keyboard focus (the
+            // flake in a full run); the walk follows the window's own focused element, not the global keyboard focus.
+            for (var tries = 0; tries < 20 && !w.IsActive; tries++)
+            {
+                w.Activate();
+                Sta.DoEvents();
+            }
+            Assert.True(w.IsActive);
             MainShellTests.FocusIn(w, first);
             var order = new List<string> { "ThemeList" };
             for (var i = 0; i < 16; i++)
             {
-                ((UIElement)Keyboard.FocusedElement).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                var focused = (UIElement)FocusManager.GetFocusedElement(w)!;
+                focused.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
                 Sta.DoEvents();
-                order.Add(NameOf((DependencyObject)Keyboard.FocusedElement));
+                order.Add(NameOf((DependencyObject)FocusManager.GetFocusedElement(w)!));
             }
             Assert.Equal(["ThemeList", "HotkeyButton", "AutoStartToggle", "TerminalBox", "ShellBox", "UpdateChecksToggle",
                 "CheckNowButton", "ImportFileButton", "ImportLinkButton", "ExportEnvBox", "ExportWhichBox", "ExportButton",

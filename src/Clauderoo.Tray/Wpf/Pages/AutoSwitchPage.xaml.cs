@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Controls;
 using Clauderoo.Core;
 using ThemedMessage = Clauderoo.Tray.Themed.Message;
@@ -25,6 +26,7 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
         _s = services;
         _m = new AutoSwitchModel(new AutoSwitchSettings(), []);
         InitializeComponent();
+        MovePanel.Margin = new Thickness((double)FindResource("SpaceL"), 0, 0, 0);
         Unloaded += (_, _) => _s.ConfigChanged -= OnConfigChanged;
     }
 
@@ -195,7 +197,6 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
             avatar.Background = ProfileColors.Brush(name);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var title = new System.Windows.Controls.TextBlock { Text = name };
-            title.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "Strong");
             text.Children.Add(title);
             text.Children.Add(new System.Windows.Controls.TextBlock { Text = _m.Provider(name), Style = (Style)FindResource("Caption") });
             var box = new System.Windows.Controls.CheckBox
@@ -218,6 +219,10 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
             cell.Children.Add(bar);
             var row = new Border { Style = (Style)FindResource("OrderRow"), Child = cell };
             if (i == _m.Items.Count - 1) row.BorderThickness = new Thickness(0);
+            // The name takes the row's colour (OrderRow: Strong, or SelItemTx when picked, for high contrast), not the
+            // check box's own.
+            title.SetBinding(System.Windows.Controls.TextBlock.ForegroundProperty,
+                new System.Windows.Data.Binding { Path = new PropertyPath(TextElement.ForegroundProperty), Source = row });
             row.MouseLeftButtonDown += (_, _) => Select(index);
             OrderPanel.Children.Add(row);
             _rows.Add((row, box));

@@ -7,9 +7,6 @@
              Focusable="False">
     <UserControl.Resources>
         <ResourceDictionary>
-        <ResourceDictionary.MergedDictionaries>
-            <ResourceDictionary Source="PageStyles.xaml" />
-        </ResourceDictionary.MergedDictionaries>
         <Style x:Key="RowActions" TargetType="StackPanel">
             <Setter Property="DockPanel.Dock" Value="Right" />
             <Setter Property="Orientation" Value="Horizontal" />
@@ -156,6 +153,7 @@
              a narrow window. The tab order is the reading order: the option, the choice, then the button. -->
         <Border x:Name="ExportRow" Style="{StaticResource GroupRow}">
             <DockPanel>
+                <!-- At the top, on the title's line (2 down to its cap height); RowGlyph's 12 to the text. -->
                 <ui:SymbolIcon Symbol="ArrowUpload24" Style="{StaticResource RowGlyph}" VerticalAlignment="Top" Margin="0,2,12,0" />
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Export profiles" Style="{StaticResource RowTitle}" />
@@ -164,6 +162,7 @@
                     </CheckBox>
                     <TextBlock x:Name="ExportEnvNote" Style="{StaticResource RowNote}" />
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <!-- 230: wide enough for "All profiles (except home)" and its arrow without trimming. -->
                         <ComboBox x:Name="ExportWhichBox" Style="{StaticResource Choice}" Width="230"
                                   AutomationProperties.Name="Profiles to export" />
                         <Button x:Name="ExportButton" Style="{StaticResource SubtleButton}" Content="E_xport…" Margin="{StaticResource ButtonGap}"

@@ -65,7 +65,8 @@ internal sealed record SharingToggleRow(SharedItemStatus Status, string Profile)
     public string DisplayName => SharingText.DisplayName(Item);
 
     /// <summary>The note under the name: the folder or file it is (when the name is in words), then <see cref="Note"/>.</summary>
-    public string Detail => DisplayName == Item ? Note : $"{Item} · {Note}";
+    public string Detail =>
+        string.Equals(DisplayName, Item, StringComparison.OrdinalIgnoreCase) ? Note : $"{Item} · {Note}";
 
     /// <summary>The state, then what is left out or that the copy isn't updated.</summary>
     public string Note
