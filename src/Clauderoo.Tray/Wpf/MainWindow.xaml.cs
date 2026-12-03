@@ -626,8 +626,8 @@ internal partial class MainWindow : ClauderooWindow
         public string? AskName(string title, string prompt, string? initial, Func<string, string?> rule) =>
             InputDialog.Ask(title, prompt, new Owner(new WindowInteropHelper(w).Handle), initial, rule, InputDialog.ProfileNameHint, lowercase: true);
 
-        public bool Confirm(string text) =>
-            ThemedMessage.Show(w, text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        public bool Confirm(string? heading, string text, string verb) =>
+            ThemedMessage.Confirm(w, heading, text, verb, destructive: true);
 
         public void Inform(string text) =>
             ThemedMessage.Show(w, text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Information);

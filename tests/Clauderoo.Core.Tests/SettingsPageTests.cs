@@ -83,7 +83,7 @@ public class SettingsPageTests
             {
                 ShowInfo = (t, c) => Infos.Add((t, c)),
                 ShowError = Errors.Add,
-                AskYesNo = _ => throw new InvalidOperationException("not expected"),
+                AskUpdateExisting = (_, _) => throw new InvalidOperationException("not expected"),
                 PickImportFile = () => throw new InvalidOperationException("not expected"),
                 PickExportFile = (_, _) => throw new InvalidOperationException("not expected"),
                 ImportFromLinkDialog = _ => throw new InvalidOperationException("not expected"),
@@ -412,9 +412,9 @@ public class SettingsPageTests
         Assert.Equal(0, rig.ProfilesChanged);
 
         page.PickImportFile = () => file;
-        page.AskYesNo = q => { asked = q; return false; };
+        page.AskUpdateExisting = (heading, text) => { asked = heading + " " + text; return false; };
         Invoke(page.ImportFileButton);
-        Assert.Equal("Update profiles that already exist? Choose No to skip them.", asked);
+        Assert.Equal("Update profiles that already exist? Choose Skip to leave them as they are.", asked);
         Assert.Contains(pm.List(), p => p.Name == "client");
         Assert.Equal(1, rig.ProfilesChanged);
         var (text, caption) = Assert.Single(rig.Infos);

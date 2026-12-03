@@ -57,7 +57,7 @@ public class AccountPageTests
             {
                 ShowError = Errors.Add,
                 ShowInfo = (_, _) => { },
-                Confirm = q => { Confirms.Add(q); return ConfirmAnswer; },
+                Confirm = (heading, text) => { Confirms.Add(heading + Environment.NewLine + Environment.NewLine + text); return ConfirmAnswer; },
             };
             p.Load(profile);
             return p;

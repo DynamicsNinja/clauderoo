@@ -60,7 +60,7 @@ public class FoldersPageTests
             {
                 ShowError = Errors.Add,
                 PickFolder = title => { Asked.Add(title); return Picked; },
-                Confirm = text => { Asked.Add(text); return Answer; },
+                Confirm = (heading, text) => { Asked.Add(heading + Environment.NewLine + Environment.NewLine + text); return Answer; },
             };
             Page.Load(app ? null : profile);
         }
@@ -174,7 +174,7 @@ public class FoldersPageTests
         r.Answer = false;
         Click(r.Page.AddButton);
         var q = r.Asked.Last();
-        Assert.Equal($@"{App} uses work now.{Environment.NewLine}{Environment.NewLine}Use ci for it instead?", q);
+        Assert.Equal($@"Use ci for this folder instead?{Environment.NewLine}{Environment.NewLine}{App} uses work now.", q);
         Assert.Equal("work", pm.Config.Folders[App]); // No: nothing moved
         Assert.Equal(0, r.Changed);
         Assert.Equal("", r.Page.ResultText.Text);

@@ -41,7 +41,8 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         _s = services;
         _app = appPage;
         InitializeComponent();
-        Confirm = text => ThemedMessage.Show(Window.GetWindow(this), text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        // Taking a folder from another profile: the verb's button, Cancel on Enter.
+        Confirm = (heading, text) => ThemedMessage.Confirm(Window.GetWindow(this), heading, text, "_Use instead", destructive: true);
         ShowError = text => ThemedMessage.Show(Window.GetWindow(this), text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
         AskShortcut = DefaultAskShortcut;
         Unloaded += (_, _) =>
@@ -73,8 +74,8 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         return dlg.ShowDialog() == true ? dlg.FolderName : null;
     };
 
-    /// <summary>A Yes/No question; true for Yes.</summary>
-    internal Func<string, bool> Confirm { get; set; }
+    /// <summary>A question (heading, text) answered with a verb; true for the verb.</summary>
+    internal Func<string, string, bool> Confirm { get; set; }
 
     /// <summary>The desktop shortcut dialog (profile, initial folder): the created .lnk, and the two notes for the message.</summary>
     internal Func<string, string?, (string? Created, bool TaskAdded, bool IconFellBack)> AskShortcut { get; set; }
@@ -221,7 +222,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
             Result = $"{dir} already uses {name}.";
             return;
         }
-        if (other != null && !Confirm($"{dir} uses {other} now.{Environment.NewLine}{Environment.NewLine}Use {name} for it instead?")) return;
+        if (other != null && !Confirm($"Use {name} for this folder instead?", $"{dir} uses {other} now.")) return;
         _s.Write(() => _s.Pm.Map(name, dir));
         Rebuild(dir);
         Result = $"{dir} now uses {name}.";

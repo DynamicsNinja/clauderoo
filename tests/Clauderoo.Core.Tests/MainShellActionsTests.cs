@@ -161,6 +161,7 @@ public class MainShellActionsTests
         var nl = Environment.NewLine;
         Assert.Equal($"Remove profile 'work'?{nl}{nl}You can undo this here until you do something else, or restore it later from Removed….",
             Assert.Single(prompts.Confirms));
+        Assert.Equal("_Remove", Assert.Single(prompts.Verbs)); // the verb on the button, not Yes (Message.Confirm)
         Assert.True(pm.Config.Profiles.ContainsKey("work"));
 
         prompts.ConfirmAnswer = true;

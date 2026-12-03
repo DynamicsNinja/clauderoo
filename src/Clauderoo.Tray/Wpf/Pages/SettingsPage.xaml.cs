@@ -96,8 +96,8 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
     /// <summary>A failure.</summary>
     internal Action<string> ShowError { get; set; } = null!;
 
-    /// <summary>A Yes/No question; true for Yes.</summary>
-    internal Func<string, bool> AskYesNo { get; set; } = null!;
+    /// <summary>Import's question (heading, text): update the profiles that already exist? True to update them.</summary>
+    internal Func<string, string, bool> AskUpdateExisting { get; set; } = null!;
 
     /// <summary>The file to import; null when cancelled.</summary>
     internal Func<string?> PickImportFile { get; set; } = null!;
@@ -125,8 +125,9 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
     {
         ShowInfo = (text, caption) => ThemedMessage.Show(OwnerWindow(), text, caption, MessageBoxButton.OK, MessageBoxImage.Information);
         ShowError = text => ThemedMessage.Show(OwnerWindow(), text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
-        AskYesNo = text => ThemedMessage.Show(OwnerWindow(), text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Question)
-                           == MessageBoxResult.Yes;
+        // Overwriting profiles: Update is the verb, Skip (Cancel's place, and Enter) keeps them; either way the import runs.
+        AskUpdateExisting = (heading, text) => ThemedMessage.Confirm(OwnerWindow(), heading, text, "_Update them", destructive: true,
+                                                                       cancel: "_Skip them");
         PickImportFile = () =>
         {
             var dlg = new Microsoft.Win32.OpenFileDialog
@@ -357,7 +358,7 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
     {
         ClearResult();
         if (PickImportFile() is not { } file) return;
-        var force = AskYesNo("Update profiles that already exist? Choose No to skip them.");
+        var force = AskUpdateExisting("Update profiles that already exist?", "Choose Skip to leave them as they are.");
         var result = _s.Write(() => _s.Pm.ImportFile(file, force)); // changes the config: inside the write gate
         ShowImported(result);
     });

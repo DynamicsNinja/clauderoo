@@ -68,8 +68,11 @@ internal interface IShellPrompts
     /// <summary>A name (InputDialog): title, prompt, initial text, the rule. Null when cancelled.</summary>
     string? AskName(string title, string prompt, string? initial, Func<string, string?> rule);
 
-    /// <summary>A Yes/No question with a warning sign; true for Yes.</summary>
-    bool Confirm(string text);
+    /// <summary>
+    /// A destructive question answered with a verb (<c>Message.Confirm</c>): the heading, the text, and the verb's button
+    /// ("_Remove"), with Cancel taking Enter. True when the verb was chosen.
+    /// </summary>
+    bool Confirm(string? heading, string text, string verb);
 
     /// <summary>An OK message with an information sign.</summary>
     void Inform(string text);
@@ -542,7 +545,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         }
         catch (ClauderooException e) when (e.Message.Contains("--force"))
         {
-            if (!_prompts.Confirm(WithoutCli(e.Message) + Environment.NewLine + Environment.NewLine + "Rename anyway?")) return;
+            if (!_prompts.Confirm("Rename anyway?", WithoutCli(e.Message), "_Rename")) return;
             if (BlockIfRunning(oldName, "renamed")) return; // force skips Core's session check: check again
             report = _s.Write(() => _pm.Rename(oldName, newName, force: true));
         }
@@ -561,8 +564,8 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         ClearStatus();
         var name = info.Name;
         if (BlockIfRunning(name, "removed")) return;
-        if (!_prompts.Confirm($"Remove profile '{name}'?{Environment.NewLine}{Environment.NewLine}" +
-                              "You can undo this here until you do something else, or restore it later from Removed….")) return;
+        if (!_prompts.Confirm($"Remove profile '{name}'?",
+                              "You can undo this here until you do something else, or restore it later from Removed….", "_Remove")) return;
         _s.BeforeProfileMoves?.Invoke(name);
         try
         {
@@ -575,7 +578,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         }
         catch (ClauderooException e) when (e.Message.Contains("--force"))
         {
-            if (!_prompts.Confirm(WithoutCli(e.Message) + Environment.NewLine + Environment.NewLine + "Remove anyway?")) return;
+            if (!_prompts.Confirm("Remove anyway?", WithoutCli(e.Message), "_Remove")) return;
             if (BlockIfRunning(name, "removed")) return; // force skips Core's session check: check again
             _s.Write(() => _pm.Remove(name, force: true));
         }

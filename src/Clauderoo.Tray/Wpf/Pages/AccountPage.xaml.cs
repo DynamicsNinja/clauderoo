@@ -69,7 +69,7 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         _s = services;
         ShowInfo = (text, caption) => ThemedMessage.Show(Owner, text, caption, MessageBoxButton.OK, MessageBoxImage.Information);
         ShowError = text => ThemedMessage.Show(Owner, text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
-        Confirm = text => ThemedMessage.Show(Owner, text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        Confirm = (heading, text) => ThemedMessage.Confirm(Owner, heading, text, "_Delete", destructive: true);
         InitializeComponent();
         AlignCues();
         Loaded += (_, _) => AlignCues(); // the theme's padding, once the page is in the window
@@ -88,7 +88,7 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
     internal Action<string> ShowError { get; set; }
 
     /// <summary>A Yes/No question with a warning sign; true for Yes.</summary>
-    internal Func<string, bool> Confirm { get; set; }
+    internal Func<string, string, bool> Confirm { get; set; }
 
     /// <summary>Asks for a folder (title, initial folder); null when cancelled.</summary>
     internal Func<string, string?, string?> PickFolder { get; set; } = (title, initial) =>
@@ -391,10 +391,9 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         if (kind is not (Providers.ApiKey or Providers.Token)) return;
         var word = kind == Providers.Token ? "Claude token" : "API key";
         var inUse = _info?.Provider == kind;
-        var question = $"Delete the saved {word} for {name}?" + Environment.NewLine + Environment.NewLine +
-                       (inUse ? $"{name} uses it now: its sessions can't sign in until you paste a new one."
-                              : "You'll need to paste it again to use it.");
-        if (!Confirm(question)) return;
+        var detail = inUse ? $"{name} uses it now: its sessions can't sign in until you paste a new one."
+                           : "You'll need to paste it again to use it.";
+        if (!Confirm($"Delete the saved {word} for {name}?", detail)) return;
         ClearResult();
         _s.Write(() => _s.Pm.ForgetSecret(name, kind));
         if (kind == Providers.Token) _hasSavedToken = false; else _hasSavedKey = false;

@@ -45,7 +45,7 @@ internal sealed class FakePrompts : IShellPrompts
     public readonly Queue<string?> Names = new();
     public readonly List<(string Title, string Prompt, string? Initial, Func<string, string?> Rule)> NameAsks = [];
     public bool ConfirmAnswer = true;
-    public readonly List<string> Confirms = [];
+    public readonly List<string> Confirms = [], Verbs = [];
     public readonly List<string> Infos = [];
     public NewProfileResult? NewResult;
     public readonly List<IReadOnlyList<string>> NewAsks = [];
@@ -56,9 +56,11 @@ internal sealed class FakePrompts : IShellPrompts
         return Names.Count > 0 ? Names.Dequeue() : null;
     }
 
-    public bool Confirm(string text)
+    // Recorded as the box reads: the heading, a blank line, the text.
+    public bool Confirm(string? heading, string text, string verb)
     {
-        Confirms.Add(text);
+        Verbs.Add(verb);
+        Confirms.Add(heading == null ? text : heading + Environment.NewLine + Environment.NewLine + text);
         return ConfirmAnswer;
     }
 
