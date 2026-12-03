@@ -24,9 +24,56 @@ internal static class ThemeService
     private const string LightUri = "pack://application:,,,/clauderoow;component/Wpf/Themes/Light.xaml";
     private const string DarkUri = "pack://application:,,,/clauderoow;component/Wpf/Themes/Dark.xaml";
 
-    /// <summary>The token keys, all brushes. Each theme dictionary also has Radius, RadiusCorner and MonoFont.</summary>
+    /// <summary>
+    /// The colour token keys, all solid brushes. Each theme dictionary also has the state tokens (<see cref="StateBrushKeys"/>),
+    /// the edge brushes (<see cref="EdgeBrushKeys"/>) and the metrics (<see cref="MetricKeys"/>).
+    /// </summary>
     public static readonly string[] BrushKeys =
         ["Bg", "Surf", "Surf2", "Bd", "Bd2", "Tx", "Strong", "Sub", "Mute", "Acc", "AccTx", "Sel", "SelTx", "SelItemTx", "Track", "Ok", "Warn", "Bad"];
+
+    /// <summary>Interaction-state tokens, solid brushes: hover and pressed overlays and faces, and the focus ring.</summary>
+    public static readonly string[] StateBrushKeys =
+        ["Hover", "Pressed", "Surf2Hover", "Surf2Pressed", "AccHover", "AccPressed", "FocusRing"];
+
+    /// <summary>Control edges: a gradient with a darker bottom stroke in Light (Fluent's elevation), solid in Dark.</summary>
+    public static readonly string[] EdgeBrushKeys = ["CtlBd", "InputBd"];
+
+    /// <summary>Per-theme metrics: radii, control height and padding, type sizes, and the mono font.</summary>
+    public static readonly string[] MetricKeys =
+        ["Radius", "RadiusCorner", "RadiusCard", "RadiusControl", "RadiusSmall", "RadiusFocus", "RadiusFocusCard", "PillRadius",
+         "ControlHeight", "InputPadding", "PageTitleSize", "MonoSize", "MonoFont"];
+
+    /// <summary>
+    /// WPF-UI's resource keys for its text inputs and combos, mapped to our tokens (A-02, A-03, C-12): WPF-UI's own TextBox,
+    /// PasswordBox and ComboBox styles read these through DynamicResource, so every input in every window takes the
+    /// theme's surface, edge, text, padding, height and radius at once. Set in <see cref="Refresh"/> on the token
+    /// dictionary (merged after WPF-UI's, so these win), after high contrast has swapped the tokens for system colours.
+    /// </summary>
+    internal static readonly (string WpfUiKey, string Token)[] WpfUiAliases =
+    [
+        ("TextControlBackground", "Surf2"),
+        ("TextControlBackgroundPointerOver", "Surf2Hover"),
+        ("TextControlBackgroundFocused", "Surf2"),
+        ("TextControlElevationBorderBrush", "InputBd"),
+        ("TextControlFocusedBorderBrush", "Acc"),
+        ("TextControlForeground", "Tx"),
+        ("TextControlPlaceholderForeground", "Mute"),
+        ("TextControlButtonForeground", "Sub"),
+        ("ComboBoxBackground", "Surf2"),
+        ("ComboBoxBackgroundPointerOver", "Surf2Hover"),
+        ("ComboBoxBackgroundFocused", "Surf2"),
+        ("ComboBoxForeground", "Tx"),
+        ("ComboBoxItemForeground", "Tx"),
+        ("ComboBoxItemForegroundSelected", "Strong"),
+        ("ComboBoxDropDownBackground", "Surf2"),
+        ("ComboBoxDropDownBorderBrush", "Bd2"),
+        ("ComboBoxDropDownGlyphForeground", "Sub"),
+        ("ControlElevationBorderBrush", "CtlBd"),
+        ("ControlCornerRadius", "RadiusControl"),
+        ("TextControlThemePadding", "InputPadding"),
+        ("ComboBoxPadding", "InputPadding"),
+        ("TextControlThemeMinHeight", "ControlHeight"),
+    ];
 
     private static ResourceDictionary? _tokens; // the token dictionary currently merged into the application's resources
     private static bool _watching;
@@ -103,6 +150,7 @@ internal static class ThemeService
         var dark = ResolveDark();
         var tokens = LoadTokens(dark);
         if (highContrast) UseSystemColors(tokens);
+        foreach (var (wpfUiKey, token) in WpfUiAliases) tokens[wpfUiKey] = tokens[token];
 
         // WPF-UI's own controls first, then our tokens on top (later merged dictionaries win).
         ApplicationThemeManager.Apply(WpfUiTheme(), WindowBackdropType.None, updateAccent: false);
@@ -182,6 +230,17 @@ internal static class ThemeService
         tokens["Ok"] = text;
         tokens["Warn"] = text;
         tokens["Bad"] = text;
+        // States: no hover tint (the system scheme has none to spare); the accent states stay the highlight; the focus
+        // ring and the control edges are the text colour.
+        tokens["Hover"] = window;
+        tokens["Pressed"] = window;
+        tokens["Surf2Hover"] = window;
+        tokens["Surf2Pressed"] = window;
+        tokens["AccHover"] = SystemColors.HighlightBrush;
+        tokens["AccPressed"] = SystemColors.HighlightBrush;
+        tokens["FocusRing"] = text;
+        tokens["CtlBd"] = text;
+        tokens["InputBd"] = text;
     }
 
     private static bool IsDarkColor(Color c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B < 128;

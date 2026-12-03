@@ -19,7 +19,7 @@ public class WpfFoundationTests
     private static readonly Dictionary<string, string> LightTokens = new()
     {
         ["Bg"] = "#f3f3f3", ["Surf"] = "#fbfbfb", ["Surf2"] = "#ffffff", ["Bd"] = "#e5e5e5", ["Bd2"] = "#d0d0d0",
-        ["Tx"] = "#1b1b1f", ["Strong"] = "#1b1b1f", ["Sub"] = "#5c5c5c", ["Mute"] = "#8a8a8a", ["Acc"] = "#0067c0",
+        ["Tx"] = "#1b1b1f", ["Strong"] = "#1b1b1f", ["Sub"] = "#5c5c5c", ["Mute"] = "#6e6e6e", ["Acc"] = "#0067c0",
         ["AccTx"] = "#ffffff", ["Sel"] = "#e6e6e6", ["SelTx"] = "#5c5c5c", ["SelItemTx"] = "#1b1b1f", ["Track"] = "#e1e1e1", ["Ok"] = "#0f7b0f", ["Warn"] = "#9d5d00",
         ["Bad"] = "#c42b1c",
     };
@@ -27,8 +27,8 @@ public class WpfFoundationTests
     private static readonly Dictionary<string, string> DarkTokens = new()
     {
         ["Bg"] = "#0f1115", ["Surf"] = "#12151a", ["Surf2"] = "#171a20", ["Bd"] = "#1f232b", ["Bd2"] = "#2a2e37",
-        ["Tx"] = "#c9cdd5", ["Strong"] = "#ffffff", ["Sub"] = "#7b818c", ["Mute"] = "#5f6570", ["Acc"] = "#d9734a",
-        ["AccTx"] = "#14100d", ["Sel"] = "#1c2029", ["SelTx"] = "#7b818c", ["SelItemTx"] = "#ffffff", ["Track"] = "#1f232b", ["Ok"] = "#3fb950", ["Warn"] = "#d29922",
+        ["Tx"] = "#c9cdd5", ["Strong"] = "#ffffff", ["Sub"] = "#8b919c", ["Mute"] = "#80868f", ["Acc"] = "#d9734a",
+        ["AccTx"] = "#14100d", ["Sel"] = "#1c2029", ["SelTx"] = "#8b919c", ["SelItemTx"] = "#ffffff", ["Track"] = "#1f232b", ["Ok"] = "#3fb950", ["Warn"] = "#d29922",
         ["Bad"] = "#f85149",
     };
 
@@ -281,7 +281,8 @@ public class WpfFoundationTests
         try
         {
             var face = (WpfBorder)b.Template.FindName("Face", b);
-            Assert.Equal(BrushColor("Track"), Assert.IsType<SolidColorBrush>(face.Background).Color);
+            // As a disabled secondary (A-08): Surf2 with a Bd edge and Mute text, never heavier than an enabled one.
+            Assert.Equal(BrushColor("Surf2"), Assert.IsType<SolidColorBrush>(face.Background).Color);
             Assert.Equal(BrushColor("Mute"), Assert.IsType<SolidColorBrush>(b.Foreground).Color);
             Assert.Equal(1.0, face.Opacity);
 

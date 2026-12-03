@@ -1,31 +1,62 @@
 <!-- Dark (developer-tool style) theme tokens. Colours live only here, in the other theme file and in Styles.xaml.
-     Windows use them with {DynamicResource Key}, so a theme change recolours open windows. -->
+     Windows use them with {DynamicResource Key}, so a theme change recolours open windows. Both theme files define the
+     same keys (a test checks it); the design-system notes are at the top of Styles.xaml. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime">
 
     <SolidColorBrush x:Key="Bg" Color="#0f1115" /> <!-- window background -->
     <SolidColorBrush x:Key="Surf" Color="#12151a" /> <!-- cards and panels -->
-    <SolidColorBrush x:Key="Surf2" Color="#171a20" /> <!-- raised surfaces: inputs, tiles -->
+    <SolidColorBrush x:Key="Surf2" Color="#171a20" /> <!-- raised surfaces: inputs, tiles, secondary buttons -->
     <SolidColorBrush x:Key="Bd" Color="#1f232b" /> <!-- borders -->
-    <SolidColorBrush x:Key="Bd2" Color="#2a2e37" /> <!-- stronger borders, hover -->
+    <SolidColorBrush x:Key="Bd2" Color="#2a2e37" /> <!-- stronger borders; control edges (mockup .tc .btn/.inp) -->
     <SolidColorBrush x:Key="Tx" Color="#c9cdd5" /> <!-- body text -->
     <SolidColorBrush x:Key="Strong" Color="#ffffff" /> <!-- headings, names -->
-    <SolidColorBrush x:Key="Sub" Color="#7b818c" /> <!-- secondary text -->
-    <SolidColorBrush x:Key="Mute" Color="#5f6570" /> <!-- hints, disabled -->
+    <SolidColorBrush x:Key="Sub" Color="#8b919c" /> <!-- secondary text: 5.5:1 on Surf2, 5.2:1 on Sel -->
+    <SolidColorBrush x:Key="Mute" Color="#80868f" /> <!-- placeholders, disabled, tertiary text: 4.75:1 on Surf2 (AA) -->
     <SolidColorBrush x:Key="Acc" Color="#d9734a" /> <!-- accent -->
     <SolidColorBrush x:Key="AccTx" Color="#14100d" /> <!-- text on the accent -->
-    <SolidColorBrush x:Key="Sel" Color="#1c2029" /> <!-- selected and hover background -->
-    <SolidColorBrush x:Key="SelTx" Color="#7b818c" /> <!-- text on Sel: Sub, as on the mockup's label pills (high contrast: the highlight text) -->
+    <SolidColorBrush x:Key="Sel" Color="#1c2029" /> <!-- a selected row or tab -->
+    <SolidColorBrush x:Key="SelTx" Color="#8b919c" /> <!-- text on Sel: Sub, as on the mockup's label pills (high contrast: the highlight text) -->
     <SolidColorBrush x:Key="SelItemTx" Color="#ffffff" /> <!-- text on a selected list row: Strong (high contrast: the highlight text) -->
     <SolidColorBrush x:Key="Track" Color="#1f232b" /> <!-- usage-bar track -->
     <SolidColorBrush x:Key="Ok" Color="#3fb950" /> <!-- healthy -->
     <SolidColorBrush x:Key="Warn" Color="#d29922" /> <!-- near a limit -->
     <SolidColorBrush x:Key="Bad" Color="#f85149" /> <!-- error, over a limit -->
 
-    <!-- Corner radius of cards, tiles and buttons (a double; RadiusCorner is the same as a CornerRadius). -->
+    <!-- Interaction states. Hover and Pressed are translucent overlays (Fluent's subtle fills), so one token works on any
+         surface: Bg, Surf or Surf2. A selected row stays Sel; hover never uses Sel. -->
+    <SolidColorBrush x:Key="Hover" Color="#0FFFFFFF" /> <!-- a row, tab or flat button under the mouse -->
+    <SolidColorBrush x:Key="Pressed" Color="#0AFFFFFF" /> <!-- the same while pressed (lighter, as Fluent) -->
+    <SolidColorBrush x:Key="Surf2Hover" Color="#1e222a" /> <!-- a secondary button (Surf2 face) under the mouse -->
+    <SolidColorBrush x:Key="Surf2Pressed" Color="#1a1d24" /> <!-- the same while pressed -->
+    <SolidColorBrush x:Key="AccHover" Color="#e0825d" /> <!-- the primary button under the mouse -->
+    <SolidColorBrush x:Key="AccPressed" Color="#c4683f" /> <!-- the primary button while pressed -->
+    <SolidColorBrush x:Key="FocusRing" Color="#ffffff" /> <!-- the keyboard focus ring (FocusVisual in Styles.xaml) -->
+
+    <!-- Control edges: flat Bd2 in Dark (mockup .tc .btn and .tc .inp). CtlBd for buttons, InputBd for text inputs. -->
+    <SolidColorBrush x:Key="CtlBd" Color="#2a2e37" />
+    <SolidColorBrush x:Key="InputBd" Color="#2a2e37" />
+
+    <!-- Corner radii. Radius/RadiusCorner (= RadiusCard): cards, setting rows, tiles. RadiusControl: buttons, inputs, the
+         segmented control, list rows, tabs. RadiusSmall: key caps and chips. RadiusFocus: the focus ring (RadiusControl + 3,
+         as the ring sits 3 px outside). PillRadius: label pills (mockup .tc .lab: 5). -->
     <sys:Double x:Key="Radius">9</sys:Double>
     <CornerRadius x:Key="RadiusCorner">9</CornerRadius>
+    <CornerRadius x:Key="RadiusCard">9</CornerRadius>
+    <CornerRadius x:Key="RadiusControl">7</CornerRadius>
+    <CornerRadius x:Key="RadiusSmall">5</CornerRadius>
+    <CornerRadius x:Key="RadiusFocus">10</CornerRadius>
+    <CornerRadius x:Key="RadiusFocusCard">12</CornerRadius>
+    <CornerRadius x:Key="PillRadius">5</CornerRadius>
+
+    <!-- Control metrics: one height for buttons, text boxes, password boxes and combos (mockup .tc .btn/.inp: 30). -->
+    <sys:Double x:Key="ControlHeight">30</sys:Double>
+    <Thickness x:Key="InputPadding">10,4,10,5</Thickness>
+
+    <!-- Type: the page title, and mono text (Cascadia is optically a size larger than Segoe UI, so one step down). -->
+    <sys:Double x:Key="PageTitleSize">19</sys:Double>
+    <sys:Double x:Key="MonoSize">13</sys:Double>
 
     <!-- Dark shows numbers and paths in a monospaced font. -->
     <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>

@@ -113,7 +113,7 @@ public class WpfHighContrastTests
 
     [Theory]
     [InlineData(AppTheme.Light, "#5c5c5c")]
-    [InlineData(AppTheme.Dark, "#7b818c")]
+    [InlineData(AppTheme.Dark, "#8b919c")]
     public void SelTx_IsSub_OutsideHighContrast(AppTheme theme, string sub) => Sta.RunWpf(() =>
     {
         var saved = ThemeService.HighContrast;
