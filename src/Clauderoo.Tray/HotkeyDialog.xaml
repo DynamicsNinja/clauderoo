@@ -24,7 +24,7 @@
             <!-- A capture field, not a text input (C-18): no caret, an arrow cursor, the combination large and SemiBold; "Off"
                  in Mute while there is none. -->
             <TextBox x:Name="Box" Margin="0,12,0,0" IsReadOnly="True" IsReadOnlyCaretVisible="False" IsUndoEnabled="False"
-                     TextAlignment="Center" Cursor="Arrow" FontSize="16" FontWeight="SemiBold"
+                     TextAlignment="Center" Cursor="Arrow" FontSize="{StaticResource FontSizeLead}" FontWeight="SemiBold"
                      ContextMenu="{x:Null}" InputMethod.IsInputMethodEnabled="False"
                      FontFamily="{DynamicResource MonoFont}" AutomationProperties.Name="Press a new shortcut"
                      PreviewKeyDown="OnBoxPreviewKeyDown" />

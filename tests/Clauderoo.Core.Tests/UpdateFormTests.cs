@@ -246,4 +246,20 @@ public class UpdateFormTests
         var actions = (System.Windows.Controls.Panel)form.CloseButton.Parent;
         Assert.Equal([form.CloseButton, form.Go, form.TryAgain], actions.Children.Cast<object>());
     });
+
+    [Fact]
+    public void AfterTheAskFirstPrompt_AFailure_LeavesOnlyTryAgainAsTheDefault() => Sta.RunWpf(() =>
+    {
+        var form = Show(Server(() => Json("v99.0.0")), askFirst: true);
+        try
+        {
+            WaitFor(() => form.Go.Visibility == System.Windows.Visibility.Visible);
+            Assert.True(form.Go.IsDefault);
+            typeof(UpdateForm).GetMethod("Finish", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(form, ["The update failed.", "x", false]);
+            Assert.False(form.Go.IsDefault);
+            Assert.True(form.TryAgain.IsDefault);
+        }
+        finally { form.Close(); }
+    });
 }

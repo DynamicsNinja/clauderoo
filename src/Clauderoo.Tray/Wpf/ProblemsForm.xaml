@@ -50,8 +50,8 @@
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock x:Name="Mark" Text="{Binding Glyph}" Width="20" VerticalAlignment="Center"
-                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
+                                                <local:DecorativeGlyph x:Name="Mark" Text="{Binding Glyph}" Width="20" VerticalAlignment="Center"
+                                                           FontFamily="{StaticResource IconFont}" FontSize="{StaticResource FontSizeCaption}"
                                                            Foreground="{DynamicResource Warn}" />
                                                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
@@ -82,7 +82,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="EmptyGlyph" FontSize="16" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Margin="0,2,12,0"
+                        <local:DecorativeGlyph x:Name="EmptyGlyph" FontSize="{StaticResource IconSize}" FontFamily="{StaticResource IconFont}" Margin="0,2,12,0"
                                    VerticalAlignment="Top" />
                         <TextBlock x:Name="EmptyText" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Top" />
                     </Grid>

@@ -21,8 +21,9 @@
         </DockPanel>
         <StackPanel Style="{StaticResource DialogBody}">
             <DockPanel Margin="0,0,0,12" MinHeight="20">
-                <TextBlock x:Name="StatusGlyph" DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                           Margin="0,3,8,0" VerticalAlignment="Top" Visibility="Collapsed" AutomationProperties.Name="Status" />
+                <!-- A decorative glyph: the heading says it all, so screen readers skip it. -->
+                <local:DecorativeGlyph x:Name="StatusGlyph" DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}"
+                                       Margin="0,4,8,0" VerticalAlignment="Top" Visibility="Collapsed" />
                 <TextBlock x:Name="Status" TextWrapping="Wrap" Style="{StaticResource CardTitle}"
                            AutomationProperties.LiveSetting="Polite" />
             </DockPanel>

@@ -102,6 +102,7 @@ internal sealed partial class UpdateForm : ClauderooWindow
         Bar.Visibility = System.Windows.Visibility.Collapsed;
         if (detail.Length == 0) Detail.Visibility = System.Windows.Visibility.Collapsed; // no empty band under a bare heading
         Go.Visibility = System.Windows.Visibility.Collapsed;
+        Go.IsDefault = false; // after the ask-first prompt: only Try again (on a failure) takes Enter
         CloseButton.Content = "Close";
         CloseButton.IsEnabled = true;
         TryAgain.Visibility = ok ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;

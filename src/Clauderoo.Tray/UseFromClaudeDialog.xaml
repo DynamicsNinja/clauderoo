@@ -6,9 +6,7 @@
                  Title="Use clauderoo from Claude" Width="560" MinWidth="0" MinHeight="0" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
                  ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterOwner">
     <local:ClauderooWindow.Resources>
-        <!-- Code in both themes: Cascadia Mono, else Consolas (C-20). -->
-        <FontFamily x:Key="CodeFont">Cascadia Mono, Consolas</FontFamily>
-        <!-- The command as a code block (C-20): read-only and selectable, but no input chrome (no edge, no focus underline);
+        <!-- The command as a code block (C-20), in the shared CodeFont: read-only and selectable, but no input chrome (no edge, no focus underline);
              the block around it is the chrome. -->
         <Style x:Key="CodeBox" TargetType="TextBox">
             <Setter Property="FontFamily" Value="{StaticResource CodeFont}" />

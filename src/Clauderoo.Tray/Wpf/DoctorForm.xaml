@@ -28,8 +28,8 @@
                 <ui:ProgressRing x:Name="Running" DockPanel.Dock="Left" Width="16" Height="16" Margin="0,2,8,0" VerticalAlignment="Top"
                                  IsIndeterminate="True" Foreground="{DynamicResource Acc}" Visibility="Collapsed"
                                  AutomationProperties.Name="Checking" />
-                <TextBlock x:Name="StatusGlyph" DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                           Margin="0,3,8,0" VerticalAlignment="Top" Visibility="Collapsed" />
+                <local:DecorativeGlyph x:Name="StatusGlyph" DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}"
+                                       Margin="0,4,8,0" VerticalAlignment="Top" Visibility="Collapsed" />
                 <TextBlock x:Name="Status" TextWrapping="Wrap" Style="{StaticResource CardTitle}" AutomationProperties.LiveSetting="Polite" />
             </DockPanel>
             <!-- The list takes the height of its rows, up to what the window gives it, then scrolls. -->

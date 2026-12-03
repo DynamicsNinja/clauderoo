@@ -864,4 +864,15 @@
             </MultiDataTrigger>
         </Style.Triggers>
     </Style>
+
+    <!-- polish-C: sizes and fonts for the dialogs' glyphs and capture fields, on top of the type ramp. FontSizeLead: a
+         value read at a glance (the hotkey being recorded). IconSize / IconSizeLarge: a Segoe Fluent glyph beside a title
+         or a row (16), and a message box's state icon (24). IconFont: the icon font, with Windows 10's as the fallback.
+         CodeFont: code to copy and run (a command line), Cascadia Mono in both themes, unlike MonoFont, which is the UI
+         font in Light. -->
+    <sys:Double x:Key="FontSizeLead">16</sys:Double>
+    <sys:Double x:Key="IconSize">16</sys:Double>
+    <sys:Double x:Key="IconSizeLarge">24</sys:Double>
+    <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="CodeFont">Cascadia Mono, Consolas</FontFamily>
 </ResourceDictionary>

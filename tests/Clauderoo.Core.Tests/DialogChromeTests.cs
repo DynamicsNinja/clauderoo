@@ -142,4 +142,54 @@ public class DialogChromeTests : IDisposable
         }
         ThemeService.Apply(AppTheme.Light);
     });
+
+    [Fact]
+    public void IconFontGlyphs_AreDecorative_ScreenReadersSkipThem() => Sta.RunWpf(() =>
+    {
+        // Message box (its state icon), Update and Check this PC (the heading glyph), Recent messages (marks), New profile
+        // (the choice glyphs): their private-use characters must not reach UI Automation.
+        foreach (var (title, make) in Windows())
+        {
+            var w = make();
+            ShowOffScreen(w);
+            try
+            {
+                Sta.DoEvents();
+                foreach (var g in Find<DecorativeGlyph>(w))
+                {
+                    Assert.Null(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(g));
+                    Assert.Equal("", System.Windows.Automation.AutomationProperties.GetName(g));
+                }
+                // Every icon-font glyph the window's own content draws (not the inside of WPF-UI's or the shared styles'
+                // control templates) is a DecorativeGlyph, and no automation peer is named with a private-use character.
+                static bool IconText(string? t) => t is { Length: > 0 } && t.Any(c => c is >= '\uE000' and <= '\uF8FF');
+                static bool InWpfUi(DependencyObject d)
+                {
+                    for (var p = VisualTreeHelper.GetParent(d); p != null; p = VisualTreeHelper.GetParent(p))
+                        if (p.GetType().Namespace?.StartsWith("Wpf.Ui") == true) return true; // a WPF-UI control's own icon
+                    return false;
+                }
+                foreach (var t in Find<TextBlock>(w).Where(t => IconText(t.Text) && t.TemplatedParent is null or ContentPresenter && !InWpfUi(t)))
+                    Assert.True(t is DecorativeGlyph, $"{title}: '{t.Name}' is an icon glyph that screen readers would read");
+                foreach (var g in Find<DecorativeGlyph>(w))
+                    Assert.False(IconText(System.Windows.Automation.Peers.UIElementAutomationPeer.FromElement(g)?.GetName()));
+            }
+            finally { w.Close(); }
+        }
+        var m = new MessageWindow("t", "c", MessageBoxButton.OK, MessageBoxImage.Warning, MessageBoxResult.None);
+        Assert.IsType<DecorativeGlyph>(m.IconGlyph);
+    });
+
+    [Fact]
+    public void GlyphsAndCode_UseTheSharedSizesAndFonts() => Sta.RunWpf(() =>
+    {
+        var m = new MessageWindow("t", "c", MessageBoxButton.OK, MessageBoxImage.Warning, MessageBoxResult.None);
+        Assert.Equal((double)m.FindResource("IconSizeLarge"), m.IconGlyph.FontSize);
+        Assert.Same(m.FindResource("IconFont"), m.IconGlyph.FontFamily);
+        var u = new UseFromClaudeDialog("cmd", _ => true);
+        Assert.Same(u.FindResource("CodeFont"), u.Command.FontFamily);
+        Assert.Equal("Cascadia Mono, Consolas", ((System.Windows.Media.FontFamily)u.FindResource("CodeFont")).Source);
+        Assert.Equal(16, (double)u.FindResource("FontSizeLead"));
+        Assert.Equal(16, (double)u.FindResource("IconSize"));
+    });
 }
