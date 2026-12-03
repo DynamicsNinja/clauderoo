@@ -159,7 +159,7 @@ public class MainShellActionsTests
         prompts.ConfirmAnswer = false;
         m.Remove();
         var nl = Environment.NewLine;
-        Assert.Equal($"Remove profile 'work'?{nl}{nl}You can undo this here until you do something else, or restore it later from Removed….",
+        Assert.Equal($"Remove profile “work”?{nl}{nl}You can undo this here until you do something else, or restore it later in Settings › Restore removed profiles.",
             Assert.Single(prompts.Confirms));
         Assert.Equal("_Remove", Assert.Single(prompts.Verbs)); // the verb on the button, not Yes (Message.Confirm)
         Assert.True(pm.Config.Profiles.ContainsKey("work"));
@@ -332,7 +332,7 @@ public class MainShellActionsTests
             Assert.Equal("Rename profile", Assert.Single(prompts.NameAsks).Title);
             prompts.ConfirmAnswer = false;
             Press(Key.Delete);
-            Assert.StartsWith("Remove profile 'work'?", Assert.Single(prompts.Confirms));
+            Assert.StartsWith("Remove profile “work”?", Assert.Single(prompts.Confirms));
         }
         finally { w.Close(); }
     });
@@ -603,7 +603,7 @@ public class MainShellActionsTests
             Assert.True(row.IsRunning);
             Assert.Same(tabs, w.Model.Tabs);               // no tab counts worked out again
             Assert.Same(w.Model.Profiles, w.ProfileList.ItemsSource);
-            Assert.Same(container, Keyboard.FocusedElement);
+            Assert.Same(container, WpfWindowTestUtil.FocusedIn(w));
         }
         finally { w.Close(); }
     });

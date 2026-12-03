@@ -123,16 +123,21 @@ public class WpfHighContrastTests
             ThemeService.Apply(theme);
             object Res(string key) => WpfApplication.Current.FindResource(key);
             Assert.Same(SystemColors.HighlightBrush, Res("Hover"));
-            Assert.Same(SystemColors.ControlDarkBrush, Res("Pressed"));
             Assert.Same(SystemColors.HighlightBrush, Res("Surf2Hover"));
-            Assert.Same(SystemColors.ControlDarkBrush, Res("Surf2Pressed"));
+            // Pressed carries HighlightText too: the dark control colour where that reads (4.5:1), else the highlight.
+            var darkReads = ThemeService.Contrast(SystemColors.HighlightTextColor, SystemColors.ControlDarkColor) >= 4.5;
+            var pressed = darkReads ? SystemColors.ControlDarkBrush : SystemColors.HighlightBrush;
+            Assert.Same(pressed, Res("Pressed"));
+            Assert.Same(pressed, Res("Surf2Pressed"));
             Assert.Same(SystemColors.HotTrackBrush, Res("AccHover"));
             Assert.Same(SystemColors.WindowTextBrush, Res("AccPressed"));
             // Feedback: hover differs from the surface it is on, and the accent states from the accent and each other.
             Color Of(string key) => Assert.IsType<SolidColorBrush>(Res(key)).Color;
             Assert.NotEqual(Of("Surf"), Of("Hover"));
             Assert.NotEqual(Of("Surf2"), Of("Surf2Hover"));
-            Assert.NotEqual(Of("Hover"), Of("Pressed"));
+            if (darkReads) Assert.NotEqual(Of("Hover"), Of("Pressed"));
+            Assert.True(ThemeService.Contrast(SystemColors.HighlightTextColor, Of("Pressed")) >= 4.5
+                        || Of("Pressed") == SystemColors.HighlightColor, "HighlightText reads on Pressed");
             Assert.NotEqual(Of("Acc"), Of("AccHover"));
             Assert.NotEqual(Of("Acc"), Of("AccPressed"));
             Assert.NotEqual(Of("AccHover"), Of("AccPressed"));
@@ -214,6 +219,35 @@ public class WpfHighContrastTests
         Assert.True(found.Count >= 15, $"the scan found only {found.Count} hover triggers");
         Assert.Empty(bad);
     }
+
+    [Theory]
+    [InlineData(AppTheme.Light)]
+    [InlineData(AppTheme.Dark)]
+    public void WpfUiPointerOverAliases_NeverPutTheHighlightUnderUnchangedText(AppTheme theme) => Sta.RunWpf(() =>
+    {
+        // WPF-UI's own hover faces (our aliases): WPF-UI doesn't change its text on them, so in high contrast none may be
+        // the highlight unless its text alias is the highlight text.
+        var saved = ThemeService.HighContrast;
+        try
+        {
+            ThemeService.HighContrast = () => true;
+            ThemeService.Apply(theme);
+            object Res(string key) => WpfApplication.Current.FindResource(key);
+            var hovers = ThemeService.WpfUiAliases.Where(a => a.WpfUiKey.EndsWith("PointerOver")).ToList();
+            Assert.NotEmpty(hovers);
+            foreach (var (key, _) in hovers)
+            {
+                var text = key.Replace("Background", "Foreground");
+                var textIsHighlight = ThemeService.WpfUiAliases.Any(a => a.WpfUiKey == text) && ReferenceEquals(Res(text), SystemColors.HighlightTextBrush);
+                Assert.True(!ReferenceEquals(Res(key), SystemColors.HighlightBrush) || textIsHighlight, $"{key} is the highlight under unchanged text");
+            }
+        }
+        finally
+        {
+            ThemeService.HighContrast = saved;
+            ThemeService.Refresh();
+        }
+    });
 
     [Theory]
     [InlineData(AppTheme.Light)]

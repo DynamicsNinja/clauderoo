@@ -36,6 +36,47 @@ public class RemovedProfilesTests
         public void Dispose() => Home.Dispose();
     }
 
+    // ---------- a locked folder: Remove and Restore retry the move ----------
+
+    [Fact]
+    public void RemoveAndRestore_RetryAMoveThatFailsTwice_ThenSucceed()
+    {
+        // Antivirus or the indexer can hold a just-written file (.clauderoo-entry.json) for a moment: the move is tried
+        // again, after 50 then 75 ms, instead of failing the remove or the restore.
+        using var r = new Rig();
+        var waits = new List<int>();
+        r.Pm.RetryDelay = waits.Add;
+        var failures = 0;
+        r.Pm.MoveDirectory = (from, to) =>
+        {
+            if (failures++ % 3 < 2) throw new IOException("The process cannot access the file because it is being used.");
+            Directory.Move(from, to);
+        };
+        r.AddAndRemove("work", T0);
+        Assert.False(Directory.Exists(r.Paths.ProfileDir("work")));
+        Assert.True(Directory.Exists(r.Copy("work", T0)));
+        Assert.Equal([50, 75], waits);
+
+        waits.Clear();
+        r.Pm.Restore("work");
+        Assert.True(File.Exists(Path.Combine(r.Paths.ProfileDir("work"), "marker.txt")));
+        Assert.Equal([50, 75], waits);
+    }
+
+    [Fact]
+    public void Restore_AMoveThatKeepsFailing_GivesUpAfterFiveTries_WithTheReason()
+    {
+        using var r = new Rig();
+        r.AddAndRemove("work", T0);
+        var tries = 0;
+        r.Pm.RetryDelay = _ => { };
+        r.Pm.MoveDirectory = (_, _) => { tries++; throw new UnauthorizedAccessException("Access is denied."); };
+        var e = Assert.Throws<ClauderooException>(() => r.Pm.Restore("work"));
+        Assert.Contains("Access is denied.", e.Message);
+        Assert.Equal(5, tries);
+        Assert.True(Directory.Exists(r.Copy("work", T0))); // still where it was
+    }
+
     // ---------- SafeTree: the one real delete never follows a junction ----------
 
     [Fact]

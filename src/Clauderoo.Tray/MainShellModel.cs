@@ -565,8 +565,9 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         ClearStatus();
         var name = info.Name;
         if (BlockIfRunning(name, "removed")) return;
-        if (!_prompts.Confirm($"Remove profile '{name}'?",
-                              "You can undo this here until you do something else, or restore it later from Removed….", "_Remove")) return;
+        if (!_prompts.Confirm($"Remove profile “{name}”?",
+                              "You can undo this here until you do something else, or restore it later in Settings › Restore removed profiles.",
+                              "_Remove")) return;
         _s.BeforeProfileMoves?.Invoke(name);
         try
         {

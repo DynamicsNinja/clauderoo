@@ -136,7 +136,7 @@ public partial class ProfileManager
                 // folder (e.g. PowerShell 5.1 Remove-Item -Recurse) can follow them into home.
                 RemoveNestedLinks(dir);
                 Directory.CreateDirectory(paths.RemovedDir);
-                Directory.Move(dir, moved);
+                MoveFolder(dir, moved);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -157,7 +157,7 @@ public partial class ProfileManager
                 BeforeIsolatedMove?.Invoke();
                 RemoveNestedLinks(isoDir);
                 Directory.CreateDirectory(paths.RemovedDir);
-                Directory.Move(isoDir, Path.Combine(paths.RemovedDir, $"{name}-{stamp}-isolated"));
+                MoveFolder(isoDir, Path.Combine(paths.RemovedDir, $"{name}-{stamp}-isolated"));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

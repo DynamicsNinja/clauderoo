@@ -717,6 +717,7 @@ public class MainShellTests
             Usage = usage,
             Gate = gate,
             RunCli = runCli ?? (_ => (0, "")),
+            Checks = new SetupChecks(), // its own, not the process's shared one, so tests don't see each other's checks
         };
         return new MainWindow(services, prompts ?? new FakePrompts(), tab: tab);
     }

@@ -179,7 +179,7 @@ public class CommandBarTests
             MainShellTests.Binding(w, Key.K, ModifierKeys.Control).Command.Execute(null);
             Sta.DoEvents();
             Assert.True(w.IsCommandBarOpen);
-            Assert.True(MainWindow.IsInside(Keyboard.FocusedElement as DependencyObject, w.CommandBarSearch));
+            Assert.True(MainWindow.IsInside(WpfWindowTestUtil.FocusedIn(w) as DependencyObject, w.CommandBarSearch));
 
             // Arrows from the search box, and from the results list.
             MainShellTests.Press(Key.Down);
@@ -208,7 +208,7 @@ public class CommandBarTests
             // Esc, from anywhere in it: closed, and the focus is back on the list.
             MainShellTests.Press(Key.Escape);
             Assert.False(w.IsCommandBarOpen);
-            Assert.Same(row, Keyboard.FocusedElement);
+            Assert.Same(row, WpfWindowTestUtil.FocusedIn(w));
 
             // Enter runs the command picked, and only it (not the window's Enter as well).
             w.OpenCommandBar();

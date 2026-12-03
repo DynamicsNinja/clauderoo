@@ -345,8 +345,10 @@ static class Renderer
             ("import-link", () => new ImportLinkWindow((_, _, _) => Task.FromResult(""), (_, _) => throw new InvalidOperationException("not here"),
                 (_, _) => throw new InvalidOperationException("not here"))),
             ("use-from-claude", () => new UseFromClaudeDialog("claude mcp add clauderoo -- clauderoo mcp", _ => true)),
-            ("message", () => new MessageWindow("Remove profile 'work'?", "clauderoo", System.Windows.MessageBoxButton.YesNo,
-                System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No)),
+            // The destructive confirmation every Remove uses now (Message.Confirm(…, "_Remove", destructive: true)).
+            ("message", () => new MessageWindow("Remove profile “work”?",
+                "You can undo this here until you do something else, or restore it later in Settings › Restore removed profiles.",
+                MessageWindow.AppCaption, "_Remove", "Cancel", true, System.Windows.MessageBoxImage.Warning)),
             ("exclusion-picker", () => ExclusionPicker.CreateForTest("skills", ["a", "b", "c"], ["b"])),
             // More icons… (the shortcut dialog's picker): every icon, and a search.
             ("icon-picker", () => new IconPickerWindow()),

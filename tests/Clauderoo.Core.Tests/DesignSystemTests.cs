@@ -82,7 +82,9 @@ public class DesignSystemTests
             foreach (var key in ThemeService.MetricKeys) Assert.NotNull(Res(key));
             Assert.Equal(theme == AppTheme.Dark ? 30.0 : 32.0, (double)Res("ControlHeight"));
             // WPF-UI's input keys are our tokens, so every TextBox, PasswordBox and ComboBox follows the theme (A-03, C-12).
-            foreach (var (wpfUiKey, token) in ThemeService.WpfUiAliases) Assert.Same(Res(token), Res(wpfUiKey));
+            // In high contrast the inputs' hover faces stay Surf2 (WPF-UI keeps their text: it couldn't read on the highlight).
+            foreach (var (wpfUiKey, token) in ThemeService.WpfUiAliases)
+                Assert.Same(Res(highContrast && ThemeService.InputPointerOverKeys.Contains(wpfUiKey) ? "Surf2" : token), Res(wpfUiKey));
         }
         finally { Reset(saved); }
     });

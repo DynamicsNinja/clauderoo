@@ -65,6 +65,9 @@ internal static class ThemeService
         ("HoverBad", "Bad"),
     ];
 
+    /// <summary>The WPF-UI hover faces of inputs, whose text WPF-UI doesn't change on hover (see Apply).</summary>
+    internal static readonly string[] InputPointerOverKeys = ["TextControlBackgroundPointerOver", "ComboBoxBackgroundPointerOver"];
+
     internal static readonly (string WpfUiKey, string Token)[] WpfUiAliases =
     [
         ("TextControlBackground", "Surf2"),
@@ -180,6 +183,9 @@ internal static class ThemeService
         if (highContrast) UseSystemColors(tokens);
         foreach (var (key, token) in HoverTextTokens) tokens[key] = highContrast ? SystemColors.HighlightTextBrush : tokens[token];
         foreach (var (wpfUiKey, token) in WpfUiAliases) tokens[wpfUiKey] = tokens[token];
+        // WPF-UI's inputs keep their text colour under the pointer, so in high contrast their hover face can't be the
+        // highlight (Surf2Hover there): it stays the input's own face, and the pointer shows in the edge.
+        if (highContrast) foreach (var key in InputPointerOverKeys) tokens[key] = tokens["Surf2"];
 
         // WPF-UI's own controls first, then our tokens on top (later merged dictionaries win).
         ApplicationThemeManager.Apply(WpfUiTheme(), WindowBackdropType.None, updateAccent: false);
@@ -265,14 +271,31 @@ internal static class ThemeService
         // hot-track colour on hover and the window-text colour on press, both distinct from the highlight and readable
         // under HighlightText. The focus ring and the control edges are the text colour.
         tokens["Hover"] = SystemColors.HighlightBrush;
-        tokens["Pressed"] = SystemColors.ControlDarkBrush;
+        // Pressed puts HighlightText on it too: the dark control colour where that text reads on it (4.5:1), else the
+        // highlight, as hover (the theme guarantees HighlightText on Highlight).
+        var pressed = Contrast(SystemColors.HighlightTextColor, SystemColors.ControlDarkColor) >= 4.5
+            ? SystemColors.ControlDarkBrush : SystemColors.HighlightBrush;
+        tokens["Pressed"] = pressed;
         tokens["Surf2Hover"] = SystemColors.HighlightBrush;
-        tokens["Surf2Pressed"] = SystemColors.ControlDarkBrush;
+        tokens["Surf2Pressed"] = pressed;
         tokens["AccHover"] = SystemColors.HotTrackBrush;
         tokens["AccPressed"] = text;
         tokens["FocusRing"] = text;
         tokens["CtlBd"] = text;
         tokens["InputBd"] = text;
+    }
+
+    /// <summary>The WCAG 2 contrast ratio of two opaque colours.</summary>
+    internal static double Contrast(Color a, Color b)
+    {
+        static double Lin(byte c)
+        {
+            var v = c / 255.0;
+            return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        }
+        static double L(Color c) => 0.2126 * Lin(c.R) + 0.7152 * Lin(c.G) + 0.0722 * Lin(c.B);
+        var (hi, lo) = (Math.Max(L(a), L(b)), Math.Min(L(a), L(b)));
+        return (hi + 0.05) / (lo + 0.05);
     }
 
     private static bool IsDarkColor(Color c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B < 128;

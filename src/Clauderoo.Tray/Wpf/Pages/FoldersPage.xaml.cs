@@ -41,8 +41,9 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         _s = services;
         _app = appPage;
         InitializeComponent();
-        // Taking a folder from another profile: the verb's button, Cancel on Enter.
-        Confirm = (heading, text) => ThemedMessage.Confirm(Window.GetWindow(this), heading, text, "_Use instead", destructive: true);
+        // Taking a folder from another profile: the verb's button. Reversible (map it back), so a question, not a warning.
+        Confirm = (heading, text) => ThemedMessage.Confirm(Window.GetWindow(this), heading, text, "_Use instead", destructive: false,
+            icon: MessageBoxImage.Question);
         ShowError = text => ThemedMessage.Show(Window.GetWindow(this), text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
         AskShortcut = DefaultAskShortcut;
         // Hosted by the shell (it takes the page's results), the page sits inside the shell's scroll gutter (B-14), which
@@ -321,8 +322,8 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     {
         var created = ShortcutDialog.Ask(Owner(), profile, initial,
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), _s.Pm.Paths,
-            (owner, path) => ThemedMessage.Show(owner, $"{Path.GetFileName(path)} is already on your desktop. Replace it?", "clauderoo",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes,
+            (owner, path) => ThemedMessage.Confirm(owner, "Replace the shortcut?", $"{Path.GetFileName(path)} is already on your desktop.",
+                "_Replace", destructive: true),
             DesktopShortcut.TrayExe, () => EditorLaunch.Resolve(EditorLaunch.VsCode),
             dir => Launcher.TerminalFolderProblem(_s.Pm.Config, dir),
             VsCodeTasks.Ensure,
