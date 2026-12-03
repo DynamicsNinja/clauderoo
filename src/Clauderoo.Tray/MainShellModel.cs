@@ -105,6 +105,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
     private bool _saved;        // the profile shown was saved here: the restart note may apply
     private string? _undoName;  // removed profile the result line offers to restore
     private Action? _statusLink;
+    private object? _statusOwner; // the page whose result the line shows (B-21); null: the shell's own
 
     /// <param name="ask">Asks "Save changes to x?" (the window shows a message box).</param>
     /// <param name="prompts">The actions' dialogs; null: the actions that need one do nothing.</param>
@@ -121,6 +122,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         _app = app ?? (k => ShellPages.AppPage(k)());
         if (_s.Usage != null) _s.Usage.Changed += OnUsageChanged;
         _s.PageSaved = MarkSaved;
+        _s.ShowStatus = ShowPageStatus;
         RefreshRunning = () =>
         {
             IReadOnlyList<RunningSession>? now;
@@ -206,8 +208,14 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         _ => null,
     };
 
-    /// <summary>Save and Revert show while the page has unsaved edits.</summary>
+    /// <summary>Save and Revert are enabled (and, on a page without a footer save, shown) while the page has unsaved edits.</summary>
     public bool SaveRevertVisible => Page?.IsDirty == true;
+
+    /// <summary>
+    /// Revert and Save keep their place in the footer: on a page that saves through it (disabled while clean, B-26),
+    /// or while any page has edits.
+    /// </summary>
+    public bool SaveRevertShown => Page?.HasFooterSave == true || SaveRevertVisible;
 
     /// <summary>The result line: what the last action did.</summary>
     public string Status { get; private set; } = "";
@@ -706,12 +714,14 @@ internal sealed class MainShellModel : INotifyPropertyChanged
 
     private void SetPage(IShellPage? page)
     {
+        // A page's result goes with it, as its own line did (B-21).
+        if (_statusOwner != null && !ReferenceEquals(_statusOwner, page)) SetStatus("");
         if (Page != null) Page.DirtyChanged -= OnDirtyChanged;
         Page = page;
         if (Page != null) Page.DirtyChanged += OnDirtyChanged;
     }
 
-    private void OnDirtyChanged() => Raise(nameof(SaveRevertVisible), nameof(WindowTitle));
+    private void OnDirtyChanged() => Raise(nameof(SaveRevertVisible), nameof(SaveRevertShown), nameof(WindowTitle));
 
     private static string TabFor(ProfileInfo info, string? want) =>
         want != null && TabsFor(info, null).Any(t => t.Key == want) ? want : "account";
@@ -809,8 +819,22 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         _saved = false;
     }
 
+    // A page's result (ShellServices.ShowStatus): shown as the shell's own; a page's clear only clears its own result.
+    private void ShowPageStatus(object page, string text, bool problems, Action? link)
+    {
+        if (!ReferenceEquals(page, Page)) return; // a page that's no longer shown
+        if (text.Length == 0)
+        {
+            if (ReferenceEquals(_statusOwner, page)) SetStatus("");
+            return;
+        }
+        SetStatus(text, problems, link != null ? "Open Problems…" : "", link);
+        _statusOwner = page;
+    }
+
     private void SetStatus(string text, bool problems = false, string link = "", Action? run = null)
     {
+        _statusOwner = null;
         Status = text;
         StatusHasProblems = problems;
         StatusLink = link;

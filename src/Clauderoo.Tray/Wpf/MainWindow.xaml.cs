@@ -77,6 +77,7 @@ internal partial class MainWindow : ClauderooWindow
             _ = _bar.RefreshFolders();
             _folderCheckTimer.Start();
         };
+        LayoutUpdated += (_, _) => AlignCommandBarButton();
         Closing += OnClosing;
         Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(OnEndSession);
@@ -159,8 +160,67 @@ internal partial class MainWindow : ClauderooWindow
             Dispatcher.BeginInvoke(() => OnModelChanged(sender, e));
             return;
         }
-        if (e.PropertyName is "" or null) SyncLists();
+        if (e.PropertyName is "" or null)
+        {
+            SyncLists();
+            // A new page opens at its top, never part-way down where the last one was scrolled (B-20).
+            if (!ReferenceEquals(_shownPage, Model.Page))
+            {
+                _shownPage = Model.Page;
+                PageScroller.ScrollToHome();
+            }
+        }
     }
+
+    private IShellPage? _shownPage;
+
+    // ---------- the header in a narrow window (B-18) ----------
+
+    /// <summary>Below this header width, Set as default shows its star only (its name is the tooltip).</summary>
+    internal const double CompactHeaderWidth = 560;
+
+    internal bool HeaderIsCompact { get; private set; }
+
+    private void OnHeaderSize(object sender, SizeChangedEventArgs e) => FitHeader();
+
+    // The name trims before the pills: it gets what the pills leave. Narrow: Set as default loses its words, not its
+    // access key (the label stays in the tree at no width).
+    private void FitHeader()
+    {
+        var compact = HeaderPanel.ActualWidth > 0 && HeaderPanel.ActualWidth < CompactHeaderWidth;
+        if (compact != HeaderIsCompact)
+        {
+            HeaderIsCompact = compact;
+            DefaultLabel.MaxWidth = compact ? 0 : double.PositiveInfinity;
+            DefaultIcon.Margin = compact ? new Thickness(0) : new Thickness(0, 0, 6, 0);
+            DefaultButton.Padding = compact ? new Thickness(0) : new Thickness(12, 0, 12, 0);
+            DefaultButton.Width = compact ? DefaultButton.MinHeight : double.NaN;
+        }
+        HeaderLabels.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var room = HeaderTitleRow.ActualWidth - HeaderLabels.DesiredSize.Width;
+        HeaderTitle.MaxWidth = room > 0 ? room : 0;
+    }
+
+    // ---------- the title bar's search, on the main column (B-25) ----------
+
+    // The Ctrl+K button starts where the page's content starts (the sidebar's width plus the page margin), as wide as
+    // fits up to 400; the title bar puts its centre content after the app's name, so the offset is worked out here.
+    internal const double CommandBarMaxWidth = 400;
+
+    internal void AlignCommandBarButton()
+    {
+        if (VisualTreeHelper.GetParent(CommandBarButton) is not UIElement host || !host.IsVisible || !MainArea.IsVisible) return;
+        var hostLeft = host.TranslatePoint(new System.Windows.Point(0, 0), this).X;
+        var contentLeft = MainArea.TranslatePoint(new System.Windows.Point(0, 0), this).X;
+        var left = Math.Max(0, contentLeft - hostLeft);
+        if (Math.Abs(CommandBarButton.Margin.Left - left) > 0.5) CommandBarButton.Margin = new Thickness(left, 0, 0, 0);
+        // As wide as fits before the caption buttons (minimise, maximise, close), up to 400.
+        var width = Math.Clamp(ActualWidth - CaptionButtonsWidth - contentLeft, 0, CommandBarMaxWidth);
+        if (double.IsNaN(CommandBarButton.Width) || Math.Abs(CommandBarButton.Width - width) > 0.5) CommandBarButton.Width = width;
+    }
+
+    /// <summary>The title bar's three caption buttons and a gap before them.</summary>
+    private const double CaptionButtonsWidth = 3 * 46 + 16;
 
     // The sidebar and the tabs follow the model; done here, after the model changed, so a refused move snaps back.
     // A list is replaced only when the model made a new one (profiles came or went), so focus stays on its row.
@@ -405,7 +465,13 @@ internal partial class MainWindow : ClauderooWindow
         Guard(() => list = _bar.Search(CommandBarSearch.Text));
         CommandBarResults.ItemsSource = list;
         CommandBarResults.SelectedIndex = list.Count > 0 ? 0 : -1;
+        var query = CommandBarSearch.Text.Trim();
+        CommandBarEmpty.Text = list.Count == 0 && query.Length > 0 ? CommandBarEmptyText(query) : "";
+        CommandBarEmpty.Visibility = CommandBarEmpty.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    /// <summary>The command bar's line when nothing matches (B-19).</summary>
+    internal static string CommandBarEmptyText(string query) => $"No profile, folder or page matches '{query}'.";
 
     private void OnCommandBarText(object sender, TextChangedEventArgs e) => FillCommands();
 
