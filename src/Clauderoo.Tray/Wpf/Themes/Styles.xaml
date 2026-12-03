@@ -860,4 +860,22 @@
             </MultiDataTrigger>
         </Style.Triggers>
     </Style>
+    <!-- polish-A: one "missing folder" cue for the launcher and the Folders page (A-19): a warning glyph and the word, in
+         Warn, where the row's last-used time would be. Shown with Visibility bound to the row's Missing. -->
+    <Style x:Key="MissingTag" TargetType="ContentControl">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <StackPanel Orientation="Horizontal" TextElement.Foreground="{DynamicResource Warn}">
+                        <ui:SymbolIcon Symbol="Warning24" FontSize="14" Foreground="{DynamicResource Warn}" Margin="0,0,4,0"
+                                       VerticalAlignment="Center" />
+                        <TextBlock Text="Missing" FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>
