@@ -1,6 +1,10 @@
 using System.Windows;
 using System.Windows.Input;
 using Clauderoo.Tray;
+using ContentControl = System.Windows.Controls.ContentControl;
+using Label = System.Windows.Controls.Label;
+using ListBoxItem = System.Windows.Controls.ListBoxItem;
+using Point = System.Windows.Point;
 
 namespace Clauderoo.Core.Tests;
 
@@ -187,6 +191,59 @@ public class LauncherWindowTests : IDisposable
         Assert.Empty(_calls);
         Assert.Equal("This folder no longer exists.", f.StatusForTest);
     });
+
+    [Fact]
+    public void MissingRow_ShowsTheMissingTag_InPlaceOfLastUsed() => Sta.RunWpf(() =>
+    {
+        // A-19: the shared Missing tag (glyph and word in Warn), the same as on the Folders page.
+        var f = Make(exists: d => d != Billing);
+        ShowOffScreen(f);
+        PumpUntil(() => f.ChecksDoneForTest);
+        Sta.DoEvents();
+        var tags = Descendants<ContentControl>(f.Folders).Where(c => c.Style == f.FindResource("RowMissingTag")).ToList();
+        Assert.Equal(1, tags.Count(t => t.IsVisible));
+        var row = (ListBoxItem)f.Folders.ItemContainerGenerator.ContainerFromIndex(
+            f.RowsForTest.ToList().FindIndex(r => r.StartsWith("billing")));
+        Assert.Contains(Descendants<ContentControl>(row), t => t.IsVisible && t.Style == f.FindResource("RowMissingTag"));
+        f.Close();
+    });
+
+    [Fact]
+    public void SearchField_HasInnerPadding_AndTheFooterStartsOnItsEdge() => Sta.RunWpf(() =>
+    {
+        // A-01 (reported): the caret and the placeholder sit inside the box, after the icon, not on its edge;
+        // A-20: "Previous" starts on the same x as the search box.
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            var f = Make();
+            ShowOffScreen(f);
+            f.UpdateLayout();
+            var search = f.Search;
+            var host = (FrameworkElement)search.Template.FindName("PART_ContentHost", search);
+            var placeholder = (FrameworkElement)search.Template.FindName("Placeholder", search);
+            var hostX = host.TranslatePoint(new Point(0, 0), search).X;
+            var placeholderX = placeholder.TranslatePoint(new Point(0, 0), search).X;
+            Assert.True(hostX >= 30, $"the text starts {hostX} px in: after the icon, with room");
+            Assert.Equal(hostX + 2, placeholderX, 0.5); // where the caret starts (the text view's 2 px inset)
+            Assert.True(search.ActualHeight >= 32);
+            var previous = Descendants<Label>(f).Single(l => l.Content as string == "_Previous");
+            Assert.Equal(search.TranslatePoint(new Point(0, 0), f).X, previous.TranslatePoint(new Point(0, 0), f).X, 0.5);
+            Assert.Equal(12.0, previous.FontSize);
+            f.Close();
+        }
+        ThemeService.Apply(AppTheme.Light);
+    });
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T t) yield return t;
+            foreach (var d in Descendants<T>(child)) yield return d;
+        }
+    }
 
     [Fact]
     public void MissingRow_DoesNotLaunch() => Sta.RunWpf(() =>

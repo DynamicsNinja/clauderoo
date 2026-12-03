@@ -44,11 +44,19 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         Confirm = text => ThemedMessage.Show(Window.GetWindow(this), text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
         ShowError = text => ThemedMessage.Show(Window.GetWindow(this), text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
         AskShortcut = DefaultAskShortcut;
-        Unloaded += (_, _) => _generation++; // answers of checks that were still running are no longer wanted
+        Unloaded += (_, _) =>
+        {
+            _generation++; // answers of checks that were still running are no longer wanted
+            _undoTimer?.Stop(); // and Undo goes with the page
+            _undo = null;
+            UndoButton.Visibility = Visibility.Collapsed;
+        };
         if (_app)
         {
             HotkeyRow.Visibility = Visibility.Visible;
             AddProfile.Visibility = Visibility.Visible;
+            AddProfileLabel.Visibility = Visibility.Visible;
+            HeadingRow.Margin = new Thickness(0, 16, 0, 4); // a section's gap under the hotkey row (A-30)
             Heading.Text = "Every mapped folder";
             Hint.Text = "Grouped by profile. Open one in a terminal or VS Code the way the launcher does.";
         }
@@ -85,13 +93,15 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     public void Load(string? profile)
     {
         _name = profile;
-        ResultText.Text = "";
+        ShowResult("");
         _generation++;
         try
         {
             _state = LauncherState.Load(_s.Pm.Paths);
             if (_app) FillProfiles();
             Rebuild(null);
+            // The app page opens with its first folder selected, so its actions work at once, as the launcher's (A-08).
+            if (_app && SelectedRow == null && _rows.Count > 0) FolderList.SelectedItem = _rows[0];
             ShowHotkey();
         }
         catch (Exception e)
@@ -198,7 +208,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         if (name == null) return;
         var picked = PickFolder($"Choose a folder for {name}");
         if (picked == null) return;
-        ResultText.Text = "";
+        ShowResult("");
         var dir = FolderMap.Normalize(picked);
         var other = _s.Pm.Maps().Where(m => string.Equals(m.Dir, dir, StringComparison.OrdinalIgnoreCase))
             .Select(m => m.Profile).FirstOrDefault();
@@ -219,11 +229,59 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     private void OnRemove(object sender, RoutedEventArgs e) => Guard(() =>
     {
         if (SelectedRow is not { } row) return;
-        ResultText.Text = "";
+        ShowResult("");
         _s.Write(() => _s.Pm.Unmap(row.Dir));
         Rebuild(null);
-        ResultText.Text = $"{row.Dir} no longer uses {row.Profile}.";
+        // Remove takes effect at once, so it can be undone for a while (A-32).
+        ShowResult($"{row.Dir} no longer uses {row.Profile}.", undo: (row.Dir, row.Profile));
         _s.ProfilesChanged();
+    });
+
+    /// <summary>How long Undo stays after a Remove.</summary>
+    internal static TimeSpan UndoFor { get; set; } = TimeSpan.FromSeconds(10);
+
+    private (string Dir, string Profile)? _undo;
+    private System.Windows.Threading.DispatcherTimer? _undoTimer;
+
+    /// <summary>The result line; with <paramref name="undo"/>, an Undo button that maps that folder back (until it times out).</summary>
+    private void ShowResult(string text, (string Dir, string Profile)? undo = null)
+    {
+        ResultText.Text = text;
+        _undo = undo;
+        UndoButton.Visibility = undo != null ? Visibility.Visible : Visibility.Collapsed;
+        _undoTimer?.Stop();
+        if (undo == null) return;
+        _undoTimer ??= new System.Windows.Threading.DispatcherTimer();
+        _undoTimer.Interval = UndoFor;
+        _undoTimer.Tick -= OnUndoExpired;
+        _undoTimer.Tick += OnUndoExpired;
+        _undoTimer.Start();
+    }
+
+    private void OnUndoExpired(object? sender, EventArgs e)
+    {
+        _undoTimer?.Stop();
+        _undo = null;
+        UndoButton.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnUndo(object sender, RoutedEventArgs e) => Guard(() =>
+    {
+        if (_undo is not var (dir, profile)) return;
+        // Mapped again meanwhile (elsewhere, or by Add here): Undo would take it from that profile, so it doesn't.
+        var now = _s.Pm.Maps().Where(m => string.Equals(m.Dir, dir, StringComparison.OrdinalIgnoreCase)).Select(m => m.Profile).FirstOrDefault();
+        if (now != null)
+        {
+            ShowResult(string.Equals(now, profile, StringComparison.OrdinalIgnoreCase)
+                ? $"{dir} already uses {profile}." : $"{dir} uses {now} now, so it wasn't changed back.");
+            return;
+        }
+        _s.Write(() => _s.Pm.Map(profile, dir));
+        Rebuild(dir);
+        ShowResult($"{dir} uses {profile} again.");
+        FolderList.Focus();
+        _s.ProfilesChanged();
+        _ = CheckAllAsync(_generation);
     });
 
     // ---------- desktop shortcut ----------
@@ -232,7 +290,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     private void OnShortcut(object sender, RoutedEventArgs e) => Guard(() =>
     {
         if (TargetProfile is not { } name) return;
-        ResultText.Text = "";
+        ShowResult("");
         var initial = SelectedRow?.Dir ?? _s.Pm.Get(name).StartDir;
         var (created, taskAdded, iconFellBack) = AskShortcut(name, initial);
         if (created != null)
@@ -285,7 +343,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         var generation = _generation;
         try
         {
-            ResultText.Text = "";
+            ShowResult("");
             if (!_exists.ContainsKey(row.Dir))
             {
                 var found = await CheckAsync(row.Dir);
@@ -326,7 +384,11 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     private void ShowHotkey()
     {
         if (!_app) return;
-        HotkeyText.Text = Hotkey.FromConfig(_s.Pm.Config.LauncherHotkey)?.ToString() ?? "Off";
+        var key = Hotkey.FromConfig(_s.Pm.Config.LauncherHotkey)?.ToString();
+        HotkeyText.Text = key ?? "Off";
+        // A key cap only for a key; off, the note says so (A-30).
+        HotkeyChip.Visibility = key != null ? Visibility.Visible : Visibility.Collapsed;
+        HotkeyNote.Text = key != null ? "Open a mapped folder from anywhere." : "Off. Open the launcher from the tray instead.";
     }
 
     // Through ShellServices.ChangeLauncherHotkey: the dialog, and applying (saving, and in the tray registering) the hotkey.
@@ -338,7 +400,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         {
             var owner = Window.GetWindow(this) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
             if (!await _s.ChangeLauncherHotkey(owner)) return;
-            ResultText.Text = "";
+            ShowResult("");
             ShowHotkey();
             ResultText.Text = Hotkey.FromConfig(_s.Pm.Config.LauncherHotkey) == null
                 ? "The launcher hotkey is off." : $"The launcher hotkey is now {HotkeyText.Text}.";
@@ -353,6 +415,9 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     }
 
     // ---------- test hooks ----------
+
+    internal bool UndoOffered => UndoButton.Visibility == Visibility.Visible;
+    internal void UndoForTest() => OnUndo(UndoButton, new RoutedEventArgs());
 
     internal string? LastCli { get; private set; }
     internal IReadOnlyList<FolderRow> RowsForTest => _rows;

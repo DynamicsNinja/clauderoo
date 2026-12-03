@@ -100,7 +100,11 @@ public class ConversationPickerTests
         var now = new DateTime(2026, 11, 17, 15, 0, 0);
         Assert.Equal("Today 09:05", ConversationPicker.WhenLabel(new DateTime(2026, 11, 17, 9, 5, 0), now));
         Assert.Equal("Yesterday 23:59", ConversationPicker.WhenLabel(new DateTime(2026, 11, 16, 23, 59, 0), now));
-        Assert.Equal("2026-11-01 08:00", ConversationPicker.WhenLabel(new DateTime(2026, 11, 1, 8, 0, 0), now));
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        // One readable form (A-24): day and month this year, with the year before it.
+        Assert.Equal("1 Nov 08:00", ConversationPicker.WhenLabel(new DateTime(2026, 11, 1, 8, 0, 0), now, inv));
+        Assert.Equal("16 Nov 2025", ConversationPicker.WhenLabel(new DateTime(2025, 11, 16, 22, 15, 0), now, inv));
+        Assert.Equal("Yesterday 23:59", ConversationPicker.WhenLabel(new DateTime(2026, 11, 16, 23, 59, 0), now, inv));
     }
 
     [Fact]

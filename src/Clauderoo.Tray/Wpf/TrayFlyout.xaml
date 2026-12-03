@@ -88,22 +88,23 @@
             </Style.Triggers>
         </Style>
 
-        <!-- A search result: the first one is what Enter starts, so it's marked (its Acc edge; focus is the shared ring). -->
+        <!-- A search result: the tile's surface, padding and avatar slot, so the list doesn't jump as you type (A-15).
+             The first one is what Enter starts: it carries a trailing ↵ key cap (focus is the shared ring). -->
         <Style x:Key="HitButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualCard}" />
-            <Setter Property="Background" Value="{DynamicResource Surf}" />
+            <Setter Property="Background" Value="{DynamicResource Surf2}" />
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
             <Setter Property="BorderBrush" Value="{DynamicResource Bd}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="10,6" />
-            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Margin" Value="0,0,0,6" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource RadiusCorner}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource RadiusCard}"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
                         </Border>
@@ -112,13 +113,23 @@
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf2Hover}" />
                                 <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Bd2}" />
                             </Trigger>
-                            <DataTrigger Binding="{Binding IsTop}" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Acc}" />
-                            </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <!-- A folder hit's glyph in the avatar's slot: centred on it, overhanging the 10 px dark avatar evenly, so a
+             folder's title starts where a profile's does. -->
+        <Style x:Key="HitGlyph" TargetType="ui:SymbolIcon">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
+                    <Setter Property="Margin" Value="-3,0" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
 
@@ -134,32 +145,41 @@
                         PreviewKeyDown="Search_PreviewKeyDown" />
 
             <!-- Problem or setup state: what's wrong and the same actions the menu offers. -->
-            <Border x:Name="BannerCard" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,8">
-                <StackPanel>
+            <!-- Tinted and edged in the state's colour (Warn or Bad, set in code with the icon's), so it reads as a problem
+                 and not as one more card (A-12). The trailing row gap of the wrapping buttons is cancelled below. -->
+            <Border x:Name="BannerCard" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,8" ClipToBounds="False">
+                <Grid>
+                <Border x:Name="BannerTint" CornerRadius="{DynamicResource RadiusCard}" Background="{DynamicResource Warn}"
+                        Opacity="0.08" IsHitTestVisible="False" />
+                <Border x:Name="BannerBar" Width="3" HorizontalAlignment="Left" Margin="0,10" CornerRadius="{DynamicResource RadiusSmall}"
+                        Background="{DynamicResource Warn}" IsHitTestVisible="False" />
+                <StackPanel Margin="12">
                     <DockPanel>
                         <ui:SymbolIcon x:Name="BannerIcon" Symbol="Warning24" FontSize="16" Foreground="{DynamicResource Warn}"
-                                       DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Top" />
+                                       DockPanel.Dock="Left" Margin="0,1,8,0" VerticalAlignment="Top" />
                         <StackPanel>
                             <TextBlock x:Name="BannerHeadline" FontWeight="SemiBold" Foreground="{DynamicResource Strong}"
                                        TextWrapping="Wrap" />
-                            <TextBlock x:Name="BannerDetail" Foreground="{DynamicResource Sub}" FontSize="12"
-                                       TextWrapping="Wrap" Margin="0,2,0,0" />
+                            <TextBlock x:Name="BannerDetail" Style="{StaticResource Caption}" Margin="0,2,0,0" />
                         </StackPanel>
                     </DockPanel>
-                    <WrapPanel x:Name="BannerActions" Margin="0,10,0,0" />
+                    <!-- Each button has a 6 px right and bottom gap for wrapping; the -6 cancels the last row's. -->
+                    <WrapPanel x:Name="BannerActions" Margin="0,10,0,-6" />
                 </StackPanel>
+                </Grid>
             </Border>
 
             <!-- No profiles yet. -->
             <Border x:Name="SetupCard" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,8">
                 <StackPanel>
-                    <TextBlock Text="No profiles yet" FontWeight="SemiBold" Foreground="{DynamicResource Strong}" />
+                    <TextBlock Text="Add your first profile" Style="{StaticResource CardTitle}" />
                     <TextBlock Text="Add a profile for each Claude account, then start sessions from here."
-                               Foreground="{DynamicResource Sub}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,10" />
+                               Style="{StaticResource Caption}" Margin="0,2,0,12" />
                     <StackPanel Orientation="Horizontal">
-                        <Button x:Name="SetupNewButton" Style="{StaticResource PrimaryButton}" Content="_New profile…" Margin="0,0,6,0"
+                        <Button x:Name="SetupNewButton" Style="{StaticResource PrimaryButton}" Content="_New profile…"
                                 Click="NewProfile_Click" />
-                        <Button Style="{StaticResource SubtleButton}" Content="_Manage profiles…" Click="Manage_Click" />
+                        <Button Style="{StaticResource SubtleButton}" Content="_Manage…" Margin="{StaticResource ButtonGap}"
+                                AutomationProperties.Name="Manage profiles" Click="Manage_Click" />
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -181,13 +201,19 @@
                                     <ContentControl Style="{StaticResource Avatar}" Content="{Binding Name}" Background="{Binding Colour}"
                                                     Margin="0,0,10,0" />
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Strong}"
+                                        <!-- A left-aligned Grid: the name takes what it needs, then trims, so the pill stays (A-10). -->
+                                        <Grid HorizontalAlignment="Left">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="TileName" Text="{Binding Name}" Foreground="{DynamicResource Strong}"
                                                        TextTrimming="CharacterEllipsis" />
-                                            <Border Style="{StaticResource LabelPill}" Margin="6,0,0,0" Visibility="{Binding DefaultVisibility}">
+                                            <Border Grid.Column="1" Style="{StaticResource LabelPill}" Margin="6,0,0,0"
+                                                    Visibility="{Binding DefaultVisibility}">
                                                 <TextBlock Text="Default" />
                                             </Border>
-                                        </StackPanel>
+                                        </Grid>
                                         <TextBlock Text="{Binding Subline}" Style="{StaticResource MonoSubText}"
                                                    FontSize="{StaticResource FontSizeCaption}" TextTrimming="CharacterEllipsis" />
                                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding BarsVisibility}">
@@ -206,7 +232,8 @@
                                     <Button Grid.Column="3" Style="{StaticResource GoButton}" Click="Go_Click"
                                             AutomationProperties.Name="{Binding StartName}" AutomationProperties.HelpText="{Binding Details}"
                                             ToolTip="Start session">
-                                        <ui:SymbolIcon Symbol="Play24" FontSize="13" Filled="True" />
+                                        <!-- 1 px right: a triangle's mass sits left of its box centre (A-14). -->
+                                        <ui:SymbolIcon Symbol="Play24" FontSize="13" Filled="True" Margin="1,0,0,0" />
                                     </Button>
                                 </Grid>
                             </Border>
@@ -223,9 +250,19 @@
                             <DataTemplate>
                                 <Button Style="{StaticResource HitButton}" Click="Hit_Click" AutomationProperties.Name="{Binding AccessibleName}">
                                     <DockPanel>
-                                        <ui:SymbolIcon Symbol="{Binding Symbol}" FontSize="15" Foreground="{DynamicResource Sub}"
-                                                       DockPanel.Dock="Left" Margin="0,0,10,0" />
-                                        <StackPanel>
+                                        <!-- The tile's avatar slot: the profile's avatar, or a folder glyph on the same centre. -->
+                                        <Grid DockPanel.Dock="Left" Margin="0,0,10,0">
+                                            <ContentControl Style="{StaticResource Avatar}" Content="{Binding Profile}" Background="{Binding Colour}"
+                                                            Visibility="{Binding AvatarVisibility}" />
+                                            <ui:SymbolIcon Symbol="Folder24" Style="{StaticResource HitGlyph}"
+                                                           Visibility="{Binding GlyphVisibility}" />
+                                        </Grid>
+                                        <!-- What Enter starts: the first hit (A-15). -->
+                                        <Border DockPanel.Dock="Right" Style="{StaticResource KeyChip}" TextElement.Foreground="{DynamicResource Sub}"
+                                                Visibility="{Binding TopVisibility}" ToolTip="Enter starts this">
+                                            <TextBlock Text="&#xE751;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Strong}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding Detail}" Style="{StaticResource MonoSubText}"
                                                        FontSize="{StaticResource FontSizeCaption}" TextTrimming="CharacterEllipsis" />
@@ -252,7 +289,8 @@
             <!-- Footer: Folders (with its hotkey), Conversations, Manage. -->
             <DockPanel x:Name="Footer" Margin="0,4,0,0" LastChildFill="True">
                 <DockPanel.Resources>
-                    <!-- The shared button at its height; 8 px sides and a caption-size label to fit three in the flyout. -->
+                    <!-- The shared button at its height; 8 px sides, 4 px icon gaps and a caption-size label to fit three in the
+                         flyout with the hotkey's key cap (FitFooter drops the key cap if a long hotkey still doesn't fit). -->
                     <Style TargetType="Button" BasedOn="{StaticResource SubtleButton}">
                         <Setter Property="Padding" Value="8,0" />
                         <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
@@ -261,9 +299,9 @@
                 <Button x:Name="FoldersButton" DockPanel.Dock="Left" Margin="0,0,8,0" Click="Folders_Click"
                         AutomationProperties.Name="Open a folder">
                     <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Symbol="FolderOpen24" FontSize="13" Margin="0,0,5,0" />
+                        <ui:SymbolIcon Symbol="FolderOpen24" FontSize="13" Margin="0,0,4,0" />
                         <AccessText Text="_Folders" VerticalAlignment="Center" />
-                        <Border x:Name="HotkeyChip" Style="{StaticResource Kbd}" Margin="6,0,0,0">
+                        <Border x:Name="HotkeyChip" Style="{StaticResource Kbd}" Margin="4,0,0,0">
                             <TextBlock x:Name="HotkeyText" />
                         </Border>
                     </StackPanel>
@@ -271,7 +309,7 @@
                 <Button DockPanel.Dock="Left" Margin="0,0,8,0" Click="Conversations_Click"
                         AutomationProperties.Name="Continue a conversation">
                     <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Symbol="History24" FontSize="13" Margin="0,0,5,0" />
+                        <ui:SymbolIcon Symbol="History24" FontSize="13" Margin="0,0,4,0" />
                         <AccessText Text="_Conversations" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>

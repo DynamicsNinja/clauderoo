@@ -59,10 +59,13 @@ internal sealed class TrayFlyoutModel
     /// <summary>No profiles to show and nothing wrong with the settings: the card that offers a first profile.</summary>
     public bool ShowsSetupCard => Tiles.Count == 0 && _s.Fallback == null;
 
-    /// <summary>The status line: "clauderoo · all good", "clauderoo · 2 problems", or "clauderoo" (the banner says what's wrong).</summary>
+    /// <summary>
+    /// The status line: "clauderoo · all good", "clauderoo · 2 problems", or "clauderoo" alone when a card below says
+    /// what's wrong or what to do (the settings banner, the setup card; audit A-13).
+    /// </summary>
     public string Status => _s.Fallback != null ? "clauderoo"
         : _s.Problems.Count > 0 ? "clauderoo · " + TrayText.Problems(_s.Problems.Count)
-        : ShowsSetupCard ? "clauderoo · no profiles yet"
+        : ShowsSetupCard ? "clauderoo"
         : "clauderoo · all good";
 
     /// <summary>The status dot: Ok, Warn (problems the tray can fix) or Bad (one it can't, or no settings).</summary>

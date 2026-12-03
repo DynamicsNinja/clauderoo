@@ -5,6 +5,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Clauderoo.Tray"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Focusable="False">
     <UserControl.Resources>
         <Style x:Key="FolderItem" TargetType="ListBoxItem">
@@ -35,14 +36,33 @@
                 </Setter.Value>
             </Setter>
             <Style.Triggers>
-                <!-- A folder that's gone: its words are Mute, as the launcher's missing rows (a selected one keeps the selection's text). -->
+                <!-- A folder that's gone: its path in Sub, as the launcher's missing rows, and the Missing tag in place of
+                     Last used (A-19). A selected one keeps the selection's text. -->
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
                         <Condition Binding="{Binding Missing}" Value="True" />
                         <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="False" />
                     </MultiDataTrigger.Conditions>
-                    <Setter Property="Foreground" Value="{DynamicResource Mute}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Sub}" />
                 </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="LastUsedText" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Missing}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="RowMissingTag" TargetType="ContentControl" BasedOn="{StaticResource MissingTag}">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Missing}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
             </Style.Triggers>
         </Style>
     </UserControl.Resources>
@@ -54,19 +74,35 @@
                 <Button x:Name="ChangeHotkeyButton" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Margin="12,0,0,0"
                         VerticalAlignment="Center" Content="_Change…" Click="OnChangeHotkey"
                         AutomationProperties.Name="Change the launcher hotkey" />
+                <!-- The hotkey as a key cap, as the flyout and the command bar show keys (A-30). -->
+                <Border x:Name="HotkeyChip" DockPanel.Dock="Right" Style="{StaticResource Kbd}" Margin="12,0,0,0">
+                    <TextBlock x:Name="HotkeyText" />
+                </Border>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Launcher hotkey" Style="{StaticResource RowTitle}" />
-                    <TextBlock x:Name="HotkeyText" Style="{StaticResource MonoSubText}" FontSize="{StaticResource FontSizeCaption}"
-                               Margin="0,2,0,0" />
+                    <TextBlock x:Name="HotkeyNote" Text="Open a mapped folder from anywhere." Style="{StaticResource RowNote}" />
                 </StackPanel>
             </DockPanel>
         </Border>
-        <DockPanel Margin="0,4,0,2">
-            <!-- Clear of the page's scrollbar, which sits over the right edge. -->
-            <ComboBox x:Name="AddProfile" DockPanel.Dock="Right" Visibility="Collapsed" MinWidth="120" VerticalAlignment="Center"
-                      Margin="0,0,8,0" AutomationProperties.Name="Profile to add the folder to" />
-            <TextBlock x:Name="Heading" Text="Projects that use this profile" Style="{StaticResource CardTitle}" Margin="0,0,8,0"
-                       VerticalAlignment="Center" />
+        <!-- The heading, and Add beside it: on the app page with the profile it adds to, labelled and next to the button
+             it controls (A-27). The page's scrollbar overlays the right edge, so the group keeps 16 px to it (the
+             scrollbar's width plus a gap) rather than sitting under it. On the app page a section's 16 above, under the
+             hotkey row (A-30, set in code). -->
+        <DockPanel x:Name="HeadingRow" Margin="0,4,0,4">
+            <StackPanel x:Name="AddGroup" DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,16,0" VerticalAlignment="Center">
+                <Label x:Name="AddProfileLabel" Content="Add t_o" Target="{Binding ElementName=AddProfile}"
+                       Style="{StaticResource InlineLabel}" Visibility="Collapsed" />
+                <ComboBox x:Name="AddProfile" Visibility="Collapsed" MinWidth="120" Margin="0,0,8,0"
+                          AutomationProperties.Name="Profile to add the folder to" />
+                <Button x:Name="AddButton" Style="{StaticResource SubtleButton}" Click="OnAdd">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Add24" FontSize="14" Margin="0,0,6,0" />
+                        <AccessText Text="_Add folder…" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <TextBlock x:Name="Heading" Text="Projects that use this profile" Style="{StaticResource CardTitle}"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </DockPanel>
         <TextBlock x:Name="Hint" Style="{StaticResource Caption}" Margin="0,0,0,12"
                    Text="Running 'cr start' in one of these folders, or a folder inside it, uses this profile." />
@@ -74,6 +110,8 @@
         <!-- The table. -->
         <Border x:Name="Table" Style="{StaticResource Card}" Padding="0">
             <StackPanel>
+                <!-- The rows' text starts at 12 (4 margin + 8 padding, the list has no padding) and their Last used column
+                     is the same 130 with the same 12 on the right, so both columns line up with these (A-28). -->
                 <Grid Margin="12,8" x:Name="ColumnHeaders">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -84,16 +122,50 @@
                 </Grid>
                 <Border BorderBrush="{DynamicResource Bd}" BorderThickness="0,1,0,0">
                     <Grid>
-                        <ListBox x:Name="FolderList" Background="Transparent" BorderThickness="0" MinHeight="120" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                        <ListBox x:Name="FolderList" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="120" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                                  ItemContainerStyle="{StaticResource FolderItem}" AutomationProperties.Name="Folders"
                                  SelectionChanged="OnSelectionChanged">
+                            <!-- No chrome of its own: WPF-UI's ListBox insets its items, which put the paths about 5 px
+                                 right of the headers (A-28). The page scrolls, so no scroll viewer either. -->
+                            <ListBox.Template>
+                                <ControlTemplate TargetType="ListBox">
+                                    <ItemsPresenter />
+                                </ControlTemplate>
+                            </ListBox.Template>
                             <ListBox.GroupStyle>
                                 <GroupStyle>
+                                    <!-- WPF's group indents its rows 5 px; ours start on the headers' x (A-28). -->
+                                    <GroupStyle.ContainerStyle>
+                                        <Style TargetType="GroupItem">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="GroupItem">
+                                                        <StackPanel>
+                                                            <ContentPresenter />
+                                                            <ItemsPresenter />
+                                                        </StackPanel>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </GroupStyle.ContainerStyle>
                                     <GroupStyle.HeaderTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" Margin="12,10,0,2">
-                                                <Border Width="10" Height="10" CornerRadius="5" Margin="0,0,8,0" VerticalAlignment="Center"
-                                                        Background="{Binding Name, Converter={x:Static local:ProfileColors.Converter}}" />
+                                                <!-- A small square like the dark avatars; round in Light, as the light avatars (A-29). -->
+                                                <Border Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                        Background="{Binding Name, Converter={x:Static local:ProfileColors.Converter}}">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="CornerRadius" Value="5" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
+                                                                    <Setter Property="CornerRadius" Value="3" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                </Border>
                                                 <TextBlock Text="{Binding Name}" Style="{StaticResource CardTitle}" />
                                             </StackPanel>
                                         </DataTemplate>
@@ -109,8 +181,8 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Dir}" Style="{StaticResource MonoText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" TextTrimming="CharacterEllipsis"
                                                    ToolTip="{Binding Dir}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{Binding LastUsed}" Style="{StaticResource Caption}" TextWrapping="NoWrap"
-                                                   VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding LastUsed}" Style="{StaticResource LastUsedText}" />
+                                        <ContentControl Grid.Column="1" Style="{StaticResource RowMissingTag}" />
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -120,23 +192,42 @@
                     </Grid>
                 </Border>
                 <!-- Actions, as the mockup's footer: edit the list on the left, open on the right. -->
+                <!-- The selected folder's actions: Remove and the shortcut on the left, open on the right (with the
+                     launcher's icons, A-32). When the card is too narrow for one row, the open pair moves under them,
+                     still on the right (FooterSplit), so nothing clips. -->
                 <Border BorderBrush="{DynamicResource Bd}" BorderThickness="0,1,0,0" Padding="12,8">
-                    <DockPanel LastChildFill="False">
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                            <Button x:Name="AddButton" Style="{StaticResource SubtleButton}" Content="_Add folder…" Click="OnAdd" />
-                            <Button x:Name="RemoveButton" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}" Content="_Remove folder" Click="OnRemove" />
-                            <Button x:Name="ShortcutButton" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}" Content="Desktop _shortcut…" Click="OnShortcut" />
+                    <local:FooterSplit x:Name="Footer">
+                        <WrapPanel x:Name="EditActions" Orientation="Horizontal">
+                            <Button x:Name="RemoveButton" Style="{StaticResource SubtleButton}" Margin="0,0,8,0" Content="_Remove folder" Click="OnRemove" />
+                            <Button x:Name="ShortcutButton" Style="{StaticResource SubtleButton}" Content="Desktop _shortcut…" Click="OnShortcut" />
+                        </WrapPanel>
+                        <StackPanel x:Name="OpenActions" Orientation="Horizontal">
+                            <Button x:Name="TerminalButton" Style="{StaticResource PrimaryButton}" Click="OnTerminal"
+                                    AutomationProperties.Name="Open in terminal">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Play24" FontSize="14" Filled="True" Margin="0,0,6,0" />
+                                    <AccessText Text="Open in _terminal" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="CodeButton" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}" Click="OnCode"
+                                    AutomationProperties.Name="Open in VS Code">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Code24" FontSize="14" Margin="0,0,6,0" />
+                                    <AccessText Text="Open in _VS Code" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button x:Name="TerminalButton" Style="{StaticResource PrimaryButton}" Content="Open in _terminal" Click="OnTerminal" />
-                            <Button x:Name="CodeButton" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}" Content="Open in _VS Code" Click="OnCode" />
-                        </StackPanel>
-                    </DockPanel>
+                    </local:FooterSplit>
                 </Border>
             </StackPanel>
         </Border>
 
-        <TextBlock x:Name="ResultText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
-                   AutomationProperties.LiveSetting="Polite" />
+        <!-- What the last action did; after Remove, with Undo for a while (A-32). -->
+        <DockPanel Margin="0,8,0,0">
+            <Button x:Name="UndoButton" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="_Undo"
+                    Visibility="Collapsed" VerticalAlignment="Top" Click="OnUndo" AutomationProperties.Name="Undo the remove" />
+            <TextBlock x:Name="ResultText" TextWrapping="Wrap" Foreground="{DynamicResource Tx}" Margin="0,0,12,0"
+                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
     </StackPanel>
 </UserControl>

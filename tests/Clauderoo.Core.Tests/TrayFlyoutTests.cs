@@ -205,7 +205,7 @@ public class TrayFlyoutTests
     {
         var m = TrayFlyoutModel.From(new TrayMenuState([], [], new Dictionary<string, int>(), false));
         Assert.True(m.ShowsSetupCard);
-        Assert.Equal("clauderoo · no profiles yet", m.Status);
+        Assert.Equal("clauderoo", m.Status); // the setup card says it (A-13)
         Assert.Null(m.Banner);
         Assert.Empty(m.Tiles);
 
@@ -217,6 +217,12 @@ public class TrayFlyoutTests
             Assert.Equal(Visibility.Visible, w.SetupCard.Visibility);
             Assert.Equal(Visibility.Collapsed, w.BannerCard.Visibility);
             Assert.Empty(w.TileList.Items);
+            // Nothing to search or open yet: only the card's way on, which has the focus (A-13).
+            Assert.Equal(Visibility.Collapsed, w.SearchBox.Visibility);
+            Assert.Equal(Visibility.Collapsed, w.Footer.Visibility);
+            Assert.Equal(Visibility.Visible, w.GearButton.Visibility);
+            Assert.Same(w.SetupNewButton, w.FirstFocus);
+            Assert.True(w.SetupNewButton.IsFocused);
             w.SetupNewButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             Assert.Equal(1, newProfile);
             Assert.False(w.IsVisible); // opening a window hides the flyout
@@ -268,6 +274,13 @@ public class TrayFlyoutTests
             Assert.Equal(Visibility.Visible, w.HitScroller.Visibility);
             Assert.Equal(Visibility.Collapsed, w.TileScroller.Visibility);
             Assert.Single(w.HitList.Items);
+            // The hit Enter starts carries the ↵ key cap; hits use the tiles' surface and padding (A-15).
+            var hit = (TrayFlyout.HitView)w.HitList.Items[0];
+            Assert.Equal(Visibility.Visible, hit.TopVisibility);
+            Assert.Equal(Visibility.Visible, hit.GlyphVisibility); // a folder: the folder glyph in the avatar's slot
+            Assert.Equal(Visibility.Hidden, hit.AvatarVisibility);
+            var hitButton = FindAll<WpfButton>(w.HitList).Single();
+            Assert.Equal(new Thickness(10, 8, 10, 8), hitButton.Padding);
             Press(w.SearchBox, Key.Enter);
             Assert.Equal([@"personal in C:\src\web"], started);
             Assert.False(w.IsVisible);
@@ -278,6 +291,85 @@ public class TrayFlyoutTests
             Assert.Equal(Visibility.Visible, w.TileScroller.Visibility);
             Press(w.SearchBox, Key.Enter);
             Assert.Equal("work", started[^1]);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
+    public void Flyout_Search_OnlyTheTopHitHasTheEnterKeyCap_AndProfileHitsShowTheirAvatar()
+    {
+        var m = TrayFlyoutModel.From(FlyoutSamples.Four(cfg: FlyoutSamples.Config()));
+        var hits = m.Search("api").Select((h, i) => new TrayFlyout.HitView(h, i == 0)).ToList();
+        Assert.True(hits.Count >= 2);
+        Assert.Equal([Visibility.Visible, .. Enumerable.Repeat(Visibility.Collapsed, hits.Count - 1)], hits.Select(h => h.TopVisibility));
+        Assert.Equal(Visibility.Visible, hits[0].AvatarVisibility); // the api profile
+        Assert.Equal(Visibility.Collapsed, hits[0].GlyphVisibility);
+    }
+
+    [Fact]
+    public void Flyout_LongProfileName_Trims_AndKeepsTheDefaultPill() => Sta.RunWpf(() =>
+    {
+        // A-10: the name trims with an ellipsis; the Default pill stays in view.
+        var name = "client-experiments-2026-and-a-much-longer-name";
+        var w = Shown(TrayFlyoutModel.From(new TrayMenuState([FlyoutSamples.Login(name, isDefault: true)], [],
+            new Dictionary<string, int>(), false)));
+        try
+        {
+            w.UpdateLayout();
+            var tile = FindAll<System.Windows.Controls.TextBlock>(w.TileList).First(t => t.Name == "TileName");
+            var pill = FindAll<System.Windows.Controls.Border>(w.TileList)
+                .First(b => b.Child is System.Windows.Controls.TextBlock { Text: "Default" });
+            Assert.True(pill.IsVisible && pill.ActualWidth > 0);
+            Assert.True(tile.ActualWidth < tile.DesiredSize.Width + 0.5 && tile.ActualWidth > 0);
+            var tileRight = pill.TranslatePoint(new System.Windows.Point(pill.ActualWidth, 0), w.TileList).X;
+            Assert.True(tileRight <= w.TileList.ActualWidth, "the pill isn't pushed off the tile");
+            var typeface = new System.Windows.Media.Typeface(tile.FontFamily, tile.FontStyle, tile.FontWeight, tile.FontStretch);
+            var full = new System.Windows.Media.FormattedText(name, System.Globalization.CultureInfo.CurrentCulture,
+                System.Windows.FlowDirection.LeftToRight, typeface, tile.FontSize, System.Windows.Media.Brushes.Black, 1.0).Width;
+            Assert.True(tile.ActualWidth < full, "the name trims");
+        }
+        finally { w.Close(); }
+    });
+
+    [Theory, InlineData("Ctrl+Alt+C"), InlineData("Ctrl+Shift+Alt+F12")]
+    public void Flyout_Footer_NeverClipsManage_BothThemes(string hotkey) => Sta.RunWpf(() =>
+    {
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            var w = Shown(TrayFlyoutModel.From(FlyoutSamples.Four() with { LauncherHotkey = hotkey }));
+            try
+            {
+                w.UpdateLayout();
+                var manage = w.Footer.Children.OfType<WpfButton>().Last();
+                var right = manage.TranslatePoint(new System.Windows.Point(manage.ActualWidth, 0), w.Footer).X;
+                Assert.True(right <= w.Footer.ActualWidth + 0.5, $"Manage ends at {right} of {w.Footer.ActualWidth} ({theme}, {hotkey})");
+                manage.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+                Assert.True(manage.ActualWidth >= manage.DesiredSize.Width - 0.5, $"Manage is whole ({theme}, {hotkey})");
+                Assert.Equal($"Open a folder ({hotkey})", w.FoldersButton.ToolTip);
+                // The default hotkey's key cap fits in both themes; a long one goes, and stays in the tooltip.
+                Assert.Equal(hotkey == "Ctrl+Alt+C" ? Visibility.Visible : Visibility.Collapsed, w.HotkeyChip.Visibility);
+            }
+            finally { w.Close(); }
+        }
+        ThemeService.Apply(AppTheme.Light);
+    });
+
+    [Fact]
+    public void Flyout_Banner_IsTintedInTheStatesColour() => Sta.RunWpf(() =>
+    {
+        ThemeService.Apply(AppTheme.Light);
+        var w = Shown(TrayFlyoutModel.From(FlyoutSamples.Four([new Problem("work", "t", "d", ProblemFix.Resync)])));
+        try
+        {
+            var warn = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("Warn");
+            var bad = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("Bad");
+            var level = w.Model!.StatusLevel == UsageLevel.High ? bad : warn;
+            Assert.Same(level, w.BannerBar.Background);
+            Assert.Same(level, w.BannerTint.Background);
+            Assert.Same(level, w.BannerIcon.Foreground);
+            // The wrapping buttons' trailing 6 px row gap is cancelled, so the card's 12 px bottom padding holds.
+            Assert.Equal(-6, w.BannerActions.Margin.Bottom);
         }
         finally { w.Close(); }
     });
@@ -412,7 +504,7 @@ public class TrayFlyoutTests
                 Assert.NotNull(shown);
                 var flyout = Flyout(context);
                 Assert.True(flyout.IsVisible);
-                Assert.Equal("clauderoo · no profiles yet", flyout.StatusText.Text);
+                Assert.Equal("clauderoo", flyout.StatusText.Text);
 
                 // A right click isn't the flyout's: the NotifyIcon shows the short menu.
                 flyout.HideFlyout();
@@ -1051,6 +1143,71 @@ public class TrayShortMenuTests
         Assert.Equal(TrayMenu.SettingsItem, menu.Items[^2].Text); // just above Exit
         // No submenus and no profile list: the profiles are the flyout's, the settings the main window's Settings page.
         Assert.DoesNotContain(menu.Items.OfType<ToolStripMenuItem>(), i => i.HasDropDownItems);
+    });
+
+    [Fact]
+    public void ShortMenu_FollowsTheTheme_BothThemes() => Sta.RunWpf(() =>
+    {
+        // A-16: the menu in the theme's tokens, not the WinForms professional colours; dark in the dark theme.
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            System.Drawing.Color Token(string key)
+            {
+                var c = ((System.Windows.Media.SolidColorBrush)System.Windows.Application.Current.FindResource(key)).Color;
+                return System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B);
+            }
+            using var menu = new ContextMenuStrip();
+            TrayMenu.BuildShort(menu, State(), new TrayMenuActions());
+            Assert.Equal(Token("Bg"), menu.BackColor);
+            Assert.Equal(Token("Tx"), menu.ForeColor);
+            Assert.IsNotType<ToolStripProfessionalRenderer>(menu.Renderer, exactMatch: true);
+            var palette = MenuPalette.Current();
+            Assert.Equal((Token("Bg"), Token("Sel"), Token("Bd2"), Token("Sub")), (palette.Bg, palette.Sel, palette.Border, palette.Sub));
+            // The glyphs are drawn in the text colour (MenuText would be black on the dark menu).
+            var glyph = (System.Drawing.Bitmap)menu.Items[0].Image!;
+            var ink = Enumerable.Range(0, glyph.Width).SelectMany(x => Enumerable.Range(0, glyph.Height).Select(y => glyph.GetPixel(x, y)))
+                .Where(p => p.A == 255).ToList();
+            Assert.NotEmpty(ink);
+            Assert.Contains(ink, p => p.ToArgb() == Token("Tx").ToArgb());
+        }
+        ThemeService.Apply(AppTheme.Light);
+    });
+
+    [Fact]
+    public void ShortMenu_HighContrast_TheHoveredItemIsHighlightTextOnHighlight() => Sta.RunWpf(() =>
+    {
+        // On the Sel pill the text is SelItemTx: in high contrast, the highlight text on the highlight (not WindowText).
+        var saved = ThemeService.HighContrast;
+        ThemeService.HighContrast = () => true;
+        try
+        {
+            ThemeService.Apply(AppTheme.Light);
+            using var menu = new ContextMenuStrip();
+            TrayMenu.BuildShort(menu, State(), new TrayMenuActions());
+            var p = MenuPalette.Current();
+            Assert.Equal(System.Drawing.SystemColors.Highlight.ToArgb(), p.Sel.ToArgb());
+            Assert.Equal(System.Drawing.SystemColors.HighlightText.ToArgb(), p.SelText.ToArgb());
+            Assert.Equal(p.SelText, TrayMenu.TextColorFor(p, enabled: true, selected: true, AccessibleRole.MenuItem));
+            Assert.Equal(p.Text, TrayMenu.TextColorFor(p, enabled: true, selected: false, AccessibleRole.MenuItem));
+            Assert.Equal(p.Sub, TrayMenu.TextColorFor(p, enabled: false, selected: false, AccessibleRole.StaticText));
+            Assert.Equal(p.Mute, TrayMenu.TextColorFor(p, enabled: false, selected: true, AccessibleRole.MenuItem));
+        }
+        finally
+        {
+            ThemeService.HighContrast = saved;
+            ThemeService.Apply(AppTheme.Light);
+        }
+    });
+
+    [Fact]
+    public void FallbackMenu_DetailIsStaticText_SoItIsDrawnInSub() => Sta.Run(() =>
+    {
+        using var menu = new ContextMenuStrip();
+        TrayMenu.BuildFallback(menu, ConfigIssue.Damaged, "Settings damaged", "Line 3 is broken.", new TrayMenuActions());
+        var detail = menu.Items.Cast<ToolStripItem>().Single(i => i.Text == "Line 3 is broken.");
+        Assert.Equal(AccessibleRole.StaticText, detail.AccessibleRole);
+        Assert.False(detail.Enabled);
     });
 
     [Theory, InlineData("Ctrl+Alt+C"), InlineData(null)]

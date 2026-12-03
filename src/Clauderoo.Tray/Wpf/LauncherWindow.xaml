@@ -78,10 +78,26 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <!-- A missing folder (A-19): its name in Sub and the shared Missing tag in place of the last-used time. -->
         <Style x:Key="MissingName" TargetType="TextBlock">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Missing}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="LastUsedText" TargetType="TextBlock" BasedOn="{StaticResource SubText}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Missing}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="RowMissingTag" TargetType="ContentControl" BasedOn="{StaticResource MissingTag}">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Missing}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -106,8 +122,9 @@
                     <ContentControl Style="{StaticResource Avatar}" Content="{Binding Profile}" HorizontalAlignment="Center"
                                     Background="{Binding Profile, Converter={x:Static local:ProfileColors.Converter}}" />
                 </Grid>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding LastUsed}" Style="{StaticResource SubText}" Margin="12,0,0,0"
+                <TextBlock DockPanel.Dock="Right" Text="{Binding LastUsed}" Style="{StaticResource LastUsedText}" Margin="12,0,0,0"
                            VerticalAlignment="Center" />
+                <ContentControl DockPanel.Dock="Right" Style="{StaticResource RowMissingTag}" Margin="12,0,0,0" />
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Style="{StaticResource MissingName}" />
                     <TextBlock Text="{Binding Detail}" Style="{StaticResource SubText}" />
@@ -153,7 +170,8 @@
         <TextBlock x:Name="Status" Grid.Row="2" Visibility="Collapsed" Margin="16,6,16,6" TextWrapping="Wrap"
                    Foreground="{DynamicResource Tx}" AutomationProperties.LiveSetting="Assertive" />
 
-        <Border Grid.Row="3" BorderBrush="{DynamicResource Bd}" BorderThickness="0,1,0,0" Padding="14,10">
+        <!-- The header's 12,10, so "Previous" starts on the search box's edge (A-20). -->
+        <Border Grid.Row="3" BorderBrush="{DynamicResource Bd}" BorderThickness="0,1,0,0" Padding="12,10">
             <DockPanel>
                 <Button x:Name="Code" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" TabIndex="5"
                         AutomationProperties.Name="VS Code, Ctrl+Enter">
@@ -175,7 +193,8 @@
                     </StackPanel>
                 </Button>
                 <Label Content="_Previous" Target="{Binding ElementName=Previous}" VerticalAlignment="Center" Padding="0"
-                       Margin="0,0,8,0" DockPanel.Dock="Left" Foreground="{DynamicResource Sub}" />
+                       Margin="0,0,8,0" DockPanel.Dock="Left" Foreground="{DynamicResource Sub}"
+                       FontSize="{StaticResource FontSizeCaption}" />
                 <ComboBox x:Name="Previous" Width="176" HorizontalAlignment="Left" AutomationProperties.Name="Previous conversation"
                           TabIndex="3">
                     <ComboBoxItem Content="Resume the last one" />
