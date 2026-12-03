@@ -55,6 +55,40 @@
   .pr { color: #7fae6e; } .cmd { color: #ffd28a; } .out { color: #b9ada7; } .hi { color: #f4ece8; }
   .cur { display: inline-block; width: .56em; height: 1.08em; background: #E8916F; vertical-align: -0.2em; margin-left: 1px; }
 
+
+  /* A code editor window (Open in VS Code): title bar, activity bar, explorer, an editor and the terminal panel. */
+  .ide { position: absolute; background: #1e1e1e; border: 1px solid #ffffff1f; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 30px 70px #000000a0; font-family: 'Segoe UI', system-ui; color: #cccccc; display: grid;
+    grid-template-rows: 38px 1fr; }
+  .ide .tb { background: #181818; display: flex; align-items: center; justify-content: center; font-size: 15px;
+    color: #c4c4c4; border-bottom: 1px solid #2b2b2b; position: relative; }
+  .ide .tb i { position: absolute; right: 0; top: 0; height: 38px; display: flex; }
+  .ide .tb i u { width: 46px; text-decoration: none; display: flex; align-items: center; justify-content: center;
+    color: #aaa; font-style: normal; font-size: 14px; }
+  .ide .main { display: grid; grid-template-columns: 52px 250px 1fr; min-height: 0; }
+  .ide .act { background: #181818; border-right: 1px solid #2b2b2b; display: flex; flex-direction: column;
+    align-items: center; gap: 22px; padding-top: 16px; }
+  .ide .act b { width: 24px; height: 24px; border: 2px solid #858585; border-radius: 5px; }
+  .ide .act b.on { border-color: #e7e7e7; }
+  .ide .side { background: #181818; border-right: 1px solid #2b2b2b; font-size: 14px; padding: 10px 0; }
+  .ide .side h6 { margin: 0 0 8px 20px; font-size: 11px; letter-spacing: .6px; font-weight: 600; color: #bbb; }
+  .ide .side div { padding: 3px 20px; white-space: nowrap; }
+  .ide .side .root { font-weight: 700; font-size: 12px; letter-spacing: .4px; }
+  .ide .side .sel { background: #37373d; }
+  .ide .ed { display: grid; grid-template-rows: 36px 1fr auto; min-width: 0; min-height: 0; }
+  .ide .tabs { background: #181818; display: flex; border-bottom: 1px solid #2b2b2b; }
+  .ide .tabs span { padding: 0 18px; display: flex; align-items: center; font-size: 14px; background: #1e1e1e;
+    border-top: 2px solid #C8643F; }
+  .ide .code { padding: 12px 0; font: 16px/1.6 'Cascadia Code', Consolas, monospace; white-space: pre; overflow: hidden; }
+  .ide .code .n { color: #6e7681; display: inline-block; width: 48px; text-align: right; margin-right: 22px; }
+  .ide .k { color: #569cd6; } .ide .s { color: #ce9178; } .ide .f { color: #dcdcaa; } .ide .c { color: #6a9955; }
+  .ide .panel { border-top: 1px solid #2b2b2b; background: #181818; height: 250px; display: grid;
+    grid-template-rows: 34px 1fr; }
+  .ide .ph { display: flex; gap: 24px; align-items: center; padding: 0 18px; font-size: 12px; letter-spacing: .5px; color: #9d9d9d; }
+  .ide .ph .on { color: #e7e7e7; border-bottom: 1px solid #C8643F; padding: 6px 0; }
+  .ide .ph em { margin-left: auto; font-style: normal; color: #8FC1F0; letter-spacing: 0; font-size: 13px; }
+  .ide .tbody { padding: 10px 18px; }
+
   /* The UI scenes: a world under a camera, windows made of state-frame layers, a pointer, key caps. */
   .world { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
   .win { position: absolute; left: 0; top: 0; transform-origin: 0 0; border-radius: 8px;

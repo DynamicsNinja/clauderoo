@@ -122,6 +122,37 @@ function Term(parent, { title, color, x, y, w, h, font }) {
   };
 }
 
+// A code editor opened on a folder, with Claude running in its terminal panel (what Open in VS Code does).
+function Ide(parent, { folder, profile, color, x, y, w, h, font }) {
+  const e = el('div', 'ide', parent, null, { left: px(x), top: px(y), width: px(w), height: px(h) });
+  const L = (n, html) => `<span class="n">${n}</span>${html}`;
+  const code = [
+    L(1, '<span class="k">import</span> { createServer } <span class="k">from</span> <span class="s">"node:http"</span>;'),
+    L(2, ''),
+    L(3, '<span class="c">// The API the company app talks to.</span>'),
+    L(4, '<span class="k">const</span> port = Number(process.env.PORT ?? <span class="s">8080</span>);'),
+    L(5, ''),
+    L(6, '<span class="f">createServer</span>((req, res) => {'),
+    L(7, '  res.<span class="f">writeHead</span>(<span class="s">200</span>, { <span class="s">"content-type"</span>: <span class="s">"application/json"</span> });'),
+    L(8, '  res.<span class="f">end</span>(JSON.<span class="f">stringify</span>({ ok: <span class="k">true</span> }));'),
+    L(9, '}).<span class="f">listen</span>(port);'),
+  ].join('\n');
+  e.innerHTML =
+    `<div class="tb">${esc(folder)} — Visual Studio Code<i><u>—</u><u>☐</u><u>✕</u></i></div>` +
+    `<div class="main"><div class="act"><b class="on"></b><b></b><b></b><b></b></div>` +
+    `<div class="side"><h6>EXPLORER</h6><div class="root">⌄ ${esc(folder.toUpperCase())}</div>` +
+    `<div>› node_modules</div><div>› src</div><div class="sel">server.js</div><div>package.json</div><div>README.md</div></div>` +
+    `<div class="ed"><div class="tabs"><span>server.js</span></div><div class="code">${code}</div>` +
+    `<div class="panel"><div class="ph"><span>PROBLEMS</span><span>OUTPUT</span><span class="on">TERMINAL</span>` +
+    `<em>Claude · ${esc(profile)}</em></div><div class="tslot"></div></div></div></div>`;
+  const panel = e.querySelector('.panel');
+  const t = Term(panel.querySelector('.tslot'), { title: '', color, x: 0, y: 0, w: 0, h: 0, font });
+  Object.assign(t.el.style, { position: 'static', width: 'auto', height: 'auto', background: 'none', border: '0',
+    borderRadius: '0', boxShadow: 'none' });
+  t.el.querySelector('.bar').remove();
+  return { el: e, line(...a) { t.line(...a); return this; }, render: tt => t.render(tt) };
+}
+
 function camAt(keys, t) {
   if (t <= keys[0].t) return keys[0];
   for (let i = 0; i < keys.length - 1; i++) {
@@ -554,11 +585,10 @@ scene(35, 42.5, stage => {
   const tabHover = win.box(TAB, HOVER_LIGHT);
   const code = win.rect(CH, 'Open in VS Code');
   const unhover = win.patch(FH, [code[0] - 2, code[1] - 2, code[2] + 4, code[3] + 4]);
-  const term = Term(world.el, { title: 'VS Code · company · Claude · work', color: '#8FC1F0', x: 620, y: 330, w: 1000, h: 300, font: 25 });
-  term.el.style.background = '#0e0c0b';
-  term.line(O(40.5, 'Starting Claude as work in C:\\src\\company. This can take a few seconds...'))
-    .line(O(41.0, ' '))
-    .line(O(41.1, '✻ Welcome to Claude Code!', 'hi'));
+  const term = Ide(world.el, { folder: 'company', profile: 'work', color: '#8FC1F0', x: 300, y: 70, w: 1320, h: 760, font: 21 });
+  term.line(O(40.6, 'Starting Claude as work in C:\\src\\company. This can take a few seconds...'))
+    .line(O(41.1, ' '))
+    .line(O(41.2, '✻ Welcome to Claude Code!', 'hi'));
   const cur = Cursor(world.el, [1480, 700], [
     [35.35, .85, win.at(A, workRow, .45, .55)],
     [36.85, .6, win.at(Wk, TAB, .5, .6)],
@@ -582,7 +612,7 @@ scene(35, 42.5, stage => {
     tabHover.style.opacity = hov(t, 37.45, 37.6) * (t < 37.85 ? 1 : 0);
     unhover.style.opacity = t < 38.65 ? 0 : 1 - prog(t, 39.6, .1);
     const kt = eout(prog(t, 40.2, .45));
-    term.el.style.opacity = kt; term.el.style.transform = `translateY(${(1 - kt) * 24}px) scale(${lerp(.97, 1, kt)})`;
+    term.el.style.opacity = kt; term.el.style.transform = `translateY(${(1 - kt) * 30}px) scale(${lerp(.96, 1, kt)})`;
     term.render(t);
     cur.update(t);
   };
