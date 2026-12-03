@@ -21,6 +21,20 @@ public static class Field
 }
 
 /// <summary>
+/// The corner of a row style whose control has no CornerRadius of its own (ToggleRow, a ToggleSwitch): its template
+/// binds to this, so a style based on it can change the corner without copying the template (GroupToggleRow).
+/// </summary>
+public static class RowStyle
+{
+    public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.RegisterAttached(
+        "CornerRadius", typeof(CornerRadius), typeof(RowStyle), new FrameworkPropertyMetadata(default(CornerRadius)));
+
+    public static CornerRadius GetCornerRadius(DependencyObject d) => (CornerRadius)d.GetValue(CornerRadiusProperty);
+
+    public static void SetCornerRadius(DependencyObject d, CornerRadius value) => d.SetValue(CornerRadiusProperty, value);
+}
+
+/// <summary>
 /// The dialog contract's focus rule (audit C-06): every window says which control has the focus when it opens.
 /// <code>&lt;local:ClauderooWindow … local:Dialog.FocusOnOpen="{Binding ElementName=LinkBox}"&gt;</code>
 /// <see cref="ClauderooWindow"/> focuses it once the window is loaded. A window whose first focus depends on its state

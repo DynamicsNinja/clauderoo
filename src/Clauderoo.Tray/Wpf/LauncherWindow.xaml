@@ -33,6 +33,7 @@
                             <!-- Hover is never Sel, so the row Enter opens stays the only Sel one (A-07). -->
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />

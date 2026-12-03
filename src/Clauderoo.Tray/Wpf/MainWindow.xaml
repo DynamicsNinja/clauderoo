@@ -97,10 +97,12 @@
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
-                                <Setter Property="Foreground" Value="{DynamicResource Strong}" />
+                                <!-- SelItemTx: Strong, and the highlight text in high contrast. -->
+                                <Setter Property="Foreground" Value="{DynamicResource SelItemTx}" />
                             </Trigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
+                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
                                     <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
                                     <Condition Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="False" />
                                 </MultiDataTrigger.Conditions>
@@ -220,6 +222,7 @@
             </Setter>
         </Style>
 
+                                <Setter Property="Foreground" Value="{DynamicResource HoverSub}" />
         <!-- The sidebar's New profile row. -->
         <Style x:Key="SideButton" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
@@ -243,9 +246,11 @@
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
+                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
             </Setter>
         </Style>
 
+                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
         <DataTemplate x:Key="ProfileRow" DataType="{x:Type local:ShellProfileItem}">
             <DockPanel>
                 <Border Style="{StaticResource SideSlot}">

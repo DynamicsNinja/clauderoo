@@ -198,7 +198,8 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var title = new System.Windows.Controls.TextBlock { Text = name };
             text.Children.Add(title);
-            text.Children.Add(new System.Windows.Controls.TextBlock { Text = _m.Provider(name), Style = (Style)FindResource("Caption") });
+            var caption = new System.Windows.Controls.TextBlock { Text = _m.Provider(name), Style = (Style)FindResource("OrderRowCaption") };
+            text.Children.Add(caption);
             var box = new System.Windows.Controls.CheckBox
             {
                 Content = text, IsChecked = on, VerticalContentAlignment = VerticalAlignment.Center,
@@ -222,6 +223,9 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
             // The name takes the row's colour (OrderRow: Strong, or SelItemTx when picked, for high contrast), not the
             // check box's own.
             title.SetBinding(System.Windows.Controls.TextBlock.ForegroundProperty,
+                new System.Windows.Data.Binding { Path = new PropertyPath(TextElement.ForegroundProperty), Source = row });
+            // The caption too, in high contrast (OrderRowCaption): there Hover and Sel are the highlight.
+            caption.SetBinding(FrameworkElement.TagProperty,
                 new System.Windows.Data.Binding { Path = new PropertyPath(TextElement.ForegroundProperty), Source = row });
             row.MouseLeftButtonDown += (_, _) => Select(index);
             OrderPanel.Children.Add(row);

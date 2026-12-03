@@ -59,6 +59,36 @@ public class AutoSwitchPageTests
     static List<string> Names(AutoSwitchPage p) =>
         p.BoxesForTest.Select(b => System.Windows.Automation.AutomationProperties.GetName(b)).ToList();
 
+    [Fact]
+    public void OrderRow_NameAndCaption_ReadOnTheHighlight_InHighContrast() => Sta.RunWpf(() =>
+    {
+        // In high contrast Sel (and Hover) is the system highlight: the row's name and its caption take the highlight
+        // text, not the check box's own colour or Caption's Sub. Outside it the caption stays Sub.
+        var saved = ThemeService.HighContrast;
+        try
+        {
+            ThemeService.HighContrast = () => true;
+            ThemeService.Apply(AppTheme.Light);
+            using var rig = new Rig();
+            var page = rig.Page();
+            var box = page.BoxesForTest[0];
+            var row = (System.Windows.Controls.Border)((FrameworkElement)((FrameworkElement)box.Parent).Parent).Parent;
+            var lines = ((StackPanel)box.Content).Children.OfType<TextBlock>().ToList();
+            row.Tag = "Selected";
+            foreach (var line in lines)
+                Assert.Equal(System.Windows.SystemColors.HighlightTextColor, Assert.IsType<System.Windows.Media.SolidColorBrush>(line.Foreground).Color);
+
+            ThemeService.HighContrast = () => false;
+            ThemeService.Refresh();
+            Assert.Same(System.Windows.Application.Current.FindResource("Sub"), lines[1].Foreground);
+        }
+        finally
+        {
+            ThemeService.HighContrast = saved;
+            ThemeService.Refresh();
+        }
+    });
+
     // ---------- ported from TrayTextTests: the order list ----------
 
     [Fact]

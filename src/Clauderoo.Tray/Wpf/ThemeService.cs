@@ -49,6 +49,22 @@ internal static class ThemeService
     /// theme's surface, edge, text, padding, height and radius at once. Set in <see cref="Refresh"/> on the token
     /// dictionary (merged after WPF-UI's, so these win), after high contrast has swapped the tokens for system colours.
     /// </summary>
+    /// <summary>
+    /// Text on a Hover or Pressed background (a row, a flat button, a tile under the mouse): the text's own colour, so
+    /// nothing changes outside high contrast; in high contrast, where Hover is the system highlight, the highlight text.
+    /// A trigger that puts Hover, Pressed, Surf2Hover or Surf2Pressed on a background sets its text to the Hover twin of
+    /// the colour the text has at rest (WpfHighContrastTests checks every such trigger).
+    /// </summary>
+    internal static readonly (string Key, string Token)[] HoverTextTokens =
+    [
+        ("HoverTx", "Tx"),
+        ("HoverStrong", "Strong"),
+        ("HoverSub", "Sub"),
+        ("HoverMute", "Mute"),
+        ("HoverAcc", "Acc"),
+        ("HoverBad", "Bad"),
+    ];
+
     internal static readonly (string WpfUiKey, string Token)[] WpfUiAliases =
     [
         ("TextControlBackground", "Surf2"),
@@ -77,7 +93,7 @@ internal static class ThemeService
 
     private static ResourceDictionary? _tokens; // the token dictionary currently merged into the application's resources
     private static bool _watching;
-    private static bool _isDark;
+    private static bool _isDark, _isHighContrast;
 
     /// <summary>WPF-UI's accent brushes that ApplicationAccentColorManager leaves alone; set to Acc in Refresh.</summary>
     internal static readonly string[] AccentBrushKeys =
@@ -98,7 +114,19 @@ internal static class ThemeService
         }
     }
 
-    /// <summary>For XAML bindings to <see cref="IsDark"/> (Styles.xaml's Avatar).</summary>
+    /// <summary>Whether high contrast was on when the theme was last applied (for XAML bindings: OrderRowCaption).</summary>
+    public static bool IsHighContrast
+    {
+        get => _isHighContrast;
+        private set
+        {
+            if (_isHighContrast == value) return;
+            _isHighContrast = value;
+            StaticPropertyChanged?.Invoke(null, new PropertyChangedEventArgs(nameof(IsHighContrast)));
+        }
+    }
+
+    /// <summary>For XAML bindings to <see cref="IsDark"/> and <see cref="IsHighContrast"/> (Styles.xaml's Avatar).</summary>
     public static event EventHandler<PropertyChangedEventArgs>? StaticPropertyChanged;
 
     /// <summary>Raised after the theme was applied (a new setting, or Windows' app mode or high contrast changed).</summary>
@@ -150,6 +178,7 @@ internal static class ThemeService
         var dark = ResolveDark();
         var tokens = LoadTokens(dark);
         if (highContrast) UseSystemColors(tokens);
+        foreach (var (key, token) in HoverTextTokens) tokens[key] = highContrast ? SystemColors.HighlightTextBrush : tokens[token];
         foreach (var (wpfUiKey, token) in WpfUiAliases) tokens[wpfUiKey] = tokens[token];
 
         // WPF-UI's own controls first, then our tokens on top (later merged dictionaries win).
@@ -173,6 +202,7 @@ internal static class ThemeService
         _tokens = tokens;
 
         IsDark = highContrast ? IsDarkColor(SystemColors.WindowColor) : dark;
+        IsHighContrast = highContrast;
         Changed?.Invoke();
     }
 

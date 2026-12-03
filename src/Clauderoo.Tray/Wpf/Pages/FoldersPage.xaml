@@ -26,26 +26,34 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
                                 <Setter Property="Foreground" Value="{DynamicResource SelItemTx}" />
                             </Trigger>
+                            <!-- A folder that's gone: its path in Sub, as the launcher's missing rows, and the Missing tag in
+                                 place of Last used (A-19); under the pointer Sub's Hover twin. A selected one keeps the
+                                 selection's text. Here, after the hover trigger, so they win over it. -->
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Missing}" Value="True" />
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Missing}" Value="True" />
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="False" />
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Foreground" Value="{DynamicResource HoverSub}" />
+                            </MultiDataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Style.Triggers>
-                <!-- A folder that's gone: its path in Sub, as the launcher's missing rows, and the Missing tag in place of
-                     Last used (A-19). A selected one keeps the selection's text. -->
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding Missing}" Value="True" />
-                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="False" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-                </MultiDataTrigger>
-            </Style.Triggers>
         </Style>
         <Style x:Key="LastUsedText" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
             <Setter Property="TextWrapping" Value="NoWrap" />

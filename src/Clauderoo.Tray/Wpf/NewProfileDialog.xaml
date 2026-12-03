@@ -34,6 +34,8 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf2Hover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
+                                <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource HoverSub}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Acc}" />

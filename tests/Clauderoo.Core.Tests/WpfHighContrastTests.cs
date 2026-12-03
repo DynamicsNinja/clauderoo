@@ -160,4 +160,84 @@ public class WpfHighContrastTests
         }
         finally { ThemeService.HighContrast = saved; }
     });
+
+    // ---------- text on Hover and Pressed ----------
+
+    private static readonly string[] HoverBackgrounds = ["Hover", "Pressed", "Surf2Hover", "Surf2Pressed"];
+
+    /// <summary>Text on a hover or pressed background: a Hover twin (HoverTextTokens), or a selection's text.</summary>
+    private static bool ReadableOnHover(string key) =>
+        ThemeService.HoverTextTokens.Any(t => t.Key == key) || key is "SelItemTx" or "SelTx" or "AccTx";
+
+    private static string? DynamicKeyOf(string? value)
+    {
+        var m = value == null ? null : System.Text.RegularExpressions.Regex.Match(value, @"^\{DynamicResource\s+(\w+)\}$");
+        return m is { Success: true } ? m.Groups[1].Value : null;
+    }
+
+    private static string RepoRoot()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "clauderoo.slnx"))) return d.FullName;
+        throw new InvalidOperationException("clauderoo.slnx not found above the test folder.");
+    }
+
+    [Fact]
+    public void EveryHoverOrPressedBackground_SetsItsTextToo()
+    {
+        // In high contrast Hover is the system highlight (Pressed the dark control colour): text left in WindowText on it
+        // can't be read. So every trigger, in Styles.xaml and in every window's own XAML, that puts one of them on a
+        // background also sets the text, to a Hover twin (the same colour outside high contrast, HighlightText in it).
+        var src = Path.Combine(RepoRoot(), "src", "Clauderoo.Tray");
+        var files = Directory.EnumerateFiles(src, "*.xaml", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
+                        && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"));
+        var found = new List<string>();
+        var bad = new List<string>();
+        foreach (var file in files)
+        {
+            var doc = System.Xml.Linq.XDocument.Load(file, System.Xml.Linq.LoadOptions.SetLineInfo);
+            foreach (var trigger in doc.Descendants().Where(e => e.Name.LocalName is "Trigger" or "MultiTrigger" or "DataTrigger" or "MultiDataTrigger"))
+            {
+                var setters = trigger.Elements().Where(e => e.Name.LocalName == "Setter").ToList();
+                var background = setters.FirstOrDefault(e => ((string?)e.Attribute("Property"))?.EndsWith("Background") == true
+                                                              && HoverBackgrounds.Contains(DynamicKeyOf((string?)e.Attribute("Value"))));
+                if (background == null) continue;
+                var where = $"{Path.GetFileName(file)}:{((System.Xml.IXmlLineInfo)trigger).LineNumber}";
+                found.Add(where);
+                var text = setters.Where(e => ((string?)e.Attribute("Property"))?.EndsWith("Foreground") == true)
+                    .Select(e => DynamicKeyOf((string?)e.Attribute("Value"))).ToList();
+                if (text.Count == 0 || !text.All(k => k != null && ReadableOnHover(k)))
+                    bad.Add($"{where}: {DynamicKeyOf((string?)background.Attribute("Value"))} with text {string.Join(", ", text.Select(k => k ?? "(not a token)"))}");
+            }
+        }
+        Assert.True(found.Count >= 15, $"the scan found only {found.Count} hover triggers");
+        Assert.Empty(bad);
+    }
+
+    [Theory]
+    [InlineData(AppTheme.Light)]
+    [InlineData(AppTheme.Dark)]
+    public void HoverText_IsTheTextsOwnColour_AndTheHighlightTextInHighContrast(AppTheme theme) => Sta.RunWpf(() =>
+    {
+        var saved = ThemeService.HighContrast;
+        try
+        {
+            object Res(string key) => WpfApplication.Current.FindResource(key);
+            ThemeService.HighContrast = () => false;
+            ThemeService.Apply(theme);
+            foreach (var (key, token) in ThemeService.HoverTextTokens) Assert.Same(Res(token), Res(key));
+            Assert.False(ThemeService.IsHighContrast);
+
+            ThemeService.HighContrast = () => true;
+            ThemeService.Refresh();
+            foreach (var (key, _) in ThemeService.HoverTextTokens) Assert.Same(SystemColors.HighlightTextBrush, Res(key));
+            Assert.True(ThemeService.IsHighContrast);
+        }
+        finally
+        {
+            ThemeService.HighContrast = saved;
+            ThemeService.Refresh();
+        }
+    });
 }
