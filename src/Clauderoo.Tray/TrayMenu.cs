@@ -331,17 +331,17 @@ internal static class TrayMenu
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
-    /// <summary>
-    /// The menu in the theme's colours (A-16), as the mockup's .menu: the Bg surface, no image-margin gradient, a
-    /// rounded Sel pill under the hovered item, Bd separators, Tx text, Sub for headers and detail lines (static text),
-    /// Mute for a disabled item. Header glyphs keep their colour although the header is disabled.
-    /// </summary>
     /// <summary>An item's text colour (see <see cref="TrayRenderer"/>): on the Sel pill, SelItemTx.</summary>
     internal static Color TextColorFor(MenuPalette p, bool enabled, bool selected, AccessibleRole role) =>
         enabled && selected ? p.SelText
         : enabled ? p.Text
         : role == AccessibleRole.StaticText ? p.Sub : p.Mute;
 
+    /// <summary>
+    /// The menu in the theme's colours (A-16), as the mockup's .menu: the Bg surface, no image-margin gradient, a
+    /// rounded Sel pill under the hovered item, Bd separators, Tx text, Sub for headers and detail lines (static text),
+    /// Mute for a disabled item. Header glyphs keep their colour although the header is disabled.
+    /// </summary>
     sealed class TrayRenderer(MenuPalette palette) : ToolStripProfessionalRenderer(new PaletteTable(palette))
     {
         public MenuPalette Palette { get; } = palette;

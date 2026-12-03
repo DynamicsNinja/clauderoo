@@ -17,6 +17,13 @@
              margin and never over the cards (B-14). Both are PageMargin's right edge, mirrored. -->
         <Thickness x:Key="PageGutterOut">0,0,-24,0</Thickness>
         <Thickness x:Key="PageGutter">0,0,24,0</Thickness>
+        <!-- The shell's bands, top to bottom, on the spacing scale: 4 (SpaceXS) above the header, on PageMargin's 8 top;
+             12 (SpaceM, the gap between groups) under the header, the usage and the tabs; 4 above the tabs; and 12
+             between the page and the footer. -->
+        <Thickness x:Key="ShellHeaderMargin">0,4,0,12</Thickness>
+        <Thickness x:Key="ShellUsageMargin">0,0,0,12</Thickness>
+        <Thickness x:Key="ShellTabsMargin">0,4,0,12</Thickness>
+        <Thickness x:Key="ShellFooterMargin">0,12,0,0</Thickness>
 
         <!-- A sidebar row's leading slot: the 28 px avatar in Light, the 16 px slot of the 10 px square in Dark, so profile
              names and app pages start on one column in both themes (B-16). -->
@@ -94,6 +101,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
@@ -102,7 +110,6 @@
                             </Trigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
-                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
                                     <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
                                     <Condition Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="False" />
                                 </MultiDataTrigger.Conditions>
@@ -215,6 +222,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf2Hover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HoverSub}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -222,7 +230,6 @@
             </Setter>
         </Style>
 
-                                <Setter Property="Foreground" Value="{DynamicResource HoverSub}" />
         <!-- The sidebar's New profile row. -->
         <Style x:Key="SideButton" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
@@ -239,18 +246,18 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Pressed}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
-                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
             </Setter>
         </Style>
 
-                                <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
         <DataTemplate x:Key="ProfileRow" DataType="{x:Type local:ShellProfileItem}">
             <DockPanel>
                 <Border Style="{StaticResource SideSlot}">
@@ -392,7 +399,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- Header: avatar, name and labels, provider · account; Set as default, Start session and ⋯. -->
-                    <Grid x:Name="HeaderPanel" Grid.Row="0" Margin="0,4,0,12" SizeChanged="OnHeaderSize">
+                    <Grid x:Name="HeaderPanel" Grid.Row="0" Margin="{StaticResource ShellHeaderMargin}" SizeChanged="OnHeaderSize">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -491,7 +498,7 @@
                     </Grid>
 
                     <!-- Usage: a line with the plan and when it was read, then bars (Light) or tiles (Dark). -->
-                    <StackPanel x:Name="UsagePanel" Grid.Row="1" Margin="0,0,0,12"
+                    <StackPanel x:Name="UsagePanel" Grid.Row="1" Margin="{StaticResource ShellUsageMargin}"
                                 Visibility="{Binding UsageVisible, Converter={StaticResource Vis}}">
                         <DockPanel Margin="0,0,0,6">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -586,7 +593,7 @@
                     </StackPanel>
 
                     <!-- The profile's tabs. -->
-                    <Border Grid.Row="2" Margin="0,4,0,12" BorderBrush="{DynamicResource Bd}"
+                    <Border Grid.Row="2" Margin="{StaticResource ShellTabsMargin}" BorderBrush="{DynamicResource Bd}"
                             Visibility="{Binding IsProfileView, Converter={StaticResource Vis}}">
                         <Border.Style>
                             <Style TargetType="Border">
@@ -616,7 +623,7 @@
 
                     <!-- Footer: every page's result line and its link (B-21); Revert and Save, always in place on a page that saves
                          through them and enabled while it has unsaved edits (B-26). -->
-                    <Grid x:Name="Footer" Grid.Row="4" Margin="0,12,0,0">
+                    <Grid x:Name="Footer" Grid.Row="4" Margin="{StaticResource ShellFooterMargin}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />

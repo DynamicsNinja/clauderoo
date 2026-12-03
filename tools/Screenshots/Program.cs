@@ -137,6 +137,7 @@ static class Renderer
         {
             MainWindowShots(world, only: null);
             OtherWindowShots(world, only: null);
+            TrayMenuShots(world);
         }
         else
         {
@@ -239,6 +240,8 @@ static class Renderer
     }
 
     /// <summary>The main window on each profile tab and app page, both themes at 100%, 150% and 200% (main-*.png).</summary>
+    const string GoneFolder = @"C:\src\old-prototype";
+
     static void MainWindowShots(World world, string[]? only)
     {
         (string File, string? Profile, string Page)[] views =
@@ -251,24 +254,33 @@ static class Renderer
             ("main-folders-launcher", null, "folders-launcher"),
             ("main-auto-switch", null, "auto-switch"),
             ("main-settings", null, "settings"),
+            ("main-folders-missing", null, "folders-launcher"), // --wpf only: a mapped folder that's gone
         ];
         foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
         {
             ThemeService.Apply(theme);
             WpfHost.EnsureStarted();
             var suffix = theme == AppTheme.Dark ? "dark" : "light";
-            foreach (var (file, profile, page) in views.Where(v => only == null || only.Contains(v.File)))
+            foreach (var (file, profile, page) in views.Where(v => only == null ? !_docs || v.File != "main-folders-missing" : only.Contains(v.File)))
                 foreach (var scale in WpfScales)
                 {
-                    // As the tray makes it (UiWindows.Init), with sample seams: nothing runs, nothing is fetched.
+                    // As the tray makes it (UiWindows.Init), with sample seams: nothing runs, nothing is fetched. The
+                    // missing-folder view maps a folder its DirExists says is gone, and waits for the page's checks.
+                    var missing = file == "main-folders-missing";
+                    if (missing && !world.Pm.Config.Folders.ContainsKey(GoneFolder)) world.Pm.Map("personal", GoneFolder);
                     var w = new MainWindow(new ShellServices(world.Pm)
                     {
                         Usage = world.Usage,
                         TryRunning = _ => [],
                         RunCli = _ => (0, ""),
-                        DirExists = _ => true,
+                        DirExists = d => !string.Equals(d, GoneFolder, StringComparison.OrdinalIgnoreCase),
                     });
-                    ShootWpf(w, $"{file}-{suffix}.png", () => w.Open(profile, page), scale);
+                    ShootWpf(w, $"{file}-{suffix}.png", () =>
+                    {
+                        w.Open(profile, page);
+                        if (missing) Pump(() => false, 600);
+                    }, scale);
+                    if (missing) world.Pm.Unmap(GoneFolder);
                 }
         }
     }
@@ -390,7 +402,10 @@ static class Renderer
         }
     }
 
-    static void TrayMenuImage(World world)
+    static void TrayMenuImage(World world) => TrayMenuImage(world, "tray-menu.png");
+
+    /// <summary>The right-click menu; <paramref name="hover"/>: with its first item under the pointer (the Sel pill).</summary>
+    static void TrayMenuImage(World world, string file, bool hover = false)
     {
         var state = new TrayMenuState(world.Pm.List(), [], new Dictionary<string, int> { ["personal"] = 1 }, AutoStartOn: true,
             Usage: world.Usage.Readings, Now: DateTimeOffset.Now, AutoSwitch: world.Pm.Config.AutoSwitch);
@@ -401,6 +416,12 @@ static class Renderer
         TrayMenu.BuildShort(menu, state, new TrayMenuActions());
         menu.Show(new Point(0, 0));
         Pump(() => false, 500);
+        if (hover)
+        {
+            menu.Items[1].Select();
+            menu.Invalidate();
+            Pump(() => false, 200);
+        }
 
         using var main = Capture(menu.Handle, crop: false);
         menu.Close();
@@ -413,8 +434,30 @@ static class Renderer
             g.Clear(Color.FromArgb(243, 243, 243));
             g.DrawImage(main, margin, margin);
         }
-        Save(canvas, "tray-menu.png");
+        Save(canvas, file);
         host.Close();
+    }
+
+    /// <summary>--wpf: the right-click menu in each theme with an item hovered, and in high contrast (forced on).</summary>
+    static void TrayMenuShots(World world)
+    {
+        var hc = ThemeService.HighContrast;
+        try
+        {
+            foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+            {
+                ThemeService.Apply(theme);
+                TrayMenuImage(world, $"tray-menu-{(theme == AppTheme.Dark ? "dark" : "light")}.png", hover: true);
+            }
+            ThemeService.HighContrast = () => true;
+            ThemeService.Apply(AppTheme.Light);
+            TrayMenuImage(world, "tray-menu-hc.png", hover: true);
+        }
+        finally
+        {
+            ThemeService.HighContrast = hc;
+            ThemeService.Refresh();
+        }
     }
 
     static void IconStrip()
@@ -452,6 +495,7 @@ static class Renderer
     /// </summary>
     static void ShootWpf(System.Windows.Window w, string file, Action setUp, double dpiScale)
     {
+        UseWpfContext();
         w.ShowInTaskbar = false;
         w.ShowActivated = false;
         w.WindowStartupLocation = System.Windows.WindowStartupLocation.Manual;
@@ -476,6 +520,19 @@ static class Renderer
         Console.WriteLine($"{name}  {width}x{height}");
         w.Close();
         Pump(() => false, 100);
+    }
+
+    /// <summary>
+    /// Await continuations come back on the WPF thread, as in the tray: a page's background work (the Folders page's
+    /// folder checks, the Conversations list) resumes there and updates the page before the picture is taken. Set
+    /// before every WPF picture, since a WinForms control made in between (the tray menu) installs its own context.
+    /// </summary>
+    static void UseWpfContext()
+    {
+        WpfHost.EnsureStarted();
+        if (SynchronizationContext.Current is System.Windows.Threading.DispatcherSynchronizationContext) return;
+        SynchronizationContext.SetSynchronizationContext(
+            new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
     }
 
     /// <summary>The docs' name for a picture: the light one has no suffix, the dark one keeps "-dark".</summary>
