@@ -95,6 +95,11 @@ internal partial class ImportLinkWindow : ClauderooWindow
     {
         ImportButton.IsEnabled = !_busy && _json != null;
         PreviewButton.IsEnabled = !_busy;
+        // Enter does what the accent shows (C-16): Preview until there is a preview to import, then Import.
+        var ready = _json != null;
+        ImportButton.IsDefault = ready;
+        PreviewButton.IsDefault = !ready;
+        PreviewButton.SetResourceReference(StyleProperty, ready ? "DialogButton" : "DialogPrimaryButton");
         LinkBox.IsEnabled = HeaderNameBox.IsEnabled = HeaderValueBox.IsEnabled = UpdateBox.IsEnabled = !_busy;
     }
 
@@ -191,8 +196,10 @@ internal partial class ImportLinkWindow : ClauderooWindow
     internal string HeaderNameForTest { get => HeaderNameBox.Text; set => HeaderNameBox.Text = value; }
     internal string HeaderValueForTest { get => HeaderValueBox.Password; set => HeaderValueBox.Password = value; }
     internal bool UpdateExistingForTest { get => UpdateBox.IsChecked == true; set => UpdateBox.IsChecked = value; }
-    internal int ImportTabIndexForTest => ImportButton.TabIndex;
-    internal int CancelTabIndexForTest => CancelButton.TabIndex;
+    internal System.Windows.Controls.Button PreviewButtonForTest => PreviewButton;
+    internal System.Windows.Controls.Button ImportButtonForTest => ImportButton;
+    internal System.Windows.Controls.Button CancelButtonForTest => CancelButton;
+    internal bool ImportIsDefaultForTest => ImportButton.IsDefault;
     internal bool CancelIsCancelForTest => CancelButton.IsCancel;
     internal bool PreviewIsDefaultForTest => PreviewButton.IsDefault;
     internal IReadOnlyList<(System.Windows.Controls.Label Caption, System.Windows.Controls.Control Box)> LabelledForTest =>

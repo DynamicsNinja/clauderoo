@@ -9,11 +9,12 @@
                  ShowInTaskbar="False" WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True"
                  AutomationProperties.Name="Desktop shortcut">
     <local:ClauderooWindow.Resources>
-        <!-- A picture tile: a radio button drawn as a square chip, raised and ringed when chosen. -->
+        <!-- A picture tile: a radio button drawn as a square chip, raised and ringed when chosen. Tiles and dots share one
+             cell, 34 with 6 after it (a 40 px pitch), so the two strips line up column for column (C-14). -->
         <Style x:Key="IconTile" TargetType="RadioButton">
-            <Setter Property="Width" Value="36" />
-            <Setter Property="Height" Value="36" />
-            <Setter Property="Margin" Value="1" />
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Margin" Value="0,0,6,6" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="IsTabStop" Value="False" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
@@ -39,29 +40,38 @@
             </Setter>
         </Style>
 
-        <!-- A colour dot: filled with its colour (Background), a ring when chosen, faded while the clauderoo icon is selected. -->
+        <!-- A round keyboard-focus ring for the colour dots: the shared FocusRing, 2 px, just outside the chosen ring. WPF
+             shows a FocusVisualStyle for keyboard focus only, so a click never shows it. -->
+        <Style x:Key="DotFocusVisual">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Ellipse Margin="1" Stroke="{DynamicResource FocusRing}" StrokeThickness="2" SnapsToDevicePixels="True" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A colour dot: filled with its colour (Background), a ring when chosen, faded while the clauderoo icon is selected.
+             The same 34 cell as a tile (C-14): a 20 px dot, the chosen ring 26. -->
         <Style x:Key="ColourDot" TargetType="RadioButton">
-            <Setter Property="Width" Value="26" />
-            <Setter Property="Height" Value="26" />
-            <Setter Property="Margin" Value="2" />
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Margin" Value="0,0,6,6" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="IsTabStop" Value="False" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" /> <!-- the round ring below is its focus visual -->
+            <Setter Property="FocusVisualStyle" Value="{StaticResource DotFocusVisual}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Grid SnapsToDevicePixels="True">
-                            <Ellipse x:Name="Focus" Fill="Transparent" Stroke="Transparent" StrokeThickness="2" />
-                            <Ellipse x:Name="Dot" Margin="4" Fill="{TemplateBinding Background}" />
-                            <Ellipse x:Name="Ring" Margin="1" Fill="Transparent" Stroke="Transparent" StrokeThickness="2" />
+                        <Grid Background="Transparent" SnapsToDevicePixels="True">
+                            <Ellipse x:Name="Dot" Margin="7" Fill="{TemplateBinding Background}" />
+                            <Ellipse x:Name="Ring" Margin="4" Fill="Transparent" Stroke="Transparent" StrokeThickness="2" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Strong}" />
                                 <Setter Property="IsTabStop" Value="True" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Focus" Property="Stroke" Value="{DynamicResource FocusRing}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Dot" Property="Opacity" Value="0.3" />
@@ -77,12 +87,12 @@
     <!-- The dialog template (Styles.xaml, "Dialogs"). -->
     <DockPanel>
         <ui:TitleBar DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
-        <!-- Visually Cancel, Create; Tab reaches Create first, as in the old dialog. -->
+        <!-- Cancel, then Create; Tab follows the same order, left to right. -->
         <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
             <StackPanel Style="{StaticResource DialogActions}">
-                <Button x:Name="CancelButton" Style="{StaticResource DialogButton}" Content="Cancel" IsCancel="True" TabIndex="1" />
+                <Button x:Name="CancelButton" Style="{StaticResource DialogButton}" Content="Cancel" IsCancel="True" />
                 <Button x:Name="CreateButton" Style="{StaticResource DialogPrimaryButton}" Margin="{StaticResource ButtonGap}"
-                        Content="_Create" IsDefault="True" TabIndex="0" />
+                        Content="_Create" IsDefault="True" />
             </StackPanel>
         </DockPanel>
 
@@ -104,8 +114,9 @@
                 <ListBoxItem x:Name="TerminalItem"><AccessText Text="_Terminal" /></ListBoxItem>
                 <ListBoxItem x:Name="VsCodeItem"><AccessText Text="_VS Code" /></ListBoxItem>
             </ListBox>
-            <ui:ToggleSwitch x:Name="StartClaude" Style="{StaticResource ToggleRow}" Visibility="Collapsed" IsChecked="True"
-                             Margin="0,10,0,0" Content="Start Claude in VS Code's terminal" />
+            <!-- An inline switch with its label, not a setting card (C-15). -->
+            <ui:ToggleSwitch x:Name="StartClaude" Visibility="Collapsed" IsChecked="True" Margin="0,12,0,0"
+                             HorizontalAlignment="Left" Content="Start Claude in VS Code's terminal" />
 
             <StackPanel x:Name="PreviousRow">
                 <Label Style="{StaticResource FieldLabel}" Content="Previous conversation" Target="{Binding ElementName=PreviousList}" />
@@ -127,11 +138,13 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <UniformGrid x:Name="Tiles" Columns="7" KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once" />
-                    <UniformGrid x:Name="Swatches" Columns="10" Margin="0,10,0,0" KeyboardNavigation.DirectionalNavigation="Cycle"
-                               KeyboardNavigation.TabNavigation="Once" />
+                    <!-- Left-aligned on the cells' 40 px pitch (C-14): 3 rows of 7 tiles, then 2 rows of 10 dots. -->
+                    <UniformGrid x:Name="Tiles" Columns="7" HorizontalAlignment="Left" KeyboardNavigation.DirectionalNavigation="Cycle"
+                                 KeyboardNavigation.TabNavigation="Once" />
+                    <UniformGrid x:Name="Swatches" Columns="10" HorizontalAlignment="Left" Margin="0,6,0,0"
+                                 KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once" />
                 </StackPanel>
-                <Border Grid.Column="1" Width="96" Height="96" Margin="18,0,0,0" VerticalAlignment="Top"
+                <Border Grid.Column="1" Width="96" Height="96" Margin="16,0,0,0" VerticalAlignment="Top"
                         Background="{DynamicResource Surf2}" BorderBrush="{DynamicResource Bd}" BorderThickness="1"
                         CornerRadius="{DynamicResource RadiusCorner}">
                     <Image x:Name="Preview" Width="84" Height="84" Stretch="Uniform" AutomationProperties.Name="Icon preview"
@@ -140,7 +153,7 @@
             </Grid>
 
             <!-- The error (a FieldMessage keeps its line, so the dialog doesn't jump). -->
-            <ContentControl x:Name="Error" Style="{StaticResource FieldMessage}" Tag="Error" Margin="0,12,0,0" />
+            <ContentControl x:Name="Error" Style="{StaticResource FieldMessage}" Tag="Error" />
         </StackPanel>
     </DockPanel>
 </local:ClauderooWindow>

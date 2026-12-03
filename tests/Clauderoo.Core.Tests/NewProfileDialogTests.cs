@@ -243,4 +243,23 @@ public class NewProfileDialogTests
         Assert.False(esc_did_nothing, "Esc closed the dialog");
         Assert.True(closedByEsc);
     });
+
+    [Fact]
+    public void ChoiceRows_LeadWithTheDotAndAGlyph_TheChosenOneHasA2pxEdge() => Sta.RunWpf(() =>
+    {
+        var w = Shown();
+        try
+        {
+            var radios = w.ChoicePanel.Children.OfType<RadioButton>().ToList();
+            Assert.Equal(NewProfileModel.Choices.Select(c => NewProfileDialog.ChoiceGlyph(c.Provider)), radios.Select(r => (string)r.Tag));
+            Assert.Equal(4, radios.Select(r => r.Tag).Distinct().Count());
+            System.Windows.Controls.Border Face(RadioButton r) => (System.Windows.Controls.Border)r.Template.FindName("Face", r);
+            Assert.Equal(new Thickness(2), Face(radios[0]).BorderThickness); // chosen
+            Assert.Equal(new Thickness(1), Face(radios[1]).BorderThickness);
+            // The extra pixel of edge comes out of the padding: the content doesn't move.
+            Assert.Equal(Face(radios[0]).BorderThickness.Left + Face(radios[0]).Padding.Left,
+                Face(radios[1]).BorderThickness.Left + Face(radios[1]).Padding.Left);
+        }
+        finally { w.Close(); }
+    });
 }
