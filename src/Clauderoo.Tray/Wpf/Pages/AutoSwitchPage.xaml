@@ -30,7 +30,7 @@
         <Border Style="{StaticResource Card}" Margin="0,8,0,0"> <!-- 4 under the rows + 8 = the 12 between groups -->
             <StackPanel>
                 <Label x:Name="OrderLabel" Content="_Order" Foreground="{DynamicResource Strong}" FontWeight="SemiBold" Padding="0"
-                       FontSize="{StaticResource FontSizeBody}" />
+                       FontSize="{StaticResource FontSizeBody}" /> <!-- CardTitle's look; a Label for its access key -->
                 <TextBlock Text="{x:Static local:AutoSwitchModel.OrderHint}"
                            Style="{StaticResource Caption}" Margin="0,2,0,12" />
                 <!-- The list first, so Tab visits the rows before Move up and Move down. -->
@@ -39,18 +39,21 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel x:Name="OrderPanel" AutomationProperties.Name="Order" />
-                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Top">
+                    <!-- -12: the rows' text lines up with the card's title; their hover and selection reach into the padding. -->
+                    <StackPanel x:Name="OrderPanel" AutomationProperties.Name="Order" Margin="-12,0,0,0" />
+                    <!-- SpaceL from the list (set in code from the token). -->
+                    <StackPanel x:Name="MovePanel" Grid.Column="1" VerticalAlignment="Top">
                         <Button x:Name="UpButton" Style="{StaticResource SubtleButton}" Content="Move _up" MinWidth="88"
                                 Click="OnMoveUp" AutomationProperties.Name="Move up" />
                         <Button x:Name="DownButton" Style="{StaticResource SubtleButton}" Content="Move _down" MinWidth="88"
-                                Margin="0,6,0,0" Click="OnMoveDown" AutomationProperties.Name="Move down" />
+                                Margin="0,8,0,0" Click="OnMoveDown" AutomationProperties.Name="Move down" />
                     </StackPanel>
                 </Grid>
             </StackPanel>
         </Border>
 
         <TextBlock x:Name="LastSwitchText" Style="{StaticResource Caption}" Margin="0,12,0,0" Visibility="Collapsed" />
+        <!-- On a page on its own; hosted, the shell's footer shows the result (B-21). -->
         <TextBlock x:Name="ResultText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
                    AutomationProperties.LiveSetting="Polite" />
     </StackPanel>

@@ -32,6 +32,30 @@ internal interface IShellPage
 
     /// <summary>Raised when <see cref="IsDirty"/> may have changed.</summary>
     event Action? DirtyChanged;
+
+    /// <summary>
+    /// True for a page that saves through the footer (Account, Environment, Auto-switch): the footer keeps Revert and
+    /// Save in place, disabled while clean, so the page doesn't jump on the first edit (B-26).
+    /// </summary>
+    bool HasFooterSave => false;
+}
+
+/// <summary>
+/// A page's result line (B-21). Hosted by the shell, the text goes to the footer's result line and the page's own line
+/// stays hidden (it keeps the text, for tests); a page on its own shows its line. A clear only clears the footer while
+/// the footer still shows this page's result.
+/// </summary>
+internal static class PageResult
+{
+    /// <summary>Shows <paramref name="text"/>; true when the shell took it (the caller then keeps its own line hidden).</summary>
+    public static bool Show(ShellServices s, object page, System.Windows.UIElement ownLine, string text, bool problems = false,
+        Action? link = null, string? linkText = null)
+    {
+        if (s.ShowStatus is not { } show) return false;
+        ownLine.Visibility = System.Windows.Visibility.Collapsed;
+        show(page, text, problems, link, linkText);
+        return true;
+    }
 }
 
 /// <summary>
@@ -64,6 +88,14 @@ internal sealed class ShellServices(ProfileManager pm)
     /// restart note as after a footer Save. The shell's model sets it; it's a no-op for a page on its own.
     /// </summary>
     public Action PageSaved { get; set; } = () => { };
+
+    /// <summary>
+    /// The shell's result line (B-21): a page reports what its action did here (owner: the page; text, "" to clear its
+    /// own line; problems: shown as an error; link and its text: Open Problems… unless given, as Folders' Undo), so every
+    /// result shows in one place, the footer.
+    /// Null for a page on its own (tests): the page then shows its own line. See <see cref="PageResult"/>.
+    /// </summary>
+    public Action<object, string, bool, Action?, string?>? ShowStatus { get; set; }
 
     /// <summary>
     /// The Account page's setup checks: each profile's last one, and the one running (T10). Default the tray's own

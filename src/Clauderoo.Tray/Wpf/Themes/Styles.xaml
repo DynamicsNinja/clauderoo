@@ -893,4 +893,98 @@
     <sys:Double x:Key="IconSizeLarge">24</sys:Double>
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <FontFamily x:Key="CodeFont">Cascadia Mono, Consolas</FontFamily>
+
+    <!-- polish-B: a ToggleRow inside a RowGroup (B-35), and a pickable row in a card's list (B-24). Appended here so the
+         pages share them; ToggleRow itself is untouched (its template hard-codes RadiusCard, hence the copy below).
+
+         GroupToggleRow: Light, the same separate rounded row as ToggleRow. Dark, as GroupRow: no radius, margin or fill
+         of its own and a hairline on top, so the group is one rounded block; hover tints the row; an inset focus ring.
+         <Border Style="{StaticResource RowGroup}"><StackPanel Margin="0,-1,0,0">
+             <ui:ToggleSwitch Style="{StaticResource GroupToggleRow}" Content="…" /> …
+         </StackPanel></Border> -->
+    <Style x:Key="GroupToggleRow" TargetType="ui:ToggleSwitch" BasedOn="{StaticResource ToggleRow}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ui:ToggleSwitch">
+                    <Border x:Name="Row" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource RadiusCard}"
+                            Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                        <DockPanel>
+                            <ui:ToggleSwitch x:Name="Switch" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
+                                             IsChecked="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                                             IsHitTestVisible="False" Focusable="False" IsTabStop="False" />
+                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Bd2}" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
+                            <Setter TargetName="Row" Property="CornerRadius" Value="0" />
+                        </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True" />
+                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Bd}" />
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}" />
+                        </MultiDataTrigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Row" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0,1,0,0" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualInset}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- OrderRow and OrderBar (B-24): a pickable row flat inside a card's list (Auto-switch's order), as the mockup's .tbl
+         rows. A hairline under each row (the last sets BorderThickness 0 in code); Hover under the pointer; Sel when picked
+         (Tag="Selected"), plus the 3 px accent bar on its left in Light, as the sidebar's rows. Focus is its control's ring.
+         <Border Style="{StaticResource OrderRow}" Tag="Selected"><Grid>…<Border Style="{StaticResource OrderBar}" /></Grid></Border> -->
+    <Style x:Key="OrderRow" TargetType="Border">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Strong}" /> <!-- the row's name -->
+        <Setter Property="BorderBrush" Value="{DynamicResource Bd}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="Padding" Value="{StaticResource ListRowPadding}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Hover}" />
+            </Trigger>
+            <Trigger Property="Tag" Value="Selected">
+                <Setter Property="Background" Value="{DynamicResource Sel}" />
+                <!-- Text on Sel is SelItemTx, so it stays readable in high contrast (the highlight). -->
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource SelItemTx}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="OrderBar" TargetType="Border">
+        <Setter Property="Width" Value="3" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="0,8" />
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusSmall}" />
+        <Setter Property="Background" Value="{DynamicResource Acc}" />
+        <Setter Property="Visibility" Value="Collapsed" />
+        <Style.Triggers>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Border}}" Value="Selected" />
+                    <Condition Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="False" />
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Visibility" Value="Visible" />
+            </MultiDataTrigger>
+        </Style.Triggers>
+    </Style>
 </ResourceDictionary>

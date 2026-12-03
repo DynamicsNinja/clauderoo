@@ -77,6 +77,8 @@ internal partial class MainWindow : ClauderooWindow
             _ = _bar.RefreshFolders();
             _folderCheckTimer.Start();
         };
+        SizeChanged += (_, _) => AlignCommandBarButton();
+        Loaded += (_, _) => Dispatcher.BeginInvoke(AlignCommandBarButton, DispatcherPriority.Loaded);
         Closing += OnClosing;
         Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(OnEndSession);
@@ -159,7 +161,104 @@ internal partial class MainWindow : ClauderooWindow
             Dispatcher.BeginInvoke(() => OnModelChanged(sender, e));
             return;
         }
-        if (e.PropertyName is "" or null) SyncLists();
+        if (e.PropertyName is "" or null or nameof(MainShellModel.Status)) AnnounceStatus();
+        // The pills, the name or the default button changed: the name's room is worked out again once laid out.
+        if (e.PropertyName is "" or null or nameof(MainShellModel.Labels))
+            Dispatcher.BeginInvoke(FitHeader, DispatcherPriority.Loaded);
+        if (e.PropertyName is "" or null)
+        {
+            SyncLists();
+            // A new page opens at its top, never part-way down where the last one was scrolled (B-20).
+            if (!ReferenceEquals(_shownPage, Model.Page))
+            {
+                _shownPage = Model.Page;
+                PageScroller.ScrollToHome();
+            }
+        }
+    }
+
+    private IShellPage? _shownPage;
+    private string _announced = "";
+
+    /// <summary>Has a screen reader read a new result (B-21: results are the footer's now). Tests replace it.</summary>
+    internal Action<UIElement> Announce { get; set; } = FieldMessage.Announce;
+
+    // Each new, non-empty result is read out once (the model raises "" for many other changes too).
+    private void AnnounceStatus()
+    {
+        var status = Model.Status;
+        if (status == _announced) return;
+        _announced = status;
+        if (status.Length > 0) Announce(StatusText);
+    }
+
+    // ---------- the header in a narrow window (B-18) ----------
+
+    /// <summary>Below this header width, Set as default shows its star only (its name is the tooltip).</summary>
+    internal const double CompactHeaderWidth = 560;
+
+    internal bool HeaderIsCompact { get; private set; }
+
+    private void OnHeaderSize(object sender, SizeChangedEventArgs e) => FitHeader();
+
+    // The name trims before the pills: it gets what the pills leave. Narrow: Set as default loses its words, not its
+    // access key (the label stays in the tree at no width).
+    private void FitHeader()
+    {
+        var compact = HeaderPanel.ActualWidth > 0 && HeaderPanel.ActualWidth < CompactHeaderWidth;
+        if (compact != HeaderIsCompact)
+        {
+            HeaderIsCompact = compact;
+            DefaultLabel.MaxWidth = compact ? 0 : double.PositiveInfinity;
+            DefaultIcon.Margin = compact ? new Thickness(0) : new Thickness(0, 0, 6, 0);
+            DefaultButton.Padding = compact ? new Thickness(0) : new Thickness(12, 0, 12, 0);
+            DefaultButton.Width = compact ? DefaultButton.MinHeight : double.NaN;
+        }
+        HeaderLabels.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var room = HeaderTitleRow.ActualWidth - HeaderLabels.DesiredSize.Width;
+        HeaderTitle.MaxWidth = room > 0 ? room : 0;
+    }
+
+    // ---------- the title bar's search, on the main column (B-25) ----------
+
+    // The Ctrl+K button starts where the page's content starts (the sidebar's width plus the page margin), as wide as
+    // fits up to 400; the title bar puts its centre content after the app's name, so the offset is worked out here.
+    internal const double CommandBarMaxWidth = 400;
+
+    internal void AlignCommandBarButton()
+    {
+        if (VisualTreeHelper.GetParent(CommandBarButton) is not UIElement host || !host.IsVisible || !MainArea.IsVisible) return;
+        var hostLeft = host.TranslatePoint(new System.Windows.Point(0, 0), this).X;
+        var contentLeft = MainArea.TranslatePoint(new System.Windows.Point(0, 0), this).X;
+        var left = Math.Max(0, contentLeft - hostLeft);
+        if (Math.Abs(CommandBarButton.Margin.Left - left) > 0.5) CommandBarButton.Margin = new Thickness(left, 0, 0, 0);
+        // As wide as fits before the caption buttons (minimise, maximise, close), up to 400.
+        var width = Math.Clamp(CaptionButtonsLeft() - (double)FindResource("SpaceL") - contentLeft, 0, CommandBarMaxWidth);
+        if (double.IsNaN(CommandBarButton.Width) || Math.Abs(CommandBarButton.Width - width) > 0.5) CommandBarButton.Width = width;
+    }
+
+    private void OnMainAreaSize(object sender, SizeChangedEventArgs e) => AlignCommandBarButton();
+
+    /// <summary>
+    /// Where the title bar's caption buttons (minimise, maximise, close) start: measured from WPF-UI's TitleBarButtons;
+    /// before they're laid out, the window's width less three 46 px Windows caption buttons.
+    /// </summary>
+    private double CaptionButtonsLeft()
+    {
+        var left = double.PositiveInfinity;
+        foreach (var b in Descendants(AppTitleBar).OfType<Wpf.Ui.Controls.TitleBarButton>())
+            if (b.IsVisible && b.ActualWidth > 0) left = Math.Min(left, b.TranslatePoint(new System.Windows.Point(0, 0), this).X);
+        return double.IsPositiveInfinity(left) ? ActualWidth - 3 * 46 : left;
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var d in Descendants(child)) yield return d;
+        }
     }
 
     // The sidebar and the tabs follow the model; done here, after the model changed, so a refused move snaps back.
@@ -405,7 +504,15 @@ internal partial class MainWindow : ClauderooWindow
         Guard(() => list = _bar.Search(CommandBarSearch.Text));
         CommandBarResults.ItemsSource = list;
         CommandBarResults.SelectedIndex = list.Count > 0 ? 0 : -1;
+        var query = CommandBarSearch.Text.Trim();
+        var said = CommandBarEmpty.Text;
+        CommandBarEmpty.Text = list.Count == 0 && query.Length > 0 ? CommandBarEmptyText(query) : "";
+        CommandBarEmpty.Visibility = CommandBarEmpty.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (CommandBarEmpty.Text.Length > 0 && CommandBarEmpty.Text != said) Announce(CommandBarEmpty);
     }
+
+    /// <summary>The command bar's line when nothing matches (B-19).</summary>
+    internal static string CommandBarEmptyText(string query) => $"No profile, folder or page matches '{query}'.";
 
     private void OnCommandBarText(object sender, TextChangedEventArgs e) => FillCommands();
 

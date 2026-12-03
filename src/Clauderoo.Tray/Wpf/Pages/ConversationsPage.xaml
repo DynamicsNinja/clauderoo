@@ -16,17 +16,16 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" Text="Pick one to continue, in any profile" Style="{StaticResource PageIntro}" />
+        <!-- No intro line here: the shell's subline under the page's name says it (A-21, MainShellModel.AppPageSubline). -->
 
         <!-- Search and the profile filter (A-22): the shared search field says what it searches; "All profiles" names
              the filter. Their access keys (Alt+S, Alt+P) stay on labels of no width: no visible label is needed, and Narrator still
              reads the box's name. -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
             <Label Content="_Search" Target="{Binding ElementName=SearchBox}" Width="0" Padding="0" Margin="0" />
             <Label Content="_Profile" Target="{Binding ElementName=FilterBox}" Width="0" Padding="0" Margin="0" />
             <TextBox x:Name="SearchBox" Style="{StaticResource SearchField}" Tag="Search prompts and folders" Width="260"
@@ -36,7 +35,7 @@
                       AutomationProperties.AcceleratorKey="Alt+P" SelectionChanged="OnFilterChanged" />
         </StackPanel>
 
-        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="4">
+        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="4">
           <Grid>
             <ListView x:Name="List" SelectionMode="Single" AutomationProperties.Name="Conversations"
                       Style="{StaticResource TableList}" SizeChanged="OnListSizeChanged"
@@ -91,7 +90,7 @@
 
         <!-- One footer row (A-25): the count, or what is happening (green or red after a Continue), on the left; "Continue
              as" and Continue on the right, in that order for Tab. Too narrow for both, the controls go under the text. -->
-        <local:FooterSplit Grid.Row="3" Margin="0,12,0,0">
+        <local:FooterSplit Grid.Row="2" Margin="0,12,0,0">
             <TextBlock x:Name="StatusText" TextWrapping="Wrap" VerticalAlignment="Center"
                        Foreground="{DynamicResource Sub}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Status" />
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Controls;
 using Clauderoo.Core;
 using ThemedMessage = Clauderoo.Tray.Themed.Message;
-using WpfBrush = System.Windows.Media.Brush;
 
 namespace Clauderoo.Tray;
 
@@ -26,6 +26,7 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
         _s = services;
         _m = new AutoSwitchModel(new AutoSwitchSettings(), []);
         InitializeComponent();
+        MovePanel.Margin = new Thickness((double)FindResource("SpaceL"), 0, 0, 0);
         Unloaded += (_, _) => _s.ConfigChanged -= OnConfigChanged;
     }
 
@@ -37,11 +38,21 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
 
     public string Title => "Auto-switch";
     public bool IsDirty => _m.IsDirty;
+
+    /// <summary>The settings save through the footer.</summary>
+    public bool HasFooterSave => true;
+
+    // The result line: the shell footer's when hosted (B-21).
+    private void SetResult(string text)
+    {
+        ResultText.Text = text;
+        PageResult.Show(_s, this, ResultText, text);
+    }
     public event Action? DirtyChanged;
 
     public void Load(string? profile)
     {
-        ResultText.Text = "";
+        SetResult("");
         LoadModel();
         Fill(0);
         ShowLastSwitch();
@@ -99,7 +110,7 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
         AutoSwitchSettings merged = edited;
         try
         {
-            ResultText.Text = "";
+            SetResult("");
             _s.Write(() => ConfigStore.Update(_s.Pm.Paths, fresh =>
             {
                 // Read again inside the config lock: the tray or the CLI may have changed it meanwhile.
@@ -117,7 +128,7 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
         }
         LoadModel(); // what is saved now, other changes included
         Fill(_selected);
-        ResultText.Text = TrayText.AutoSwitchSummary(merged);
+        SetResult(TrayText.AutoSwitchSummary(merged));
         try { _s.AutoSwitchChanged?.Invoke(); }
         catch (Exception e) { ShowError(e.Message); }
         _s.ProfilesChanged();
@@ -129,7 +140,7 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
     public void Revert()
     {
         _m.Revert();
-        ResultText.Text = "";
+        SetResult("");
         Fill(_selected);
         DirtyChanged?.Invoke();
     }
@@ -185,8 +196,9 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
             var avatar = new ContentControl { Style = (Style)FindResource("Avatar"), Content = name, Margin = new Thickness(0, 0, 10, 0) };
             avatar.Background = ProfileColors.Brush(name);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(new System.Windows.Controls.TextBlock { Text = name, Foreground = (WpfBrush)FindResource("Strong") });
-            text.Children.Add(new System.Windows.Controls.TextBlock { Text = _m.Provider(name), FontSize = 11.5, Foreground = (WpfBrush)FindResource("Sub") });
+            var title = new System.Windows.Controls.TextBlock { Text = name };
+            text.Children.Add(title);
+            text.Children.Add(new System.Windows.Controls.TextBlock { Text = _m.Provider(name), Style = (Style)FindResource("Caption") });
             var box = new System.Windows.Controls.CheckBox
             {
                 Content = text, IsChecked = on, VerticalContentAlignment = VerticalAlignment.Center,
@@ -200,7 +212,17 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
             DockPanel.SetDock(avatar, Dock.Left);
             dock.Children.Add(avatar);
             dock.Children.Add(box);
-            var row = new Border { Style = (Style)FindResource("SettingRow"), Padding = new Thickness(12, 6, 12, 6), MinHeight = 0, Child = dock };
+            // A flat row in the card (B-24): hairline, Hover, Sel and the Light accent bar come from OrderRow and OrderBar.
+            var bar = new Border { Style = (Style)FindResource("OrderBar"), Margin = new Thickness(-12, 8, 0, 8) };
+            var cell = new Grid();
+            cell.Children.Add(dock);
+            cell.Children.Add(bar);
+            var row = new Border { Style = (Style)FindResource("OrderRow"), Child = cell };
+            if (i == _m.Items.Count - 1) row.BorderThickness = new Thickness(0);
+            // The name takes the row's colour (OrderRow: Strong, or SelItemTx when picked, for high contrast), not the
+            // check box's own.
+            title.SetBinding(System.Windows.Controls.TextBlock.ForegroundProperty,
+                new System.Windows.Data.Binding { Path = new PropertyPath(TextElement.ForegroundProperty), Source = row });
             row.MouseLeftButtonDown += (_, _) => Select(index);
             OrderPanel.Children.Add(row);
             _rows.Add((row, box));
@@ -212,7 +234,7 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
     private void ShowSelection()
     {
         for (var i = 0; i < _rows.Count; i++)
-            _rows[i].Row.SetResourceReference(Border.BorderBrushProperty, i == _selected ? "Acc" : "Bd");
+            _rows[i].Row.Tag = i == _selected ? "Selected" : null;
     }
 
     private void Select(int index)

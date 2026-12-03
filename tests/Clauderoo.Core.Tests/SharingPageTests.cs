@@ -282,7 +282,7 @@ public class SharingPageTests
             WpfWindowTestUtil.ShowOffScreen(w);
             try
             {
-                var names = WpfWindowTestUtil.Descendants<System.Windows.Controls.TextBlock>(page).Where(t => t.Text == "skills").ToList();
+                var names = WpfWindowTestUtil.Descendants<System.Windows.Controls.TextBlock>(page).Where(t => t.Text == "Skills").ToList();
                 Assert.NotEmpty(names);
                 Assert.All(names, t => Assert.Equal(System.Windows.FontWeights.Normal, t.FontWeight));
             }
@@ -305,7 +305,7 @@ public class SharingPageTests
             Assert.Equal("Shared items", AutomationProperties.GetName((System.Windows.DependencyObject)page.FindName("Items")));
             var toggles = WpfWindowTestUtil.Descendants<ToggleSwitch>(page).Where(t => AutomationProperties.GetName(t).Length > 0).ToList();
             Assert.Equal(page.RowsForTest.Count, toggles.Count);
-            Assert.Equal(page.RowsForTest.Select(r => r.Item), toggles.Select(t => AutomationProperties.GetName(t)));
+            Assert.Equal(page.RowsForTest.Select(r => r.DisplayName), toggles.Select(t => AutomationProperties.GetName(t)));
             Assert.All(toggles, t => Assert.True(t.Focusable && t.IsTabStop));
             toggles[0].Focus();
             toggles[0].MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next));
@@ -326,7 +326,7 @@ public class SharingPageTests
         try
         {
             Sta.DoEvents();
-            var toggle = WpfWindowTestUtil.Descendants<ToggleSwitch>(page).Single(t => AutomationProperties.GetName(t) == "CLAUDE.md");
+            var toggle = WpfWindowTestUtil.Descendants<ToggleSwitch>(page).Single(t => AutomationProperties.GetName(t) == "Instructions (CLAUDE.md)");
             Assert.True(toggle.IsChecked);
             MainShellTests.FocusIn(w, toggle);
             WpfWindowTestUtil.PressKey(toggle, System.Windows.Input.Key.Space);
@@ -336,7 +336,7 @@ public class SharingPageTests
             // The rows were made again after the write: the focus is back on the same row's (new) switch.
             static ToggleSwitch? Focused() => System.Windows.Input.Keyboard.FocusedElement as ToggleSwitch;
             WpfWindowTestUtil.PumpUntil(() => Focused() is { } f && f != toggle);
-            Assert.Equal("CLAUDE.md", AutomationProperties.GetName(Focused()!));
+            Assert.Equal("Instructions (CLAUDE.md)", AutomationProperties.GetName(Focused()!));
             Assert.False(Focused()!.IsChecked);
         }
         finally { w.Close(); }

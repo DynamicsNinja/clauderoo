@@ -595,11 +595,13 @@ public class ConversationsPageTests
     });
 
     [Fact]
-    public void Conversations_ShowsTheSubtitle() => Sta.RunWpf(() =>
+    public void Conversations_SubtitleIsTheShells_NotThePagesOwn() => Sta.RunWpf(() =>
     {
+        // A-21: the shell's subline says it under the page's name, so the page doesn't say it again.
         using var r = new Rig();
         r.Loaded();
-        Assert.Contains("Pick one to continue, in any profile", Descendants<TextBlock>(r.Page).Select(t => t.Text));
+        Assert.Equal("Pick one to continue, in any profile", MainShellModel.AppPageSubline("conversations"));
+        Assert.DoesNotContain("Pick one to continue, in any profile", Descendants<TextBlock>(r.Page).Select(t => t.Text));
     });
 
     [Fact]

@@ -7,48 +7,50 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Focusable="False">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <ResourceDictionary>
+            <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        </ResourceDictionary>
     </UserControl.Resources>
     <StackPanel>
-        <TextBlock x:Name="Intro" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" Margin="0,0,0,12" />
+        <TextBlock x:Name="Intro" Style="{StaticResource PageIntro}" />
 
-        <ItemsControl x:Name="Items" Focusable="False" AutomationProperties.Name="Shared items">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border Style="{StaticResource SettingRow}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="64" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Item}" Style="{StaticResource RowTitle}" />
-                                <TextBlock Text="{Binding Note}" Style="{StaticResource RowNote}" />
-                            </StackPanel>
-                            <Button Grid.Column="1" Style="{StaticResource SubtleButton}" Content="Choose what's shared…"
-                                    Click="OnChooseClick" VerticalAlignment="Center" Margin="12,0,0,0"
-                                    Visibility="{Binding CanChoose, Converter={StaticResource BoolToVis}}"
-                                    AutomationProperties.Name="{Binding ChooseName}" />
-                            <TextBlock Grid.Column="2" Text="{Binding Label}" Foreground="{DynamicResource Sub}" FontSize="{StaticResource FontSizeCaption}"
-                                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,10,0" />
-                            <ui:ToggleSwitch Grid.Column="3" IsChecked="{Binding Shared, Mode=OneWay}" Click="OnToggleClick"
-                                             VerticalAlignment="Center"
-                                             AutomationProperties.Name="{Binding Item}" AutomationProperties.HelpText="{Binding How}" />
-                        </Grid>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <!-- One group of rows (B-35); each row is a whole-row switch (B-22): a click anywhere on it, or Space, toggles it.
+             Choose… is a link before the state, only where part of an item can be left out. -->
+        <Border x:Name="ItemsGroup" Style="{StaticResource RowGroup}">
+            <ItemsControl x:Name="Items" Focusable="False" AutomationProperties.Name="Shared items" Margin="0,-1,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <ui:ToggleSwitch Style="{StaticResource GroupToggleRow}" IsChecked="{Binding Shared, Mode=OneWay}"
+                                         Click="OnToggleClick"
+                                         AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding How}">
+                            <DockPanel>
+                                <!-- MinWidth: "Shared" and "Own" take one width, so the links and switches line up down the rows. -->
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Label}" Style="{StaticResource Caption}"
+                                           VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="40" TextAlignment="Right" />
+                                <!-- 12 from the title column; -4 on the right undoes the link's own 4 px inset (LinkButton's
+                                     -4 margin, mirrored), so its text sits 12 from the label as the label does from the switch. -->
+                                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Choose…"
+                                        Click="OnChooseClick" VerticalAlignment="Center" Margin="12,0,-4,0"
+                                        Visibility="{Binding CanChoose, Converter={StaticResource BoolToVis}}"
+                                        AutomationProperties.Name="{Binding ChooseName}" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DisplayName}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource RowNote}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </ui:ToggleSwitch>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
 
-        <!-- What the last action did (or why it failed). -->
-        <Grid x:Name="ResultPanel" Margin="0,10,0,0" Visibility="Collapsed">
+        <!-- What the last action did (or why it failed): on a page on its own; hosted, the shell's footer shows it. -->
+        <Grid x:Name="ResultPanel" Margin="0,12,0,0" Visibility="Collapsed">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="ResultGlyph" FontWeight="Bold" FontSize="14" VerticalAlignment="Top" Margin="0,0,8,0" />
+            <TextBlock x:Name="ResultGlyph" FontWeight="Bold" VerticalAlignment="Top" Margin="0,0,8,0" />
             <TextBlock x:Name="Result" Grid.Column="1" TextWrapping="Wrap" />
         </Grid>
     </StackPanel>

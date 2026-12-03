@@ -24,6 +24,22 @@ internal static class SharingText
         _ => "",
     };
 
+    /// <summary>A built-in shared item's name in words; anything else as it is.</summary>
+    public static string DisplayName(string item) => item switch
+    {
+        "plugins" => "Plugins",
+        "skills" => "Skills",
+        "hooks" => "Hooks",
+        "agents" => "Agents",
+        "commands" => "Commands",
+        "output-styles" => "Output styles",
+        "settings.json" => "Settings",
+        "CLAUDE.md" => "Instructions (CLAUDE.md)",
+        "keybindings.json" => "Key bindings",
+        SharedItems.McpServers => "MCP servers",
+        _ => item,
+    };
+
     public static string PickerHelp(string profile, string item) => item switch
     {
         SharedItems.Plugins =>
@@ -43,7 +59,14 @@ internal sealed record SharingToggleRow(SharedItemStatus Status, string Profile)
     public string Label => Shared ? "Shared" : "Own";
     public string How => SharingText.State(Status);
     public bool CanChoose => Status.CanExclude && Status.State != ShareState.Owned;
-    public string ChooseName => $"Choose what's shared: {Item}";
+    public string ChooseName => $"Choose what's shared: {DisplayName}";
+
+    /// <summary>The item's name in words (B-22): "Output styles" for output-styles; an extra item keeps its own name.</summary>
+    public string DisplayName => SharingText.DisplayName(Item);
+
+    /// <summary>The note under the name: the folder or file it is (when the name is in words), then <see cref="Note"/>.</summary>
+    public string Detail =>
+        string.Equals(DisplayName, Item, StringComparison.OrdinalIgnoreCase) ? Note : $"{Item} · {Note}";
 
     /// <summary>The state, then what is left out or that the copy isn't updated.</summary>
     public string Note
@@ -124,7 +147,7 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
     private void Fill()
     {
         var rows = !_isHome && _name != null;
-        Items.Visibility = rows ? Visibility.Visible : Visibility.Collapsed;
+        ItemsGroup.Visibility = rows ? Visibility.Visible : Visibility.Collapsed;
         Intro.Text = _isHome ? AccountPage.WhatsSharedText : OthersText;
         if (!rows) { Items.ItemsSource = null; return; }
         _status = _s.Pm.SharingOf(_name!);
@@ -168,6 +191,8 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
 
     private async void OnToggleClick(object sender, RoutedEventArgs e)
     {
+        // Only the row's own click: a click on its Choose… link bubbles up here too.
+        if (!ReferenceEquals(e.OriginalSource, sender)) return;
         if (sender is Wpf.Ui.Controls.ToggleSwitch { DataContext: SharingToggleRow row } t)
             await ToggleAsync(row.Item, t.IsChecked == true);
     }
@@ -254,7 +279,9 @@ internal partial class SharingPage : System.Windows.Controls.UserControl, IShell
         ResultGlyph.SetResourceReference(TextBlock.ForegroundProperty, glyphToken);
         Result.Text = text;
         Result.SetResourceReference(TextBlock.ForegroundProperty, textToken);
-        ResultPanel.Visibility = Visibility.Visible;
+        // Hosted, the result is the shell footer's (B-21); a problem's Open Problems… comes with it.
+        if (!PageResult.Show(_s, this, ResultPanel, text, textToken == "Bad", glyph == "!" ? _s.ShowProblems : null))
+            ResultPanel.Visibility = Visibility.Visible;
     }
 
     // Test accessors.

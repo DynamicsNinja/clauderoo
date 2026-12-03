@@ -183,7 +183,7 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
     public void Load(string? profile)
     {
         ClearResult();
-        VersionText.Text = HeaderVersionText.Text = TrayText.VersionLine(AppVersion.Current);
+        VersionText.Text = TrayText.VersionLine(AppVersion.Current);
         Fill();
     }
 
@@ -429,10 +429,12 @@ internal partial class SettingsPage : System.Windows.Controls.UserControl, IShel
     private void ShowResult(string text, bool problems = false, Action? link = null)
     {
         ResultText.Text = text;
-        if (text.Length > 0) ResultText.BringIntoView(); // the page scrolls: the result of a click far down stays in view
         ResultText.SetResourceReference(TextBlock.ForegroundProperty, problems ? "Bad" : "Tx");
         _resultLink = link;
         ResultLink.Visibility = link != null ? Visibility.Visible : Visibility.Collapsed;
+        // Hosted, the result is the shell footer's, always in view (B-21): the page no longer scrolls to it.
+        if (PageResult.Show(_s, this, ResultBlock, text, problems, link)) return;
+        if (text.Length > 0) ResultText.BringIntoView(); // on its own, the page scrolls: the result stays in view
     }
 
     private void ClearResult() => ShowResult("");

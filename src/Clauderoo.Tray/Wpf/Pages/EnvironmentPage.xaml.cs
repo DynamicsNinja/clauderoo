@@ -51,6 +51,9 @@ internal partial class EnvironmentPage : System.Windows.Controls.UserControl, IS
 
     public bool IsDirty => _editable && _model.IsDirty;
 
+    /// <summary>The variables save through the footer (home has none of its own).</summary>
+    public bool HasFooterSave => _editable;
+
     public event Action? DirtyChanged;
 
     public void Load(string? profile)
@@ -124,16 +127,23 @@ internal partial class EnvironmentPage : System.Windows.Controls.UserControl, IS
         var lines = new List<string> { titles.Count > 0 ? "Saved, with problems:" : "Saved." };
         lines.AddRange(report.Notices.Distinct());
         lines.AddRange(titles);
-        SetResult(string.Join(Environment.NewLine, lines), failed: titles.Count > 0);
-        ProblemsLink.Visibility = titles.Count > 0 && _s.ShowProblems != null ? Visibility.Visible : Visibility.Collapsed;
+        var link = titles.Count > 0 ? _s.ShowProblems : null;
+        ProblemsLink.Visibility = link != null ? Visibility.Visible : Visibility.Collapsed;
+        SetResult(string.Join(Environment.NewLine, lines), failed: titles.Count > 0, link);
         return true;
     }
 
     // ---------- the rows ----------
 
     // "Remove variable" only with the table shown and a variable in it (the empty last row can't be removed).
-    private void UpdateRemoveButton() =>
-        RemoveButton.Visibility = _editable && _model.Rows.Any(r => r.IsRemovable) ? Visibility.Visible : Visibility.Collapsed;
+    private void UpdateRemoveButton()
+    {
+        var any = _model.Rows.Any(r => r.IsRemovable);
+        RemoveButton.Visibility = _editable && any ? Visibility.Visible : Visibility.Collapsed;
+        EmptyHint.Visibility = _editable && !any ? Visibility.Visible : Visibility.Collapsed; // B-23
+    }
+
+    internal bool EmptyHintShown => EmptyHint.Visibility == Visibility.Visible;
 
     private void OnModelChanged()
     {
@@ -155,16 +165,18 @@ internal partial class EnvironmentPage : System.Windows.Controls.UserControl, IS
         return first;
     }
 
-    private void SetResult(string text, bool failed)
+    private void SetResult(string text, bool failed, Action? link = null)
     {
         ResultText.Text = text;
         ResultText.SetResourceReference(TextBlock.ForegroundProperty, failed ? "Bad" : "Tx");
+        // Hosted, the result and its Open Problems… are the shell footer's (B-21).
+        if (PageResult.Show(_s, this, ResultText, text, failed, link)) ProblemsLink.Visibility = Visibility.Collapsed;
     }
 
     private void ClearResult()
     {
-        ResultText.Text = "";
         ProblemsLink.Visibility = Visibility.Collapsed;
+        SetResult("", failed: false);
     }
 
     private void OnRemoveRow(object sender, RoutedEventArgs e)

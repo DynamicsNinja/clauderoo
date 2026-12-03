@@ -84,6 +84,9 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
 
     public string Title => _app ? "Folders & launcher" : "Folders";
     public bool IsDirty => false;
+
+    // The result line: the shell footer's when hosted (B-21), else the page's own. See ShowResult.
+    private string Result { set => ShowResult(value); }
     public bool Save() => true;
     public void Revert() { }
 
@@ -93,7 +96,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     public void Load(string? profile)
     {
         _name = profile;
-        ShowResult("");
+        Result = "";
         _generation++;
         try
         {
@@ -208,20 +211,20 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         if (name == null) return;
         var picked = PickFolder($"Choose a folder for {name}");
         if (picked == null) return;
-        ShowResult("");
+        Result = "";
         var dir = FolderMap.Normalize(picked);
         var other = _s.Pm.Maps().Where(m => string.Equals(m.Dir, dir, StringComparison.OrdinalIgnoreCase))
             .Select(m => m.Profile).FirstOrDefault();
         if (string.Equals(other, name, StringComparison.OrdinalIgnoreCase))
         {
             Rebuild(dir);
-            ResultText.Text = $"{dir} already uses {name}.";
+            Result = $"{dir} already uses {name}.";
             return;
         }
         if (other != null && !Confirm($"{dir} uses {other} now.{Environment.NewLine}{Environment.NewLine}Use {name} for it instead?")) return;
         _s.Write(() => _s.Pm.Map(name, dir));
         Rebuild(dir);
-        ResultText.Text = $"{dir} now uses {name}.";
+        Result = $"{dir} now uses {name}.";
         _s.ProfilesChanged();
         _ = CheckAllAsync(_generation);
     });
@@ -229,7 +232,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     private void OnRemove(object sender, RoutedEventArgs e) => Guard(() =>
     {
         if (SelectedRow is not { } row) return;
-        ShowResult("");
+        Result = "";
         _s.Write(() => _s.Pm.Unmap(row.Dir));
         Rebuild(null);
         // Remove takes effect at once, so it can be undone for a while (A-32).
@@ -243,13 +246,22 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     private (string Dir, string Profile)? _undo;
     private System.Windows.Threading.DispatcherTimer? _undoTimer;
 
-    /// <summary>The result line; with <paramref name="undo"/>, an Undo button that maps that folder back (until it times out).</summary>
+    /// <summary>
+    /// The result line; with <paramref name="undo"/>, an Undo that maps that folder back. Hosted, both go to the shell's
+    /// footer (B-21), where Undo is the line's link and stays until the next result, as the shell's own Undo of a
+    /// removed profile. On its own, the page's line, with its Undo button until it times out.
+    /// </summary>
     private void ShowResult(string text, (string Dir, string Profile)? undo = null)
     {
         ResultText.Text = text;
         _undo = undo;
-        UndoButton.Visibility = undo != null ? Visibility.Visible : Visibility.Collapsed;
         _undoTimer?.Stop();
+        if (PageResult.Show(_s, this, ResultText, text, link: undo != null ? UndoFromFooter : null, linkText: "Undo"))
+        {
+            UndoButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+        UndoButton.Visibility = undo != null ? Visibility.Visible : Visibility.Collapsed;
         if (undo == null) return;
         _undoTimer ??= new System.Windows.Threading.DispatcherTimer();
         _undoTimer.Interval = UndoFor;
@@ -264,6 +276,8 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         _undo = null;
         UndoButton.Visibility = Visibility.Collapsed;
     }
+
+    private void UndoFromFooter() => OnUndo(this, new RoutedEventArgs());
 
     private void OnUndo(object sender, RoutedEventArgs e) => Guard(() =>
     {
@@ -290,11 +304,11 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     private void OnShortcut(object sender, RoutedEventArgs e) => Guard(() =>
     {
         if (TargetProfile is not { } name) return;
-        ShowResult("");
+        Result = "";
         var initial = SelectedRow?.Dir ?? _s.Pm.Get(name).StartDir;
         var (created, taskAdded, iconFellBack) = AskShortcut(name, initial);
         if (created != null)
-            ResultText.Text = $"Made a desktop shortcut: {Path.GetFileName(created)}" +
+            Result = $"Made a desktop shortcut: {Path.GetFileName(created)}" +
                               (iconFellBack ? " (with the clauderoo icon: couldn't save the chosen one)." : ".") +
                               (taskAdded ? " VS Code will ask once to allow automatic tasks; choose Allow." : "");
     });
@@ -343,7 +357,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         var generation = _generation;
         try
         {
-            ShowResult("");
+            Result = "";
             if (!_exists.ContainsKey(row.Dir))
             {
                 var found = await CheckAsync(row.Dir);
@@ -352,7 +366,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
             }
             if (!Exists(row.Dir))
             {
-                ResultText.Text = LauncherWindow.MissingText;
+                Result = LauncherWindow.MissingText;
                 return;
             }
             _state = LauncherState.Load(_s.Pm.Paths); // read now, as the flyout does: Previous may have changed on disk since the page opened
@@ -400,9 +414,9 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         {
             var owner = Window.GetWindow(this) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
             if (!await _s.ChangeLauncherHotkey(owner)) return;
-            ShowResult("");
+            Result = "";
             ShowHotkey();
-            ResultText.Text = Hotkey.FromConfig(_s.Pm.Config.LauncherHotkey) == null
+            Result = Hotkey.FromConfig(_s.Pm.Config.LauncherHotkey) == null
                 ? "The launcher hotkey is off." : $"The launcher hotkey is now {HotkeyText.Text}.";
         }
         catch (Exception ex) { ShowError(ex.Message); }
@@ -416,7 +430,9 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
 
     // ---------- test hooks ----------
 
-    internal bool UndoOffered => UndoButton.Visibility == Visibility.Visible;
+    internal bool UndoOffered => _undo != null; // the page's Undo button, or the footer's link when hosted
+    /// <summary>The open pair sits under the edit pair (the card is too narrow for one row, FooterSplit).</summary>
+    internal bool ActionsWrapped => OpenActions.TranslatePoint(new System.Windows.Point(0, 0), Footer).Y > 0.5;
     internal void UndoForTest() => OnUndo(UndoButton, new RoutedEventArgs());
 
     internal string? LastCli { get; private set; }
