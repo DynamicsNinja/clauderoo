@@ -38,7 +38,8 @@ internal partial class DoctorForm : ClauderooWindow
         var seq = ++_seq;
         var model = new CheckProgressModel();
         AgainButton.IsEnabled = false;
-        StatusGlyph.Visibility = Visibility.Collapsed;
+        HeadingGlyph.Set(StatusGlyph, null);
+        Running.Visibility = Visibility.Visible;
         Status.Text = "Checking…";
         var progress = new Progress(Dispatcher, item =>
         {
@@ -67,10 +68,11 @@ internal partial class DoctorForm : ClauderooWindow
     {
         if (seq != _seq) return;
         AgainButton.IsEnabled = true;
+        Running.Visibility = Visibility.Collapsed;
         if (items == null)
         {
             Status.Text = error ?? "Cancelled.";
-            StatusGlyph.Visibility = error != null ? Visibility.Visible : Visibility.Collapsed;
+            HeadingGlyph.Set(StatusGlyph, error != null ? FieldMessage.Error : null);
             FieldMessage.Announce(Status);
             return;
         }
@@ -79,9 +81,14 @@ internal partial class DoctorForm : ClauderooWindow
         Status.Text = fails > 0 ? $"{fails} problem{(fails == 1 ? "" : "s")} found."
             : warns > 0 ? $"Works, with {warns} warning{(warns == 1 ? "" : "s")}."
             : "Everything looks good.";
+        HeadingGlyph.Set(StatusGlyph, fails > 0 ? FieldMessage.Error : warns > 0 ? FieldMessage.Warning : FieldMessage.Success);
         FieldMessage.Announce(Status);
         List.SetItems(items);
     }
+
+    /// <summary>Whether the running ring shows, and the heading glyph's state (for tests).</summary>
+    internal bool RunningForTest => Running.Visibility == Visibility.Visible;
+    internal string? StatusStateForTest => HeadingGlyph.State(StatusGlyph);
 
     private void OnAgain(object sender, RoutedEventArgs e) => Start();
     private void OnCopy(object sender, RoutedEventArgs e) => List.CopyAll();

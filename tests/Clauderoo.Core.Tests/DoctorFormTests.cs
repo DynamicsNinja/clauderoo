@@ -205,4 +205,29 @@ public class DoctorFormTests
         Assert.True(token.IsCancellationRequested);
         w.Dispose(); // closing twice must stay harmless
     });
+
+    [Fact]
+    public void RunningRing_WhileTheChecksRun_ThenTheSummaryGlyph() => Sta.RunWpf(() =>
+    {
+        var done = new TaskCompletionSource<IReadOnlyList<CheckItem>>();
+        var w = new DoctorForm((_, _) => done.Task);
+        ShowOffScreen(w);
+        try
+        {
+            PumpUntil(() => w.RunningForTest); // a spinning ring besides the text (C-24)
+            Assert.Null(w.StatusStateForTest);
+            done.SetResult([Item(CheckStatus.Ok, "A", "a"), Item(CheckStatus.Warn, "B", "b")]);
+            PumpUntil(() => !w.RunningForTest);
+            Assert.Equal(FieldMessage.Warning, w.StatusStateForTest);
+        }
+        finally { w.Close(); }
+
+        foreach (var (status, state) in new[] { (CheckStatus.Ok, FieldMessage.Success), (CheckStatus.Fail, FieldMessage.Error) })
+        {
+            var f = new DoctorForm(Run(() => 0, Item(status, "A", "a")));
+            ShowOffScreen(f);
+            try { PumpUntil(() => f.StatusStateForTest == state && !f.RunningForTest); }
+            finally { f.Close(); }
+        }
+    });
 }

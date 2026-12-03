@@ -192,4 +192,57 @@ public class UpdateFormTests
         restarting.Restart("99.0.0");
         Assert.Equal("Updated to 99.0.0. Restarting clauderoo…", restarting.StatusText);
     });
+
+    // ---------- C-21: the first frame and the end states ----------
+
+    [Fact]
+    public void FirstFrame_AlreadySaysWhatsHappening() => Sta.RunWpf(() =>
+    {
+        // Before the window is shown (and the check starts): never a blank heading over a floating bar.
+        var form = new UpdateForm("nobody-xyz/none-xyz", () => true) { AutoStart = false };
+        Assert.Equal("Looking for the latest version…", form.StatusText);
+        Assert.Equal($"You have {AppVersion.Current}.", form.DetailText);
+        Assert.Null(form.StatusState);
+        Assert.Equal(System.Windows.Visibility.Visible, form.Bar.Visibility);
+    });
+
+    [Fact]
+    public void Failure_HidesTheBar_ShowsTheErrorGlyph_AndTryAgainRunsItAgain() => Sta.RunWpf(() =>
+    {
+        var calls = 0;
+        var form = Show(() => new FakeHttp((_, _) =>
+        {
+            calls++;
+            return Task.FromResult(calls == 1 ? new HttpResponseMessage(HttpStatusCode.InternalServerError) : Json("v0.0.0"));
+        }));
+        try
+        {
+            WaitFor(() => form.TryAgain.Visibility == System.Windows.Visibility.Visible);
+            Assert.Contains("reach GitHub", form.StatusText);
+            Assert.Equal(FieldMessage.Error, form.StatusState);
+            Assert.Equal(System.Windows.Visibility.Collapsed, form.Bar.Visibility); // no empty track that reads as stalled
+            Assert.True(form.TryAgain.IsDefault); // Enter tries again
+            Assert.Same(form.FindResource("DialogPrimaryButton"), form.TryAgain.Style);
+            Assert.Equal("Close", form.CloseButton.Content);
+            Assert.Equal(System.Windows.Visibility.Collapsed, form.Go.Visibility);
+
+            form.TryAgain.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.Equal(System.Windows.Visibility.Collapsed, form.TryAgain.Visibility);
+            WaitFor(() => form.StatusText.Contains("up to date"));
+            Assert.Equal(2, calls);
+            Assert.Equal(FieldMessage.Success, form.StatusState); // the check mark
+            Assert.Equal(System.Windows.Visibility.Collapsed, form.Bar.Visibility);
+            Assert.Equal(System.Windows.Visibility.Collapsed, form.TryAgain.Visibility);
+            Assert.False(form.TryAgain.IsDefault);
+        }
+        finally { form.Close(); }
+    });
+
+    [Fact]
+    public void Footer_IsCancelThenThePrimary_LeftToRight() => Sta.RunWpf(() =>
+    {
+        var form = new UpdateForm("nobody-xyz/none-xyz", () => true) { AutoStart = false };
+        var actions = (System.Windows.Controls.Panel)form.CloseButton.Parent;
+        Assert.Equal([form.CloseButton, form.Go, form.TryAgain], actions.Children.Cast<object>());
+    });
 }
