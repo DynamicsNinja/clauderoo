@@ -19,6 +19,26 @@ internal static class Message
         MessageBoxResult defaultResult = MessageBoxResult.None)
     {
         var w = new MessageWindow(text, caption, buttons, icon, defaultResult);
+        Open(w, owner);
+        return w.Result;
+    }
+
+    /// <summary>
+    /// A question answered with a verb, as Windows' own dialogs do (C-22): <paramref name="primary"/> ("Remove", "Delete")
+    /// on the right in the accent, and <paramref name="cancel"/> to its left. True when the verb was chosen. Destructive:
+    /// Cancel takes Enter and the focus, so Enter never destroys anything. Esc and the X answer Cancel.
+    /// </summary>
+    /// <param name="heading">An optional short question above the text, in the heading style.</param>
+    public static bool Confirm(object? owner, string? heading, string text, string primary, bool destructive = false,
+        string caption = MessageWindow.AppCaption, string cancel = "Cancel", MessageBoxImage icon = MessageBoxImage.Warning)
+    {
+        var w = new MessageWindow(heading, text, caption, primary, cancel, destructive, icon);
+        Open(w, owner);
+        return w.Result == MessageBoxResult.OK;
+    }
+
+    private static void Open(MessageWindow w, object? owner)
+    {
         switch (owner)
         {
             case WpfWindow { IsVisible: true } wpf:
@@ -35,6 +55,5 @@ internal static class Message
                 WpfHost.ShowDialog(w);
                 break;
         }
-        return w.Result;
     }
 }

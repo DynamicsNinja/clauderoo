@@ -68,21 +68,23 @@ public class SmallDialogTests
         WpfHost.ShowModeless(w, Backdrop.None);
         Sta.DoEvents();
         var (yes, no) = (w.ButtonList[0].Button, w.ButtonList[1].Button);
-        // The default button is the one asked for, takes Enter, has the focus and is the primary one.
+        // The default button is the one asked for: it takes Enter and has the focus, but keeps the plain style. The
+        // accent marks the affirmative answer, Yes, on the right (the design review's rule).
         Assert.False(yes.IsDefault);
         Assert.True(no.IsDefault);
         Assert.True(no.IsKeyboardFocused || no.IsFocused);
-        Assert.Equal(Token("Acc"), Brush(no.Background));
-        Assert.Equal(Token("Surf2"), Brush(yes.Background));
+        Assert.Equal(Token("Acc"), Brush(yes.Background));
+        Assert.Equal(Token("Surf2"), Brush(no.Background));
         Assert.Equal(Token("Tx"), Brush(w.TextBlock.Foreground));
-        Assert.Equal(Token("Warn"), Brush(w.IconBadge.Background));
+        Assert.Equal(Token("Warn"), Brush(w.IconGlyph.Foreground));
+        Assert.Equal(Visibility.Visible, w.IconBadge.Visibility);
         var darkAcc = Token("Acc");
 
         // The tokens, not copies of them: a theme change recolours the open window.
         ThemeService.Apply(AppTheme.Light);
         Sta.DoEvents();
         Assert.NotEqual(darkAcc, Token("Acc"));
-        Assert.Equal(Token("Acc"), Brush(no.Background));
+        Assert.Equal(Token("Acc"), Brush(yes.Background));
         Assert.Equal(Token("Tx"), Brush(w.TextBlock.Foreground));
         w.Close();
     });
@@ -143,6 +145,82 @@ public class SmallDialogTests
         Assert.Equal(MessageBoxResult.OK, Message.Show(form, "t", "c"));
     });
 
+    [Fact]
+    public void Message_AffirmativeIsTheAccentOnTheRight_TheDefaultOnlyTakesEnterAndFocus() => Run(() =>
+    {
+        // A Yes/No box whose default is No: No is focused and takes Enter but stays plain; Yes, on the right, is the accent.
+        var w = new MessageWindow("Remove it?", "c", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        WpfHost.ShowModeless(w, Backdrop.None);
+        Sta.DoEvents();
+        Assert.Equal(["_No", "_Yes"], w.ButtonsShown.Select(b => (string)b.Content)); // left to right
+        var (no, yes) = (w.ButtonsShown[0], w.ButtonsShown[1]);
+        Assert.Same(w.FindResource("DialogPrimaryButton"), yes.Style);
+        Assert.Same(w.FindResource("DialogButton"), no.Style);
+        Assert.True(no.IsDefault);
+        Assert.False(yes.IsDefault);
+        Assert.True(no.IsKeyboardFocused || no.IsFocused);
+        w.Close();
+
+        // OK / Cancel and Yes / No / Cancel: the affirmative is rightmost and the only accent.
+        foreach (var set in new[] { MessageBoxButton.OKCancel, MessageBoxButton.YesNoCancel, MessageBoxButton.OK })
+        {
+            var m = new MessageWindow("t", "c", set, MessageBoxImage.None, MessageBoxResult.None);
+            var shown = m.ButtonsShown;
+            Assert.Same(m.FindResource("DialogPrimaryButton"), shown[^1].Style);
+            Assert.All(shown.Take(shown.Count - 1), b => Assert.Same(m.FindResource("DialogButton"), b.Style));
+        }
+    });
+
+    [Fact]
+    public void Message_Confirm_AnswersWithAVerb_DestructiveDefaultsToCancel() => Run(() =>
+    {
+        var w = new MessageWindow("Remove “work”?", "Its settings move to Removed profiles.", "clauderoo", "_Remove", "Cancel",
+            destructive: true, MessageBoxImage.Warning);
+        WpfHost.ShowModeless(w, Backdrop.None);
+        Sta.DoEvents();
+        Assert.Equal(["Cancel", "_Remove"], w.ButtonsShown.Select(b => (string)b.Content));
+        var (cancel, remove) = (w.ButtonsShown[0], w.ButtonsShown[1]);
+        Assert.True(cancel.IsDefault && cancel.IsCancel); // Enter never destroys anything
+        Assert.True(cancel.IsKeyboardFocused || cancel.IsFocused);
+        Assert.Same(w.FindResource("DialogPrimaryButton"), remove.Style);
+        Assert.Equal(Visibility.Visible, w.Heading.Visibility);
+        Assert.Equal("Remove “work”?", w.Heading.Text);
+        w.Close();
+
+        Later(() => Click(Open<MessageWindow>().ButtonList.Single(b => b.Result == MessageBoxResult.OK).Button));
+        Assert.True(Message.Confirm(null, null, "Delete it?", "_Delete", destructive: true));
+        Later(() => Open<MessageWindow>().Close()); // Esc or the X: Cancel
+        Assert.False(Message.Confirm(null, null, "Delete it?", "_Delete", destructive: true));
+        Later(() =>
+        {
+            var m = Open<MessageWindow>();
+            Assert.True(m.ButtonsShown[^1].IsDefault); // not destructive: the verb takes Enter
+            Assert.Equal(Visibility.Collapsed, m.Heading.Visibility);
+            Press(m.ButtonsShown[0]);
+        });
+        Assert.False(Message.Confirm(null, null, "Send it?", "_Send"));
+    });
+
+    [Fact]
+    public void Message_TheAppCaption_LeavesTheBarToTheIcon_ButNamesTheWindow() => Run(() =>
+    {
+        var w = new MessageWindow("t", "clauderoo", MessageBoxButton.OK, MessageBoxImage.Information, MessageBoxResult.None);
+        Assert.Equal("clauderoo", w.Title); // Alt+Tab and the screen reader
+        Assert.Equal("", w.Bar.Title);
+        var named = new MessageWindow("t", "Delete permanently", MessageBoxButton.OK, MessageBoxImage.None, MessageBoxResult.None);
+        WpfHost.ShowModeless(named, Backdrop.None);
+        Sta.DoEvents();
+        Assert.Equal("Delete permanently", named.Bar.Title);
+        named.Close();
+    });
+
+    [Theory]
+    [InlineData("New name for 'work':", "New name for “work”")]
+    [InlineData("Name for the copy of 'a-b':", "Name for the copy of “a-b”")]
+    [InlineData("Profile name:", "Profile name")]
+    [InlineData("Name", "Name")]
+    public void Input_PromptReadsAsALabel(string prompt, string label) => Assert.Equal(label, InputDialog.LabelText(prompt));
+
     // ---------- hotkey ----------
 
     [Fact]
@@ -162,7 +240,17 @@ public class SmallDialogTests
         });
         Assert.Null(HotkeyDialog.Ask("Ctrl+Alt+K"));
         Assert.False(HotkeyDialog.ActivateOpen());
-        Later(() => { Assert.Equal("(off)", Open<HotkeyDialog>().BoxText); Open<HotkeyDialog>().Close(); });
+        Later(() =>
+        {
+            var d = Open<HotkeyDialog>();
+            Assert.Equal("Off", d.BoxText); // a placeholder in Mute, not "(off)" as text (C-18)
+            Assert.Equal(Token("Mute"), Brush(d.Box.Foreground));
+            Assert.Same(System.Windows.Input.Cursors.Arrow, d.Box.Cursor);
+            Assert.False(d.Box.IsReadOnlyCaretVisible);
+            d.Record(new Hotkey(Keys.K, true, true, false, false));
+            Assert.NotEqual(Token("Mute"), Brush(d.Box.Foreground)); // a real shortcut: the text colour
+            d.Close();
+        });
         Assert.Null(HotkeyDialog.Ask(null));
     });
 
@@ -210,7 +298,8 @@ public class SmallDialogTests
         {
             var d = Open<InputDialog>();
             Assert.Equal("New profile", d.Title);
-            Assert.Equal("Profile name:", Name(d.Box));
+            Assert.Equal("Profile name", Name(d.Box)); // the label's text: no colon (C-19)
+            Assert.Equal("Profile name", d.PromptText);
             Assert.True(d.Ok.IsDefault);
             Assert.False(d.OkEnabled); // empty input is never acceptable
             Assert.Equal(InputDialog.ProfileNameHint, d.MessageText);
@@ -344,7 +433,7 @@ public class SmallDialogTests
     });
 
     [Fact]
-    public void UseFromClaude_CopyIsTheDefault_CloseIsEscape_BoxIsSelected() => Run(() =>
+    public void UseFromClaude_CopyIsTheDefault_CloseIsEscape_CopyHasTheFocus() => Run(() =>
     {
         var dlg = new UseFromClaudeDialog("cmd text", _ => true);
         dlg.Left = -20000;
@@ -353,7 +442,11 @@ public class SmallDialogTests
         dlg.ShowActivated = false;
         WpfHost.ShowModeless(dlg, Backdrop.None);
         Sta.DoEvents();
-        Assert.Equal("cmd text", dlg.Command.SelectedText);
+        // The focus starts on Copy, nothing pre-selected (C-20); the command is code, in the code font.
+        Assert.Equal("", dlg.Command.SelectedText);
+        Assert.True(dlg.CopyButton.IsKeyboardFocused || dlg.CopyButton.IsFocused);
+        Assert.Contains("Cascadia Mono", dlg.Command.FontFamily.Source);
+        Assert.True(dlg.Command.IsReadOnly);
         Assert.Contains(dlg.Descendants<WpfButton>(), b => b.IsDefault && b.Content.ToString() == "_Copy");
         Assert.Contains(dlg.Descendants<WpfButton>(), b => b.IsCancel && b.Content.ToString() == "Close");
         dlg.Close();

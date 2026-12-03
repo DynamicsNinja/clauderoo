@@ -5,13 +5,38 @@
                  xmlns:local="clr-namespace:Clauderoo.Tray"
                  Title="Use clauderoo from Claude" Width="560" MinWidth="0" MinHeight="0" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
                  ExtendsContentIntoTitleBar="True" WindowStartupLocation="CenterOwner">
-    <!-- The dialog template (Styles.xaml, "Dialogs"); "Copied" shows in the footer, left of the buttons (C-09). -->
+    <local:ClauderooWindow.Resources>
+        <!-- Code in both themes: Cascadia Mono, else Consolas (C-20). -->
+        <FontFamily x:Key="CodeFont">Cascadia Mono, Consolas</FontFamily>
+        <!-- The command as a code block (C-20): read-only and selectable, but no input chrome (no edge, no focus underline);
+             the block around it is the chrome. -->
+        <Style x:Key="CodeBox" TargetType="TextBox">
+            <Setter Property="FontFamily" Value="{StaticResource CodeFont}" />
+            <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+            <Setter Property="Foreground" Value="{DynamicResource Strong}" />
+            <Setter Property="SelectionBrush" Value="{DynamicResource Acc}" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="IsReadOnlyCaretVisible" Value="False" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden"
+                                      VerticalScrollBarVisibility="Hidden" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </local:ClauderooWindow.Resources>
+    <!-- The dialog template (Styles.xaml, "Dialogs"); "Copied" shows in the footer, left of the buttons (C-09). The focus
+         starts on Copy (C-20). -->
     <DockPanel>
         <ui:TitleBar DockPanel.Dock="Top" Style="{StaticResource DialogTitleBar}" />
         <DockPanel DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
             <StackPanel Style="{StaticResource DialogActions}">
                 <Button Style="{StaticResource DialogButton}" Content="Close" IsCancel="True" />
-                <Button Style="{StaticResource DialogPrimaryButton}" Margin="{StaticResource ButtonGap}" Content="_Copy" IsDefault="True"
+                <Button x:Name="CopyButton" Style="{StaticResource DialogPrimaryButton}" Margin="{StaticResource ButtonGap}" Content="_Copy" IsDefault="True"
                         Click="OnCopy" />
             </StackPanel>
             <ContentControl x:Name="Status" DockPanel.Dock="Left" Style="{StaticResource FieldMessage}" Margin="0,0,12,0"
@@ -20,10 +45,18 @@
         <StackPanel Style="{StaticResource DialogBody}">
             <TextBlock x:Name="Explanation" TextWrapping="Wrap" Foreground="{DynamicResource Tx}" Margin="0,0,0,8" />
             <!-- Read-only and wrapped, so the whole command is visible however long the install path is. -->
-            <TextBox x:Name="Command" IsReadOnly="True" TextWrapping="Wrap"
-                     FontFamily="Consolas" AutomationProperties.Name="Command to run" />
-            <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0"
-                       Text="clauderoo adds the tools list_profiles, usage, set_default and delegate. Nothing is run or changed until you run the command yourself." />
+            <Border x:Name="CodeBlock" Background="{DynamicResource Surf2}" BorderBrush="{DynamicResource Bd}" BorderThickness="1"
+                    CornerRadius="{DynamicResource RadiusControl}" Padding="10,8">
+                <TextBox x:Name="Command" Style="{StaticResource CodeBox}" AutomationProperties.Name="Command to run" />
+            </Border>
+            <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0">
+                <Run Text="clauderoo adds the tools" />
+                <Run Text="list_profiles" FontFamily="{StaticResource CodeFont}" /><Run Text="," />
+                <Run Text="usage" FontFamily="{StaticResource CodeFont}" /><Run Text="," />
+                <Run Text="set_default" FontFamily="{StaticResource CodeFont}" />
+                <Run Text="and" />
+                <Run Text="delegate" FontFamily="{StaticResource CodeFont}" /><Run Text=". Nothing is run or changed until you run the command yourself." />
+            </TextBlock>
         </StackPanel>
     </DockPanel>
 </local:ClauderooWindow>

@@ -15,10 +15,21 @@ sealed partial class InputDialog : ClauderooWindow
         _hint = hint ?? "";
         InitializeComponent();
         Title = title;
-        Prompt.Text = prompt;
+        var label = LabelText(prompt);
+        Prompt.Text = label;
         Box.CharacterCasing = lowercase ? System.Windows.Controls.CharacterCasing.Lower : System.Windows.Controls.CharacterCasing.Normal;
-        AutomationProperties.SetName(Box, prompt);
+        AutomationProperties.SetName(Box, label);
         Loaded += (_, _) => Box.Focus();
+    }
+
+    /// <summary>
+    /// A prompt as the dialog's labels read (C-19): no trailing colon, and a quoted name in curly quotes, so callers'
+    /// "New name for 'work':" shows as New name for “work”.
+    /// </summary>
+    internal static string LabelText(string prompt)
+    {
+        var text = prompt.Trim().TrimEnd(':').TrimEnd();
+        return System.Text.RegularExpressions.Regex.Replace(text, "'([^']+)'", "“$1”");
     }
 
     private void OnTextChanged(object sender, TextChangedEventArgs e) => CheckInput();
@@ -51,6 +62,7 @@ sealed partial class InputDialog : ClauderooWindow
     /// <summary>What is typed, trimmed; setting it runs the check (for tests).</summary>
     internal string InputText { get => Box.Text; set => Box.Text = value; }
     internal string MessageText => Message.Content as string ?? "";
+    internal string PromptText => Prompt.Text;
     internal bool OkEnabled => Ok.IsEnabled;
 
     /// <param name="owner">Window to stack above (e.g. the main window); null from the tray menu.</param>

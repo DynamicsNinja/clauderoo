@@ -16,8 +16,12 @@
             </StackPanel>
         </DockPanel>
         <StackPanel Style="{StaticResource DialogBody}">
-            <TextBlock x:Name="Prompt" TextWrapping="Wrap" Foreground="{DynamicResource Tx}" />
-            <TextBox x:Name="Box" Margin="0,12,0,0" TextChanged="OnTextChanged" />
+            <!-- The prompt is the box's label (C-19): FieldLabel, no trailing colon. A TextBlock as content, so a "_" in a
+                 profile name isn't read as an access key. -->
+            <Label x:Name="PromptLabel" Style="{StaticResource FieldLabelFirst}" Target="{Binding ElementName=Box}">
+                <TextBlock x:Name="Prompt" TextWrapping="Wrap" />
+            </Label>
+            <TextBox x:Name="Box" TextChanged="OnTextChanged" />
             <!-- The hint, or the error (a FieldMessage keeps its line, so the dialog doesn't jump while typing). -->
             <ContentControl x:Name="Message" Style="{StaticResource FieldMessage}" />
         </StackPanel>
