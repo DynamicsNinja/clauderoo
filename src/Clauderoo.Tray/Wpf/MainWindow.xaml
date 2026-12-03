@@ -12,14 +12,11 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Vis" />
 
-        <!-- The main column: the page margin, but its right 24 is a gutter inside the page's scroll viewer, so the scroll bar
-             sits in it and never over the cards (B-14). The rows above and below the page keep the 24 themselves. -->
-        <Thickness x:Key="MainAreaMargin">24,8,0,16</Thickness>
+        <!-- The main column has the PageMargin. The page's scroll viewer reaches out over the margin's right 24
+             (PageGutterOut) and gives it back inside, under the page (PageGutter), so the scroll bar is drawn in the page
+             margin and never over the cards (B-14). Both are PageMargin's right edge, mirrored. -->
+        <Thickness x:Key="PageGutterOut">0,0,-24,0</Thickness>
         <Thickness x:Key="PageGutter">0,0,24,0</Thickness>
-        <Thickness x:Key="HeaderMargin">0,4,24,12</Thickness>
-        <Thickness x:Key="UsageMargin">0,0,24,12</Thickness>
-        <Thickness x:Key="TabsMargin">0,4,24,12</Thickness>
-        <Thickness x:Key="FooterMargin">0,12,24,0</Thickness>
 
         <!-- A sidebar row's leading slot: the 28 px avatar in Light, the 16 px slot of the 10 px square in Dark, so profile
              names and app pages start on one column in both themes (B-16). -->
@@ -380,7 +377,7 @@
                 </Border>
 
                 <!-- The profile or page shown. -->
-                <Grid x:Name="MainArea" Margin="{StaticResource MainAreaMargin}">
+                <Grid x:Name="MainArea" Margin="{StaticResource PageMargin}" SizeChanged="OnMainAreaSize">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -390,7 +387,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- Header: avatar, name and labels, provider · account; Set as default, Start session and ⋯. -->
-                    <Grid x:Name="HeaderPanel" Grid.Row="0" Margin="{StaticResource HeaderMargin}" SizeChanged="OnHeaderSize">
+                    <Grid x:Name="HeaderPanel" Grid.Row="0" Margin="0,4,0,12" SizeChanged="OnHeaderSize">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -401,7 +398,7 @@
                                         Margin="0,0,12,0" Visibility="{Binding IsProfileView, Converter={StaticResource Vis}}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <!-- The name trims before the pills are cut (B-18): OnHeaderSize caps it at the room the pills leave. -->
-                            <Grid x:Name="HeaderTitleRow">
+                            <Grid x:Name="HeaderTitleRow" SizeChanged="OnHeaderSize">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" MinWidth="0" />
                                     <ColumnDefinition Width="*" />
@@ -418,13 +415,32 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </Grid>
-                            <!-- Collapsed when empty (an app page), so no blank line pushes the page down (B-15). -->
+                            <!-- Under a profile's name: provider · account, in mono (MonoSubText). An app page's line is a
+                                 sentence in Caption (HeaderAppSub); either collapses when it has nothing to say (B-15). -->
                             <TextBlock x:Name="HeaderSub" Text="{Binding HeaderSubline}" FontSize="{StaticResource FontSizeCaption}"
                                        Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource MonoSubText}">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding HeaderSubline}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsProfileView}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock x:Name="HeaderAppSub" Text="{Binding HeaderSubline}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                        <Setter Property="TextWrapping" Value="NoWrap" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HeaderSubline}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsProfileView}" Value="True">
                                                 <Setter Property="Visibility" Value="Collapsed" />
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -470,7 +486,7 @@
                     </Grid>
 
                     <!-- Usage: a line with the plan and when it was read, then bars (Light) or tiles (Dark). -->
-                    <StackPanel x:Name="UsagePanel" Grid.Row="1" Margin="{StaticResource UsageMargin}"
+                    <StackPanel x:Name="UsagePanel" Grid.Row="1" Margin="0,0,0,12"
                                 Visibility="{Binding UsageVisible, Converter={StaticResource Vis}}">
                         <DockPanel Margin="0,0,0,6">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -565,7 +581,7 @@
                     </StackPanel>
 
                     <!-- The profile's tabs. -->
-                    <Border Grid.Row="2" Margin="{StaticResource TabsMargin}" BorderBrush="{DynamicResource Bd}"
+                    <Border Grid.Row="2" Margin="0,4,0,12" BorderBrush="{DynamicResource Bd}"
                             Visibility="{Binding IsProfileView, Converter={StaticResource Vis}}">
                         <Border.Style>
                             <Style TargetType="Border">
@@ -588,14 +604,14 @@
                     </Border>
 
                     <!-- Back to the top on every new page (B-20); the right gutter holds the scroll bar (B-14). -->
-                    <ScrollViewer x:Name="PageScroller" Grid.Row="3" VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <ScrollViewer x:Name="PageScroller" Grid.Row="3" Margin="{StaticResource PageGutterOut}" VerticalScrollBarVisibility="Auto" Focusable="False">
                         <ContentControl x:Name="PageHost" Content="{Binding Page}" Focusable="False" IsTabStop="False"
                                         Margin="{StaticResource PageGutter}" />
                     </ScrollViewer>
 
                     <!-- Footer: every page's result line and its link (B-21); Revert and Save, always in place on a page that saves
                          through them and enabled while it has unsaved edits (B-26). -->
-                    <Grid x:Name="Footer" Grid.Row="4" Margin="{StaticResource FooterMargin}">
+                    <Grid x:Name="Footer" Grid.Row="4" Margin="0,12,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -603,7 +619,10 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="StatusText" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+                            <!-- At most about three lines (3 × the 14 px body's 19 px line + 3), so a long result never squeezes the
+                                 page; the whole text is the tooltip. MainWindow announces each new result. -->
+                            <TextBlock x:Name="StatusText" Text="{Binding Status}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                       MaxHeight="60" ToolTip="{Binding Status}" AutomationProperties.LiveSetting="Polite">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Foreground" Value="{DynamicResource Tx}" />
@@ -667,6 +686,8 @@
                                         TextChanged="OnCommandBarText" AutomationProperties.Name="Start, switch, open a folder" />
                         </DockPanel>
                         <!-- No match: say so, under the search (B-19). -->
+                        <!-- 16 at the sides: the result rows' text edge (the list's 6 + a row's 10); 4 under the search, 12 at the bottom
+                             as the list's 6 plus a row's 6 would leave. -->
                         <TextBlock x:Name="CommandBarEmpty" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="16,4,16,12"
                                    Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                         <ListBox x:Name="CommandBarResults" Style="{StaticResource PlainList}" MaxHeight="360" Margin="6,0,6,6"
