@@ -7,6 +7,15 @@
 //   dotnet run --project tools/Screenshots -- --wpf <out dir>
 //                                                        -> every WPF window, in both themes at 100%, 150% and 200%
 //                                                           (name-light.png, name-light@150.png, ...), for checking the look
+//   dotnet run --project tools/Screenshots -- --promo [<out dir>]
+//                                                        -> the promo video's state frames (hovered, pressed, typed...) at
+//                                                           2x, with no shadow, and frames.json: each frame's file, size in
+//                                                           DIP and the rectangles of its controls (default out dir:
+//                                                           tools/promo-video/frames, which git ignores)
+//
+// Every picture is the window alone: its rounded corners on a transparent surround, with the 1 px edge Windows draws
+// (Compose.cs). The docs pictures add one soft shadow on transparent padding, so they read on GitHub's light and dark
+// pages. Hover and press are the windows' own triggers, evaluated as if the pointer were there (Simulate.cs).
 //
 // The tool exits non-zero when a window fails to render or an expected picture is missing.
 //
@@ -18,9 +27,9 @@
 // under the temp home. The temp home is deleted afterwards. The real tray is never started.
 //
 // Rendering: the child starts exactly like the tray (ApplicationConfiguration.Initialize: visual styles, the tray's
-// DPI mode), shows each window at the display's scaling, lets it paint, captures it with PrintWindow
-// (PW_RENDERFULLCONTENT) cropped to the visible frame, saves the PNG and closes it. Windows are placed off-screen;
-// the tray menu cannot be (menus are kept on the screen), so it flashes up briefly at the top left.
+// DPI mode), shows each WPF window off-screen, lets it paint and renders it with RenderTargetBitmap at the scale asked
+// for. The WinForms tray menu is captured with PrintWindow at the display's scaling; menus are kept on the screen, so it
+// flashes up briefly at the top left.
 //
 // Times (usage "as of", resets, conversation dates) are relative to when the tool runs.
 
@@ -36,12 +45,14 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Length is 3 or 4 && args[0] == "--render") return Renderer.Run(args[1], args[2], wpf: args.Length == 4 && args[3] == "--wpf");
+        if (args.Length is 3 or 4 && args[0] == "--render") return Renderer.Run(args[1], args[2], mode: args.Length == 4 ? args[3] : "");
 
-        var wpf = args.Length > 0 && args[0] == "--wpf";
-        if (wpf) args = args[1..];
-        if (wpf && args.Length == 0) { Console.Error.WriteLine("--wpf needs an output folder."); return 2; }
-        var outDir = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(RepoRoot(), "docs", "images"));
+        var mode = args.Length > 0 && args[0] is "--wpf" or "--promo" ? args[0] : "";
+        if (mode != "") args = args[1..];
+        if (mode == "--wpf" && args.Length == 0) { Console.Error.WriteLine("--wpf needs an output folder."); return 2; }
+        var outDir = Path.GetFullPath(args.Length > 0 ? args[0]
+            : mode == "--promo" ? Path.Combine(RepoRoot(), "tools", "promo-video", "frames")
+            : Path.Combine(RepoRoot(), "docs", "images"));
         var home = Path.Combine(Path.GetTempPath(), "clauderoo-shots-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(home);
         try
@@ -50,7 +61,7 @@ static class Program
             psi.ArgumentList.Add("--render");
             psi.ArgumentList.Add(home);
             psi.ArgumentList.Add(outDir);
-            if (wpf) psi.ArgumentList.Add("--wpf");
+            if (mode != "") psi.ArgumentList.Add(mode);
             psi.Environment["USERPROFILE"] = home;
             psi.Environment["HOME"] = home;
             psi.Environment["HOMEDRIVE"] = Path.GetPathRoot(home)!.TrimEnd('\\');
@@ -94,13 +105,14 @@ static class Program
     }
 }
 
-static class Renderer
+static partial class Renderer
 {
     const string Email = "someone@example.com";
     static string _out = "";
 
-    public static int Run(string home, string outDir, bool wpf = false)
+    public static int Run(string home, string outDir, string mode)
     {
+        var wpf = mode == "--wpf";
         _out = outDir;
         home = Path.GetFullPath(home);
         var paths = new ClauderooPaths(home);
@@ -122,13 +134,26 @@ static class Renderer
             : $"Note: ForCurrentUser() still names {current} (GetFolderPath ignores USERPROFILE); it is never used here.");
 
         // ---- start like the tray ----
+        // One culture for every picture, whatever this PC's is: English numbers ("2,807 icons"), day-first dates.
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("en-GB");
+        System.Globalization.CultureInfo.DefaultThreadCurrentCulture = culture;
+        System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = culture;
+        Thread.CurrentThread.CurrentCulture = culture;
+        Thread.CurrentThread.CurrentUICulture = culture;
         ApplicationConfiguration.Initialize();
         Directory.CreateDirectory(outDir);
 
-        _docs = !wpf;
+        _docs = mode == "";
         if (wpf) WpfScales = [1.0, 1.5, 2.0];
         var world = World.Create(paths);
         if (!Under(world.Pm.Paths.Root)) return Abort("The profile manager isn't in the temp home.");
+
+        if (mode == "--promo")
+        {
+            PromoFrames(world);
+            Console.WriteLine(_failures == 0 ? $"Done: {outDir}" : $"{_failures} frame(s) failed: {outDir}");
+            return _failures == 0 ? 0 : 1;
+        }
 
         ShortcutShots(paths);
         ConversationsWindow(world);
@@ -144,8 +169,8 @@ static class Renderer
         {
             MainWindowShots(world, only: ["main-account", "main-vertex", "main-folders", "main-auto-switch"]);
             CheckSetupShot(world);
-            OtherWindowShots(world, only: ["flyout"]);
-            TrayMenuImage(world);
+            OtherWindowShots(world, only: ["flyout", "icon-picker"]);
+            TrayMenuImages(world);
             IconStrip();
             foreach (var expected in DocImages.Where(f => !File.Exists(Path.Combine(outDir, f))))
             {
@@ -161,8 +186,8 @@ static class Renderer
     static readonly string[] DocImages =
     [
         .. new[] { "main-window", "main-vertex", "main-folders", "main-auto-switch", "check-setup-progress", "conversations",
-            "launcher", "shortcut-dialog", "tray-flyout" }.SelectMany(n => new[] { n + ".png", n + "-dark.png" }),
-        "tray-menu.png", "shortcut-icons.png",
+            "launcher", "shortcut-dialog", "tray-flyout", "tray-menu", "icon-picker" }.SelectMany(n => new[] { n + ".png", n + "-dark.png" }),
+        "shortcut-icons.png",
     ];
 
     static bool _docs;
@@ -437,10 +462,22 @@ static class Renderer
         }
     }
 
-    static void TrayMenuImage(World world) => TrayMenuImage(world, "tray-menu.png");
+    /// <summary>The docs' right-click menu, in each theme (tray-menu.png, tray-menu-dark.png).</summary>
+    static void TrayMenuImages(World world)
+    {
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            ThemeService.Apply(theme);
+            TrayMenuImage(world, theme == AppTheme.Dark ? "tray-menu-dark.png" : "tray-menu.png");
+        }
+    }
 
-    /// <summary>The right-click menu; <paramref name="hover"/>: with its first item under the pointer (the Sel pill).</summary>
-    static void TrayMenuImage(World world, string file, bool hover = false)
+    /// <summary>
+    /// The right-click menu as the tray shows it; <paramref name="hover"/>: with its first item under the pointer (the Sel
+    /// pill). Captured at the display's scaling, cut to the menu's small rounded corners with its Bd2 edge (as DWM draws
+    /// them for the tray), on transparent. Returns the menu's items' rectangles in DIP, by their text.
+    /// </summary>
+    static Dictionary<string, System.Windows.Rect> TrayMenuImage(World world, string file, bool hover = false, bool shadow = true)
     {
         var state = new TrayMenuState(world.Pm.List(), [], new Dictionary<string, int> { ["personal"] = 1 }, AutoStartOn: true,
             Usage: world.Usage.Readings, Now: DateTimeOffset.Now, AutoSwitch: world.Pm.Config.AutoSwitch);
@@ -458,20 +495,26 @@ static class Renderer
             Pump(() => false, 200);
         }
 
+        var scale = menu.DeviceDpi / 96.0;
+        var items = new Dictionary<string, System.Windows.Rect>();
+        foreach (ToolStripItem item in menu.Items)
+            if (item.Available && item is not ToolStripSeparator && !string.IsNullOrWhiteSpace(item.Text))
+                items.TryAdd(item.Text.Replace("&", ""), new System.Windows.Rect(item.Bounds.X / scale, item.Bounds.Y / scale, item.Bounds.Width / scale, item.Bounds.Height / scale));
+        var edge = MenuPalette.Current().Border;
         using var main = Capture(menu.Handle, crop: false);
         menu.Close();
         Pump(() => false, 100);
-
-        var margin = Scale(20);
-        using var canvas = new Bitmap(main.Width + 2 * margin, main.Height + 2 * margin);
-        using (var g = Graphics.FromImage(canvas))
-        {
-            g.Clear(Color.FromArgb(243, 243, 243));
-            g.DrawImage(main, margin, margin);
-        }
-        Save(canvas, file);
         host.Close();
+
+        var done = Compose.Finish(Compose.FromGdi(main, scale), scale, Compose.MenuRadius,
+            System.Windows.Media.Color.FromRgb(edge.R, edge.G, edge.B), shadow && _docs);
+        Compose.SavePng(done, Path.Combine(_out, file));
+        Console.WriteLine($"{file}  {done.PixelWidth}x{done.PixelHeight}");
+        _lastScale = scale;
+        return items;
     }
+
+    static double _lastScale = 1;
 
     /// <summary>--wpf: the right-click menu in each theme with an item hovered, and in high contrast (forced on).</summary>
     static void TrayMenuShots(World world)
@@ -503,10 +546,10 @@ static class Renderer
             ("coffee", "cocoa"), ("game", "indigo"), ("book", "teal"), ("heart", "rose"),
         ];
         const int size = 128, gap = 24, pad = 24;
-        using var canvas = new Bitmap(pad * 2 + icons.Length * size + (icons.Length - 1) * gap, pad * 2 + size);
+        using var canvas = new Bitmap(pad * 2 + icons.Length * size + (icons.Length - 1) * gap, pad * 2 + size, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(canvas))
         {
-            g.Clear(Color.FromArgb(243, 243, 243));
+            g.Clear(Color.Transparent); // on GitHub's light or dark page, as the desktop shows them
             for (var i = 0; i < icons.Length; i++)
             {
                 var color = ShortcutIcons.Colors.Single(c => c.Id == icons[i].Colour).Color;
@@ -526,9 +569,26 @@ static class Renderer
     /// Shows <paramref name="w"/> off screen as the tray does (WpfHost.ShowModeless), runs <paramref name="setUp"/>,
     /// renders it at <paramref name="dpiScale"/> (1.0, 1.5 or 2.0: file, file@150, file@200) and closes it. Rendered with
     /// RenderTargetBitmap, which can't see the Mica or Acrylic material, so the window is shown on the plain bg token.
-    /// It's the window's client area, title bar included for a FluentWindow; not the DWM frame or shadow.
+    /// It's the window's client area, title bar included for a FluentWindow, cut to Windows 11's corners with its edge
+    /// (Compose.Finish); the docs add the shadow.
     /// </summary>
     static void ShootWpf(System.Windows.Window w, string file, Action setUp, double dpiScale)
+    {
+        ShowOffScreen(w);
+        setUp();
+        Pump(() => false, 400);
+        var done = Compose.Finish(Compose.RenderWindow(w, dpiScale), dpiScale, Compose.WindowRadius, Compose.WindowEdge(ThemeService.IsDark), shadow: _docs);
+        var name = _docs ? DocName(file)
+            : dpiScale == 1.0 ? file
+            : Path.GetFileNameWithoutExtension(file) + "@" + (int)Math.Round(dpiScale * 100) + Path.GetExtension(file);
+        Compose.SavePng(done, Path.Combine(_out, name));
+        Console.WriteLine($"{name}  {done.PixelWidth}x{done.PixelHeight}");
+        w.Close();
+        Pump(() => false, 100);
+    }
+
+    /// <summary>Shows <paramref name="w"/> off screen as the tray does (WpfHost.ShowModeless), not activated, and lets it paint.</summary>
+    static void ShowOffScreen(System.Windows.Window w)
     {
         UseWpfContext();
         w.ShowInTaskbar = false;
@@ -538,23 +598,6 @@ static class Renderer
         w.Top = -20000;
         WpfHost.ShowModeless(w, Backdrop.None);
         Pump(() => false, 300);
-        setUp();
-        Pump(() => false, 400);
-        w.UpdateLayout();
-        var width = (int)Math.Ceiling(w.ActualWidth * dpiScale);
-        var height = (int)Math.Ceiling(w.ActualHeight * dpiScale);
-        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96 * dpiScale, 96 * dpiScale,
-            System.Windows.Media.PixelFormats.Pbgra32);
-        rtb.Render(w);
-        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
-        var name = _docs ? DocName(file)
-            : dpiScale == 1.0 ? file
-            : Path.GetFileNameWithoutExtension(file) + "@" + (int)Math.Round(dpiScale * 100) + Path.GetExtension(file);
-        using (var stream = File.Create(Path.Combine(_out, name))) encoder.Save(stream);
-        Console.WriteLine($"{name}  {width}x{height}");
-        w.Close();
-        Pump(() => false, 100);
     }
 
     /// <summary>
