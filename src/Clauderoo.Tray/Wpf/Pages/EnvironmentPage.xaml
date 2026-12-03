@@ -9,11 +9,14 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisible" />
 
+        <!-- A cell's text and its editor put the text on the same spot (B-29): the list row's 12,8, less the 2 px a text
+             box insets its text by. -->
+        <Thickness x:Key="EnvEditPadding">10,8,12,8</Thickness>
         <Style x:Key="EnvText" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Padding" Value="{StaticResource ListRowPadding}" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
         <Style x:Key="EnvPlaceholder" TargetType="TextBlock" BasedOn="{StaticResource EnvText}">
@@ -26,12 +29,13 @@
             <Setter Property="Background" Value="{DynamicResource Surf2}" />
             <Setter Property="CaretBrush" Value="{DynamicResource Tx}" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Padding" Value="{StaticResource EnvEditPadding}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Template">
                 <Setter.Value>
+                    <!-- No underline of its own: the cell's is the one accent line while editing (B-29). -->
                     <ControlTemplate TargetType="TextBox">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Acc}" BorderThickness="0,0,0,2">
+                        <Border Background="{TemplateBinding Background}">
                             <ScrollViewer x:Name="PART_ContentHost" Padding="{TemplateBinding Padding}" Focusable="False"
                                           VerticalAlignment="Center" />
                         </Border>
@@ -74,7 +78,7 @@
             <Setter Property="Foreground" Value="{DynamicResource Sub}" />
             <Setter Property="BorderBrush" Value="{DynamicResource Bd}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Padding" Value="{StaticResource ListRowPadding}" />
             <Setter Property="FontSize" Value="{StaticResource FontSizeMicro}" /> <!-- the shared table header (B-08) -->
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="IsTabStop" Value="False" />
@@ -95,6 +99,9 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Cell" Property="Background" Value="{DynamicResource Sel}" />
+                            </Trigger>
+                            <Trigger Property="IsEditing" Value="True">
+                                <Setter TargetName="Cell" Property="BorderBrush" Value="{DynamicResource Acc}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -119,25 +126,27 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="0,0,0,10">
-            <TextBlock x:Name="HintText" Foreground="{DynamicResource Sub}" TextWrapping="Wrap" />
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock x:Name="HintText" Style="{StaticResource PageIntro}" Margin="0" />
             <TextBlock x:Name="WarningText" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" Margin="0,4,0,0" />
         </StackPanel>
 
         <!-- The home profile has no variables of its own. -->
-        <TextBlock x:Name="HomeText" Grid.Row="1" Foreground="{DynamicResource Sub}" TextWrapping="Wrap" Visibility="Collapsed" />
+        <TextBlock x:Name="HomeText" Grid.Row="1" Style="{StaticResource PageIntro}" Visibility="Collapsed" />
 
+        <!-- The card hugs its rows (B-23); with no variables yet, a line under the empty row says how to add one. -->
         <Border x:Name="TableBorder" Grid.Row="1" Style="{StaticResource Card}" Padding="0" BorderThickness="1" ClipToBounds="True">
+            <StackPanel>
             <DataGrid x:Name="Table" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                       CanUserResizeRows="False" CanUserReorderColumns="False" CanUserSortColumns="False"
                       HeadersVisibility="Column" GridLinesVisibility="None" SelectionUnit="Cell" SelectionMode="Extended"
                       Background="Transparent" BorderThickness="0" RowBackground="Transparent"
-                      HorizontalScrollBarVisibility="Disabled" MinHeight="120"
+                      HorizontalScrollBarVisibility="Disabled"
                       ColumnHeaderStyle="{StaticResource EnvHeader}" CellStyle="{StaticResource EnvCell}"
                       RowStyle="{StaticResource EnvRowStyle}"
                       AutomationProperties.Name="Environment variables"
@@ -191,6 +200,9 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
+            <TextBlock x:Name="EmptyHint" Style="{StaticResource Caption}" Margin="{StaticResource ListRowPadding}"
+                       Text="No extra variables. Type a name to add one." Visibility="Collapsed" />
+            </StackPanel>
         </Border>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
@@ -200,7 +212,7 @@
                        AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
 
-        <StackPanel Grid.Row="3" Margin="0,6,0,0">
+        <StackPanel Grid.Row="3" Margin="0,8,0,0">
             <TextBlock x:Name="ResultText" Foreground="{DynamicResource Tx}" TextWrapping="Wrap"
                        AutomationProperties.LiveSetting="Polite" />
             <Button x:Name="RemoveButton" Style="{StaticResource SubtleButton}" Content="Remove varia_ble" HorizontalAlignment="Left"

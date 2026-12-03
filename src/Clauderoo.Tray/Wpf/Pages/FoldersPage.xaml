@@ -62,10 +62,9 @@
             </DockPanel>
         </Border>
         <DockPanel Margin="0,4,0,2">
-            <!-- Clear of the page's scrollbar, which sits over the right edge. -->
             <ComboBox x:Name="AddProfile" DockPanel.Dock="Right" Visibility="Collapsed" MinWidth="120" VerticalAlignment="Center"
-                      Margin="0,0,8,0" AutomationProperties.Name="Profile to add the folder to" />
-            <TextBlock x:Name="Heading" Text="Projects that use this profile" Style="{StaticResource CardTitle}" Margin="0,0,8,0"
+                      AutomationProperties.Name="Profile to add the folder to" />
+            <TextBlock x:Name="Heading" Text="Folders that use this profile" Style="{StaticResource CardTitle}" Margin="0,0,8,0"
                        VerticalAlignment="Center" />
         </DockPanel>
         <TextBlock x:Name="Hint" Style="{StaticResource Caption}" Margin="0,0,0,12"
@@ -119,19 +118,28 @@
                                    Margin="12,14" VerticalAlignment="Top" IsHitTestVisible="False" />
                     </Grid>
                 </Border>
-                <!-- Actions, as the mockup's footer: edit the list on the left, open on the right. -->
+                <!-- Actions, as the mockup's footer: edit the list on the left, open on the right. When both groups don't fit
+                     on one line (a narrow window), the open group goes under the edit group (B-03, OnActionsSize). -->
                 <Border BorderBrush="{DynamicResource Bd}" BorderThickness="0,1,0,0" Padding="12,8">
-                    <DockPanel LastChildFill="False">
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Grid x:Name="Actions" SizeChanged="OnActionsSize">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel x:Name="EditActions" Orientation="Horizontal">
                             <Button x:Name="AddButton" Style="{StaticResource SubtleButton}" Content="_Add folder…" Click="OnAdd" />
                             <Button x:Name="RemoveButton" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}" Content="_Remove folder" Click="OnRemove" />
                             <Button x:Name="ShortcutButton" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}" Content="Desktop _shortcut…" Click="OnShortcut" />
                         </StackPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <StackPanel x:Name="OpenActions" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button x:Name="TerminalButton" Style="{StaticResource PrimaryButton}" Content="Open in _terminal" Click="OnTerminal" />
                             <Button x:Name="CodeButton" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}" Content="Open in _VS Code" Click="OnCode" />
                         </StackPanel>
-                    </DockPanel>
+                    </Grid>
                 </Border>
             </StackPanel>
         </Border>

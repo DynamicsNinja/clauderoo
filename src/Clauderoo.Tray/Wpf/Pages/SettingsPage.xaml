@@ -6,6 +6,10 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Focusable="False">
     <UserControl.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="PageStyles.xaml" />
+        </ResourceDictionary.MergedDictionaries>
         <Style x:Key="RowActions" TargetType="StackPanel">
             <Setter Property="DockPanel.Dock" Value="Right" />
             <Setter Property="Orientation" Value="Horizontal" />
@@ -16,14 +20,16 @@
             <Setter Property="Width" Value="200" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+        </ResourceDictionary>
     </UserControl.Resources>
 
     <StackPanel>
-        <!-- The version, under the window's Settings heading, as in the mockup. -->
-        <TextBlock x:Name="HeaderVersionText" Style="{StaticResource PageIntro}" FontSize="{StaticResource FontSizeCaption}" />
-
+        <!-- Each group is a RowGroup (B-35): separate rows in Light, one block with hairlines in Dark. The version shows
+             once, in the About row at the end (B-33). -->
+        <TextBlock Text="General" Style="{StaticResource SectionLabel}" Margin="{StaticResource SectionLabelFirstMargin}" />
+        <Border Style="{StaticResource RowGroup}"><StackPanel Margin="0,-1,0,0">
         <!-- Theme: System, Light, Dark; applied to every open window at once. -->
-        <Border x:Name="ThemeRow" Style="{StaticResource SettingRow}">
+        <Border x:Name="ThemeRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="DarkTheme24" Style="{StaticResource RowGlyph}" />
                 <ListBox x:Name="ThemeList" DockPanel.Dock="Right" Style="{StaticResource Segmented}" Margin="12,0,0,0"
@@ -42,7 +48,7 @@
         </Border>
 
         <!-- The folder launcher's hotkey: what's registered now, and the dialog to change it. -->
-        <Border x:Name="HotkeyRow" Style="{StaticResource SettingRow}">
+        <Border x:Name="HotkeyRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="Keyboard24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
@@ -60,7 +66,7 @@
         </Border>
 
         <!-- Start at sign-in: the same Run key as the tray's old Start with Windows. -->
-        <ui:ToggleSwitch x:Name="AutoStartToggle" Style="{StaticResource ToggleRow}" Checked="OnAutoStartToggled" Unchecked="OnAutoStartToggled"
+        <ui:ToggleSwitch x:Name="AutoStartToggle" Style="{StaticResource GroupToggleRow}" Checked="OnAutoStartToggled" Unchecked="OnAutoStartToggled"
                          AutomationProperties.Name="Start at sign-in">
             <DockPanel>
                 <ui:SymbolIcon Symbol="Play24" Style="{StaticResource RowGlyph}" />
@@ -72,7 +78,7 @@
         </ui:ToggleSwitch>
 
         <!-- Where Start session opens Claude: the terminal, then the shell (cr config terminal / shell). -->
-        <Border x:Name="TerminalRow" Style="{StaticResource SettingRow}">
+        <Border x:Name="TerminalRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="WindowConsole20" Style="{StaticResource RowGlyph}" />
                 <ComboBox x:Name="TerminalBox" DockPanel.Dock="Right" Margin="12,0,0,0" Style="{StaticResource Choice}"
@@ -85,7 +91,7 @@
                 </StackPanel>
             </DockPanel>
         </Border>
-        <Border x:Name="ShellRow" Style="{StaticResource SettingRow}">
+        <Border x:Name="ShellRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="Code24" Style="{StaticResource RowGlyph}" />
                 <ComboBox x:Name="ShellBox" DockPanel.Dock="Right" Margin="12,0,0,0" Style="{StaticResource Choice}"
@@ -100,7 +106,7 @@
         </Border>
 
         <!-- Updates: only in a build made from a GitHub release, as the tray's items were. -->
-        <ui:ToggleSwitch x:Name="UpdateChecksToggle" Style="{StaticResource ToggleRow}" Checked="OnUpdateChecksToggled" Unchecked="OnUpdateChecksToggled"
+        <ui:ToggleSwitch x:Name="UpdateChecksToggle" Style="{StaticResource GroupToggleRow}" Checked="OnUpdateChecksToggled" Unchecked="OnUpdateChecksToggled"
                          AutomationProperties.Name="Check for updates automatically">
             <DockPanel>
                 <ui:SymbolIcon Symbol="ArrowSync24" Style="{StaticResource RowGlyph}" />
@@ -111,7 +117,7 @@
                 </StackPanel>
             </DockPanel>
         </ui:ToggleSwitch>
-        <Border x:Name="CheckNowRow" Style="{StaticResource SettingRow}">
+        <Border x:Name="CheckNowRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="ArrowDownload24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
@@ -125,9 +131,12 @@
             </DockPanel>
         </Border>
 
+        </StackPanel></Border>
+
         <!-- Profiles: moving them between PCs, removed copies, and Claude's access to clauderoo. -->
         <TextBlock Text="Profiles" Style="{StaticResource SectionLabel}" />
-        <Border x:Name="ImportRow" Style="{StaticResource SettingRow}">
+        <Border Style="{StaticResource RowGroup}"><StackPanel Margin="0,-1,0,0">
+        <Border x:Name="ImportRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="ArrowImport24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
@@ -143,31 +152,27 @@
                 </StackPanel>
             </DockPanel>
         </Border>
-        <!-- A grid, not a dock: the option on the left comes before the choice and the button in the tab order. -->
-        <Border x:Name="ExportRow" Style="{StaticResource SettingRow}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <ui:SymbolIcon Symbol="ArrowUpload24" Style="{StaticResource RowGlyph}" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+        <!-- Which profiles and Export… go on a line of their own under the option (B-34), so the option never squeezes in
+             a narrow window. The tab order is the reading order: the option, the choice, then the button. -->
+        <Border x:Name="ExportRow" Style="{StaticResource GroupRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="ArrowUpload24" Style="{StaticResource RowGlyph}" VerticalAlignment="Top" Margin="0,2,12,0" />
+                <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Export profiles" Style="{StaticResource RowTitle}" />
                     <CheckBox x:Name="ExportEnvBox" Margin="0,4,0,0" AutomationProperties.Name="Include environment variables">
                         <AccessText Text="Include en_vironment variables" />
                     </CheckBox>
                     <TextBlock x:Name="ExportEnvNote" Style="{StaticResource RowNote}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <ComboBox x:Name="ExportWhichBox" Style="{StaticResource Choice}" Width="230"
+                                  AutomationProperties.Name="Profiles to export" />
+                        <Button x:Name="ExportButton" Style="{StaticResource SubtleButton}" Content="E_xport…" Margin="{StaticResource ButtonGap}"
+                                Click="OnExport" AutomationProperties.Name="Export profiles" />
+                    </StackPanel>
                 </StackPanel>
-                <StackPanel Grid.Column="2" Style="{StaticResource RowActions}">
-                    <ComboBox x:Name="ExportWhichBox" Style="{StaticResource Choice}" Width="230"
-                              AutomationProperties.Name="Profiles to export" />
-                    <Button x:Name="ExportButton" Style="{StaticResource SubtleButton}" Content="E_xport…" Margin="{StaticResource ButtonGap}"
-                            Click="OnExport" AutomationProperties.Name="Export profiles" />
-                </StackPanel>
-            </Grid>
+            </DockPanel>
         </Border>
-        <Border x:Name="RemovedRow" Style="{StaticResource SettingRow}">
+        <Border x:Name="RemovedRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="ArrowUndo24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
@@ -180,7 +185,7 @@
                 </StackPanel>
             </DockPanel>
         </Border>
-        <Border x:Name="ConnectRow" Style="{StaticResource SettingRow}">
+        <Border x:Name="ConnectRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="PlugConnected24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
@@ -195,9 +200,12 @@
             </DockPanel>
         </Border>
 
+        </StackPanel></Border>
+
         <!-- Troubleshoot, as the tray's group was: Check this PC and the profiles folder. -->
         <TextBlock Text="Troubleshoot" Style="{StaticResource SectionLabel}" />
-        <Border x:Name="DoctorRow" Style="{StaticResource SettingRow}">
+        <Border Style="{StaticResource RowGroup}"><StackPanel Margin="0,-1,0,0">
+        <Border x:Name="DoctorRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="Stethoscope24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
@@ -211,7 +219,7 @@
                 </StackPanel>
             </DockPanel>
         </Border>
-        <Border x:Name="ProfilesFolderRow" Style="{StaticResource SettingRow}">
+        <Border x:Name="ProfilesFolderRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="Folder24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
@@ -224,6 +232,8 @@
                 </StackPanel>
             </DockPanel>
         </Border>
+
+        </StackPanel></Border>
 
         <!-- The version, and About. -->
         <Border x:Name="AboutRow" Style="{StaticResource SettingRow}" Margin="0,24,0,4">
@@ -240,7 +250,7 @@
         </Border>
 
         <!-- What the last action did. -->
-        <DockPanel Margin="0,8,0,0">
+        <DockPanel x:Name="ResultBlock" Margin="0,8,0,0">
             <Button x:Name="ResultLink" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Open Problems…"
                     Visibility="Collapsed" Click="OnResultLink" VerticalAlignment="Top" />
             <TextBlock x:Name="ResultText" TextWrapping="Wrap" Foreground="{DynamicResource Tx}" VerticalAlignment="Center"

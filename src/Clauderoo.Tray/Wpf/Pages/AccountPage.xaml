@@ -23,12 +23,12 @@
         <Style x:Key="Secret" TargetType="PasswordBox" BasedOn="{StaticResource {x:Type PasswordBox}}">
             <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
         </Style>
-        <!-- The cue over an empty secret box (a PasswordBox has no placeholder of its own). -->
+        <!-- The cue over an empty secret box (a PasswordBox has no placeholder of its own). Its left margin is the box's
+             InputPadding plus its 1 px edge, set in code (AlignCues), so it starts where the typed text does (B-38). -->
         <Style x:Key="Cue" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Mute}" />
             <Setter Property="IsHitTestVisible" Value="False" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="12,0,0,0" />
             <Setter Property="MaxWidth" Value="400" />
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -36,22 +36,8 @@
     </UserControl.Resources>
 
     <StackPanel>
-        <!-- Home: what it is, and what it shares. -->
-        <Border x:Name="HomeRow" Style="{StaticResource SettingRow}">
-            <DockPanel>
-                <ui:SymbolIcon Symbol="Home24" Style="{StaticResource RowGlyph}" />
-                <Button x:Name="WhatsSharedButton" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
-                        VerticalAlignment="Center" Content="What's s_hared?" Click="OnWhatsShared"
-                        AutomationProperties.Name="What's shared?" />
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="HomeHeading" Style="{StaticResource RowTitle}" />
-                    <TextBlock x:Name="HomeText" Style="{StaticResource RowNote}" />
-                </StackPanel>
-            </DockPanel>
-        </Border>
-
         <!-- Any other profile: its provider and that provider's fields, in one card (mockup S.vertex). -->
-        <Border x:Name="ProviderCard" Style="{StaticResource Card}" Margin="0,0,0,4">
+        <Border x:Name="ProviderCard" Style="{StaticResource Card}" Margin="0,0,0,12">
             <StackPanel>
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
@@ -59,7 +45,8 @@
                         <ColumnDefinition Width="*" MaxWidth="420" />
                     </Grid.ColumnDefinitions>
                     <Label Content="Pr_ovider:" Target="{Binding ElementName=ProviderBox}" Style="{StaticResource FormLabel}" />
-                    <ComboBox x:Name="ProviderBox" Grid.Column="1" MinWidth="240" MaxWidth="260" HorizontalAlignment="Left"
+                    <!-- The field column's width, as the text boxes under it: one right edge (B-32). -->
+                    <ComboBox x:Name="ProviderBox" Grid.Column="1"
                               AutomationProperties.Name="Provider" SelectionChanged="OnProviderChanged" />
                 </Grid>
 
@@ -161,8 +148,25 @@
             </StackPanel>
         </Border>
 
+        <!-- The profile's rows in one group (B-35): home and its account, or a login's account, and the start folder.
+             Home and the provider card never show together. -->
+        <Border x:Name="RowsGroup" Style="{StaticResource RowGroup}"><StackPanel Margin="0,-1,0,0">
+        <!-- Home: what it is, and what it shares. -->
+        <Border x:Name="HomeRow" Style="{StaticResource GroupRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Home24" Style="{StaticResource RowGlyph}" />
+                <Button x:Name="WhatsSharedButton" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                        VerticalAlignment="Center" Content="What's s_hared?" Click="OnWhatsShared"
+                        AutomationProperties.Name="What's shared?" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="HomeHeading" Style="{StaticResource RowTitle}" />
+                    <TextBlock x:Name="HomeText" Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
         <!-- The account it's signed in with (home, and a Claude login). -->
-        <Border x:Name="AccountRow" Style="{StaticResource SettingRow}">
+        <Border x:Name="AccountRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <ui:SymbolIcon Symbol="Person24" Style="{StaticResource RowGlyph}" />
                 <StackPanel VerticalAlignment="Center">
@@ -171,6 +175,26 @@
                 </StackPanel>
             </DockPanel>
         </Border>
+
+        <!-- Where Start session opens: saved right away, like a folder mapping. -->
+        <Border x:Name="StartDirRow" Style="{StaticResource GroupRow}">
+            <DockPanel>
+                <ui:SymbolIcon Symbol="Folder24" Style="{StaticResource RowGlyph}" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <!-- Ch_ange: C is Check setup's, E is Sonnet's; Reset takes none, as the old window's. -->
+                    <Button x:Name="ChangeStartDirButton" Style="{StaticResource SubtleButton}" Content="Ch_ange…"
+                            Click="OnChangeStartDir" AutomationProperties.Name="Change the start folder" />
+                    <Button x:Name="ResetStartDirButton" Style="{StaticResource SubtleButton}" Content="Reset" Margin="{StaticResource ButtonGap}"
+                            Click="OnResetStartDir" AutomationProperties.Name="Reset the start folder" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Start session opens in" Style="{StaticResource RowTitle}" />
+                    <TextBlock x:Name="StartDirText" Style="{StaticResource RowNote}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        </StackPanel></Border>
 
         <!-- Check setup, in a card as the mockup: its title (with "· n of m done" while it runs), the buttons, the
              status line, then the results as check rows. -->
@@ -198,26 +222,8 @@
             </StackPanel>
         </Border>
 
-        <!-- Where Start session opens: saved right away, like a folder mapping. -->
-        <Border x:Name="StartDirRow" Style="{StaticResource SettingRow}">
-            <DockPanel>
-                <ui:SymbolIcon Symbol="Folder24" Style="{StaticResource RowGlyph}" />
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                    <!-- Ch_ange: C is Check setup's, E is Sonnet's; Reset takes none, as the old window's. -->
-                    <Button x:Name="ChangeStartDirButton" Style="{StaticResource SubtleButton}" Content="Ch_ange…"
-                            Click="OnChangeStartDir" AutomationProperties.Name="Change the start folder" />
-                    <Button x:Name="ResetStartDirButton" Style="{StaticResource SubtleButton}" Content="Reset" Margin="{StaticResource ButtonGap}"
-                            Click="OnResetStartDir" AutomationProperties.Name="Reset the start folder" />
-                </StackPanel>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="Start session opens in" Style="{StaticResource RowTitle}" />
-                    <TextBlock x:Name="StartDirText" Style="{StaticResource RowNote}" />
-                </StackPanel>
-            </DockPanel>
-        </Border>
-
         <!-- The result line, with Open Problems… after a save with problems. -->
-        <StackPanel Margin="0,8,0,0">
+        <StackPanel x:Name="ResultBlock" Margin="0,8,0,0">
             <TextBlock x:Name="ResultText" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
                        AutomationProperties.LiveSetting="Polite" />
             <Button x:Name="ResultLink" Style="{StaticResource InlineLink}" Margin="-4,2,0,0" Visibility="Collapsed"

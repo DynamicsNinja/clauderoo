@@ -71,6 +71,8 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         ShowError = text => ThemedMessage.Show(Owner, text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
         Confirm = text => ThemedMessage.Show(Owner, text, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
         InitializeComponent();
+        AlignCues();
+        Loaded += (_, _) => AlignCues(); // the theme's padding, once the page is in the window
         foreach (var p in ProviderOrder) ProviderBox.Items.Add(new ComboBoxItem { Content = TrayText.ProviderName(p) });
         ProviderBox.SelectedIndex = 0;
         Loaded += (_, _) => OnLoaded();
@@ -122,6 +124,9 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
     public string Title => "Account";
 
     public bool IsDirty => _name != null && !_home && State() != _loadedState;
+
+    /// <summary>A profile's provider fields save through the footer; home has none.</summary>
+    public bool HasFooterSave => _name != null && !_home;
 
     public event Action? DirtyChanged;
 
@@ -679,9 +684,18 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         ResultText.SetResourceReference(TextBlock.ForegroundProperty, bad ? "Bad" : "Tx");
         _resultLink = link;
         ResultLink.Visibility = Vis(link != null);
+        PageResult.Show(_s, this, ResultBlock, text, bad, link); // the shell's footer, when hosted (B-21)
     }
 
     private void ClearResult() => SetResult("");
+
+    // The cues start where typed text does: the box's padding plus its edge (B-38).
+    private void AlignCues()
+    {
+        if (TryFindResource("InputPadding") is not Thickness pad) return;
+        var margin = new Thickness(pad.Left + 1, 0, 0, 0);
+        ApiKeyCue.Margin = TokenCue.Margin = margin;
+    }
 
     private void OnResultLink(object sender, RoutedEventArgs e) => _resultLink?.Invoke();
 

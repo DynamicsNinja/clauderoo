@@ -1,0 +1,56 @@
+<!-- polish-B: styles the main window's pages share beyond Styles.xaml, merged by the pages that use them (Settings,
+     Sharing). Kept out of Styles.xaml so the shared design system stays as it is; a candidate to move there later.
+
+     GroupToggleRow: a ToggleRow inside a RowGroup (B-35). Light: the same separate rounded row as ToggleRow. Dark: as
+     GroupRow, no radius, margin or fill of its own and a hairline on top, so the group is one rounded block; hover
+     tints the row (a hairline changing colour would read as a border). The whole row toggles, as ToggleRow. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:Clauderoo.Tray"
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Style x:Key="GroupToggleRow" TargetType="ui:ToggleSwitch" BasedOn="{StaticResource ToggleRow}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ui:ToggleSwitch">
+                    <Border x:Name="Row" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource RadiusCard}"
+                            Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                        <DockPanel>
+                            <ui:ToggleSwitch x:Name="Switch" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
+                                             IsChecked="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                                             IsHitTestVisible="False" Focusable="False" IsTabStop="False" />
+                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Bd2}" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
+                            <Setter TargetName="Row" Property="CornerRadius" Value="0" />
+                        </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True" />
+                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Bd}" />
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}" />
+                        </MultiDataTrigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Row" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Path=(local:ThemeService.IsDark)}" Value="True">
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0,1,0,0" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualInset}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+</ResourceDictionary>

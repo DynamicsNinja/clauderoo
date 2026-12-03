@@ -76,6 +76,16 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
 
     public string Title => _app ? "Folders & launcher" : "Folders";
     public bool IsDirty => false;
+
+    // The result line: the shell footer's when hosted (B-21).
+    private string Result
+    {
+        set
+        {
+            ResultText.Text = value;
+            PageResult.Show(_s, this, ResultText, value);
+        }
+    }
     public bool Save() => true;
     public void Revert() { }
 
@@ -85,7 +95,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     public void Load(string? profile)
     {
         _name = profile;
-        ResultText.Text = "";
+        Result = "";
         _generation++;
         try
         {
@@ -198,20 +208,20 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         if (name == null) return;
         var picked = PickFolder($"Choose a folder for {name}");
         if (picked == null) return;
-        ResultText.Text = "";
+        Result = "";
         var dir = FolderMap.Normalize(picked);
         var other = _s.Pm.Maps().Where(m => string.Equals(m.Dir, dir, StringComparison.OrdinalIgnoreCase))
             .Select(m => m.Profile).FirstOrDefault();
         if (string.Equals(other, name, StringComparison.OrdinalIgnoreCase))
         {
             Rebuild(dir);
-            ResultText.Text = $"{dir} already uses {name}.";
+            Result = $"{dir} already uses {name}.";
             return;
         }
         if (other != null && !Confirm($"{dir} uses {other} now.{Environment.NewLine}{Environment.NewLine}Use {name} for it instead?")) return;
         _s.Write(() => _s.Pm.Map(name, dir));
         Rebuild(dir);
-        ResultText.Text = $"{dir} now uses {name}.";
+        Result = $"{dir} now uses {name}.";
         _s.ProfilesChanged();
         _ = CheckAllAsync(_generation);
     });
@@ -219,10 +229,10 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     private void OnRemove(object sender, RoutedEventArgs e) => Guard(() =>
     {
         if (SelectedRow is not { } row) return;
-        ResultText.Text = "";
+        Result = "";
         _s.Write(() => _s.Pm.Unmap(row.Dir));
         Rebuild(null);
-        ResultText.Text = $"{row.Dir} no longer uses {row.Profile}.";
+        Result = $"{row.Dir} no longer uses {row.Profile}.";
         _s.ProfilesChanged();
     });
 
@@ -232,11 +242,11 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     private void OnShortcut(object sender, RoutedEventArgs e) => Guard(() =>
     {
         if (TargetProfile is not { } name) return;
-        ResultText.Text = "";
+        Result = "";
         var initial = SelectedRow?.Dir ?? _s.Pm.Get(name).StartDir;
         var (created, taskAdded, iconFellBack) = AskShortcut(name, initial);
         if (created != null)
-            ResultText.Text = $"Made a desktop shortcut: {Path.GetFileName(created)}" +
+            Result = $"Made a desktop shortcut: {Path.GetFileName(created)}" +
                               (iconFellBack ? " (with the clauderoo icon: couldn't save the chosen one)." : ".") +
                               (taskAdded ? " VS Code will ask once to allow automatic tasks; choose Allow." : "");
     });
@@ -285,7 +295,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         var generation = _generation;
         try
         {
-            ResultText.Text = "";
+            Result = "";
             if (!_exists.ContainsKey(row.Dir))
             {
                 var found = await CheckAsync(row.Dir);
@@ -294,7 +304,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
             }
             if (!Exists(row.Dir))
             {
-                ResultText.Text = LauncherWindow.MissingText;
+                Result = LauncherWindow.MissingText;
                 return;
             }
             _state = LauncherState.Load(_s.Pm.Paths); // read now, as the flyout does: Previous may have changed on disk since the page opened
@@ -338,9 +348,9 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         {
             var owner = Window.GetWindow(this) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
             if (!await _s.ChangeLauncherHotkey(owner)) return;
-            ResultText.Text = "";
+            Result = "";
             ShowHotkey();
-            ResultText.Text = Hotkey.FromConfig(_s.Pm.Config.LauncherHotkey) == null
+            Result = Hotkey.FromConfig(_s.Pm.Config.LauncherHotkey) == null
                 ? "The launcher hotkey is off." : $"The launcher hotkey is now {HotkeyText.Text}.";
         }
         catch (Exception ex) { ShowError(ex.Message); }
@@ -350,6 +360,29 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     {
         try { action(); }
         catch (Exception e) { ShowError(e.Message); }
+    }
+
+    // ---------- the action bar ----------
+
+    // Both groups on one line when they fit (the open group on the right); else the open group under the edit group,
+    // on the left, so no button is ever cut off (B-03).
+    private void OnActionsSize(object sender, SizeChangedEventArgs e) => FitActions();
+
+    internal bool ActionsWrapped { get; private set; }
+
+    private void FitActions()
+    {
+        var gap = (double)FindResource("SpaceS");
+        EditActions.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        OpenActions.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var wrap = EditActions.DesiredSize.Width + gap + OpenActions.DesiredSize.Width > Actions.ActualWidth;
+        if (wrap == ActionsWrapped && Grid.GetRow(OpenActions) == (wrap ? 1 : 0)) return;
+        ActionsWrapped = wrap;
+        Grid.SetRow(OpenActions, wrap ? 1 : 0);
+        Grid.SetColumn(OpenActions, wrap ? 0 : 1);
+        Grid.SetColumnSpan(OpenActions, wrap ? 2 : 1);
+        OpenActions.HorizontalAlignment = wrap ? System.Windows.HorizontalAlignment.Left : System.Windows.HorizontalAlignment.Right;
+        OpenActions.Margin = wrap ? new Thickness(0, gap, 0, 0) : new Thickness(gap, 0, 0, 0);
     }
 
     // ---------- test hooks ----------
