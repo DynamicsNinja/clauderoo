@@ -36,7 +36,9 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
 
     private readonly List<WpfRadioButton> _tiles = [];
     private readonly List<WpfRadioButton> _swatches = [];
-    private string? _picture;
+    private WpfRadioButton? _fluentTile; // the Fluent icon chosen with More icons…, after the quick picks
+    private string? _fluentPicture; // its key
+    private string? _picture; // a quick pick's id, a Fluent key (fluent:FolderOpen), or null for the clauderoo icon
     private string _colour = DefaultColour;
     private bool _nameEdited;
     private bool _settingName;
@@ -51,6 +53,9 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
 
     /// <summary>True when a picked icon couldn't be saved, so the shortcut got the clauderoo icon instead.</summary>
     internal bool IconFellBack { get; private set; }
+
+    /// <summary>More icons…: the icon picker over this window (the name of the Fluent icon chosen before); null on Cancel.</summary>
+    internal Func<string?, FluentIcon?> PickIcon { get; set; }
 
     /// <summary>The window's handle, which makes it the owner of the prompts and of the folder picker.</summary>
     public IntPtr Handle => new WindowInteropHelper(this).Handle;
@@ -71,8 +76,10 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         _confirmWithoutTask = confirmWithoutTask;
         _ensureIcon = ensureIcon ?? ((picture, colour) => ShortcutIcons.EnsureIcon(paths, picture, colour));
 
+        PickIcon = current => IconPickerWindow.Ask(this, current);
         InitializeComponent();
         BuildIconRow();
+        MoreIconsButton.Click += (_, _) => MoreIcons();
 
         // Wired after InitializeComponent: the SelectedIndex set in XAML must not run these before the controls exist.
         KindList.SelectionChanged += (_, _) => UpdateKind();
@@ -131,23 +138,70 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         }
     }
 
-    private void AddTile(System.Windows.Style style, string name, string? picture, ImageSource image)
+    // More icons…: the picker, then the chosen icon as the last tile, selected (one Fluent tile, replaced by the next pick).
+    private void MoreIcons()
+    {
+        var current = FluentIcons.TryParseKey(_picture, out var now) ? now.Name : null;
+        if (PickIcon(current) is not { } icon) return;
+        SetFluent(icon);
+    }
+
+    private void SetFluent(FluentIcon icon)
+    {
+        var key = FluentIcons.Key(icon);
+        ImageSource image;
+        try
+        {
+            using var bitmap = ShortcutIcons.Thumbnail(key, NeutralTile, TileImageDip * Oversample);
+            image = ToSource(bitmap);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Runtime.InteropServices.ExternalException)
+        {
+            return; // not drawable here: the choice stays as it was
+        }
+        if (_fluentTile is null)
+        {
+            _fluentTile = AddTile((System.Windows.Style)FindResource("IconTile"), icon.Spoken, key, image);
+        }
+        else
+        {
+            _fluentTile.Content = TileImage(image);
+            _fluentTile.ToolTip = icon.Spoken;
+            System.Windows.Automation.AutomationProperties.SetName(_fluentTile, icon.Spoken);
+        }
+        _fluentPicture = key;
+        if (_fluentTile.IsChecked == true) SelectPicture(key);
+        else _fluentTile.IsChecked = true;
+        _fluentTile.Focus();
+    }
+
+    private void SelectPicture(string? picture)
+    {
+        _picture = picture;
+        foreach (var swatch in _swatches) swatch.IsEnabled = picture is not null;
+        RefreshIcon();
+    }
+
+    private static System.Windows.Controls.Image TileImage(ImageSource image)
+    {
+        var content = new System.Windows.Controls.Image { Source = image, Width = TileImageDip, Height = TileImageDip };
+        RenderOptions.SetBitmapScalingMode(content, BitmapScalingMode.HighQuality);
+        return content;
+    }
+
+    private WpfRadioButton AddTile(System.Windows.Style style, string name, string? picture, ImageSource image)
     {
         var tile = new WpfRadioButton
         {
-            Style = style, GroupName = "picture", ToolTip = name, IsChecked = picture is null,
-            Content = new System.Windows.Controls.Image { Source = image, Width = TileImageDip, Height = TileImageDip },
+            Style = style, GroupName = "picture", ToolTip = name, IsChecked = picture is null, Content = TileImage(image),
         };
-        RenderOptions.SetBitmapScalingMode((System.Windows.DependencyObject)tile.Content, BitmapScalingMode.HighQuality);
         System.Windows.Automation.AutomationProperties.SetName(tile, name);
-        tile.Checked += (_, _) =>
-        {
-            _picture = picture;
-            foreach (var swatch in _swatches) swatch.IsEnabled = picture is not null;
-            RefreshIcon();
-        };
+        var fluent = FluentIcons.IsKey(picture);
+        // The Fluent tile's picture changes with each pick; the quick picks' never do.
+        tile.Checked += (_, _) => SelectPicture(fluent ? _fluentPicture : picture);
         _tiles.Add(tile);
         Tiles.Children.Add(tile);
+        return tile;
     }
 
     private static ImageSource AppIconImage(int size)
@@ -395,4 +449,7 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
     internal string ErrorForTest => Error.Content as string ?? "";
     internal void CreateForTest() => Create();
     internal bool PreviewHasImageForTest => Preview.Source is not null;
+    internal void MoreIconsForTest() => MoreIcons();
+    internal System.Windows.Controls.Button MoreIconsButtonForTest => MoreIconsButton;
+    internal System.Windows.UIElement? FluentTileForTest => _fluentTile;
 }

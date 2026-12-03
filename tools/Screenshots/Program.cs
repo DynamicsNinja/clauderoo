@@ -198,6 +198,15 @@ static class Renderer
                     ((System.Windows.UIElement)typeof(ShortcutWindow).GetField("CreateButton", BindingFlags.Instance | BindingFlags.NonPublic)!
                         .GetValue(d)!).IsEnabled = true, scale);
             }
+            if (_docs) continue;
+            // A Fluent icon from More icons…: its own tile, selected, and the preview.
+            var f = new ShortcutWindow("work", @"C:\src\api", desktop, (_, _) => false, () => "clauderoow.exe", () => { },
+                _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, paths, (_, _) => throw new IOException("not here"));
+            FluentIcons.TryGet("FolderOpen", out var open);
+            f.PickIcon = _ => open;
+            f.MoreIconsForTest();
+            f.ColourForTest = "plum";
+            ShootWpf(f, $"shortcut-dialog-fluent-{suffix}.png", () => { }, 1.0);
         }
     }
 
@@ -339,6 +348,9 @@ static class Renderer
             ("message", () => new MessageWindow("Remove profile 'work'?", "clauderoo", System.Windows.MessageBoxButton.YesNo,
                 System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No)),
             ("exclusion-picker", () => ExclusionPicker.CreateForTest("skills", ["a", "b", "c"], ["b"])),
+            // More icons… (the shortcut dialog's picker): every icon, and a search.
+            ("icon-picker", () => new IconPickerWindow()),
+            ("icon-picker-folder", () => new IconPickerWindow { SearchForTest = "folder" }),
             ("hotkey", () => Private<HotkeyDialog>("Ctrl+Alt+C")),
             ("input", () => Private<InputDialog>("Rename profile", "New name for 'work':", null, InputDialog.ProfileNameHint, true)),
             ("update", () => new UpdateForm("example/clauderoo", () => true, askFirst: true) { AutoStart = false }),

@@ -139,10 +139,20 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <!-- Left-aligned on the cells' 40 px pitch (C-14): 3 rows of 7 tiles, then 2 rows of 10 dots. -->
+                    <!-- Left-aligned on the cells' 40 px pitch (C-14): 3 rows of 7 tiles (a 4th for a Fluent icon), More icons…,
+                         then 2 rows of 10 dots. -->
                     <UniformGrid x:Name="Tiles" Columns="7" HorizontalAlignment="Left" KeyboardNavigation.DirectionalNavigation="Cycle"
                                  KeyboardNavigation.TabNavigation="Once" />
-                    <UniformGrid x:Name="Swatches" Columns="10" HorizontalAlignment="Left" Margin="0,6,0,0"
+                    <!-- After the quick picks: any Fluent icon, from a searchable picker (IconPickerWindow). The one chosen
+                         becomes a tile of its own at the end of the strip, selected. -->
+                    <Button x:Name="MoreIconsButton" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
+                            Margin="0,0,0,0" AutomationProperties.Name="More icons">
+                        <StackPanel Orientation="Horizontal">
+                            <local:DecorativeSymbol Symbol="Grid24" Style="{StaticResource ButtonIcon}" />
+                            <AccessText Text="_More icons…" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <UniformGrid x:Name="Swatches" Columns="10" HorizontalAlignment="Left" Margin="0,12,0,0"
                                  KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once" />
                 </StackPanel>
                 <Border Grid.Column="1" Width="96" Height="96" Margin="16,0,0,0" VerticalAlignment="Top"

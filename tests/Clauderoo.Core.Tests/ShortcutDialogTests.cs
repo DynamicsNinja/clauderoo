@@ -575,7 +575,7 @@ public class ShortcutDialogTests : IDisposable
         o is System.Windows.FrameworkElement { Name.Length: > 0 } fe ? fe.Name : o?.GetType().Name ?? "nothing";
 
     [Fact]
-    public void TabOrder_IsFolder_Browse_OpensIn_StartClaude_Previous_Name_Tile_Dot_Cancel_Create() => Sta.RunWpf(() =>
+    public void TabOrder_IsFolder_Browse_OpensIn_StartClaude_Previous_Name_Tile_MoreIcons_Dot_Cancel_Create() => Sta.RunWpf(() =>
     {
         var dlg = Make(_app);
         dlg.KindForTest = ShortcutKind.VsCode;
@@ -595,7 +595,8 @@ public class ShortcutDialogTests : IDisposable
             [
                 dlg.FindName("BrowseButton"), dlg.FindName("VsCodeItem"), dlg.FindName("StartClaude"),
                 previous.ItemContainerGenerator.ContainerFromIndex(0), dlg.FindName("ShortcutName"),
-                dlg.SelectedTileForTest!, dlg.SelectedDotForTest!, dlg.FindName("CancelButton"), dlg.FindName("CreateButton"), // as they show
+                dlg.SelectedTileForTest!, dlg.MoreIconsButtonForTest, dlg.SelectedDotForTest!, dlg.FindName("CancelButton"),
+                dlg.FindName("CreateButton"), // as they show
             ];
             foreach (var want in expected)
             {
@@ -668,7 +669,8 @@ public class ShortcutDialogTests : IDisposable
             var name = (System.Windows.Controls.TextBox)dlg.FindName("ShortcutName");
             System.Windows.Input.Keyboard.Focus(name);
             Assert.Same(dlg.SelectedTileForTest, FocusNext(name));
-            Assert.Same(dlg.SelectedDotForTest, FocusNext(dlg.SelectedTileForTest!));
+            Assert.Same(dlg.MoreIconsButtonForTest, FocusNext(dlg.SelectedTileForTest!)); // More icons…, after the quick picks
+            Assert.Same(dlg.SelectedDotForTest, FocusNext(dlg.MoreIconsButtonForTest));
             Assert.Equal("bolt", dlg.PictureForTest);
             Assert.Equal("ocean", dlg.ColourForTest);
         }
