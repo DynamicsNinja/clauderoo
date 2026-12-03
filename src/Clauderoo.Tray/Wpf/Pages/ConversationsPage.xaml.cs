@@ -70,7 +70,7 @@ internal partial class ConversationsPage : System.Windows.Controls.UserControl, 
     internal async Task ReloadAsync()
     {
         var id = ++_loadId;
-        SetStatus("Looking for conversations…", null);
+        SetStatus("Looking for conversations…", null, passive: true);
         IReadOnlyList<Conversation> loaded;
         try { loaded = await _s.LoadConversations(); } // on a background task; resumes on the UI thread
         catch (Exception e)
@@ -147,7 +147,7 @@ internal partial class ConversationsPage : System.Windows.Controls.UserControl, 
         finally { _filling = false; }
         OnSelection();
         ShowEmptyState();
-        if (!_busy) SetStatus(CountText(_shown.Count, _all.Count), null);
+        if (!_busy) SetStatus(CountText(_shown.Count, _all.Count), null, passive: true);
     }
 
     /// <summary>The footer's count, a fragment with no full stop (A-26): "4 conversations", "1 of 4 conversations".</summary>
@@ -219,14 +219,15 @@ internal partial class ConversationsPage : System.Windows.Controls.UserControl, 
 
     /// <summary>
     /// The count, or what is happening: in the shell's footer, as every page's result (B-21); ok: false shows it as an
-    /// error there. On its own (tests) the page only keeps it (<see cref="Status"/>).
+    /// error there. On its own (tests) the page only keeps it (<see cref="Status"/>). Passive: the count and the loading
+    /// note, which leave a pending Undo in the footer alone (opening the page mustn't end the offer).
     /// </summary>
-    private void SetStatus(string text, bool? ok)
+    private void SetStatus(string text, bool? ok, bool passive = false)
     {
         if (_gone) return;
         Status = text;
         StatusOk = ok;
-        PageResult.Show(_s, this, null, text, problems: ok == false);
+        PageResult.Show(_s, this, null, text, problems: ok == false, passive: passive);
     }
 
     // When and Profile keep their widths; Folder takes a third of what's left (120 to 200), First prompt the rest, so

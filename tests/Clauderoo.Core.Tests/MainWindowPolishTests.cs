@@ -125,6 +125,46 @@ public class MainWindowPolishTests
     });
 
     [Fact]
+    public void Conversations_OpenedWhileUndoIsOffered_KeepsTheUndo() => Sta.RunWpf(() =>
+    {
+        // Opening Conversations right after a remove must not end the offer to undo it: the page's count is a passive
+        // note, which leaves a pending Undo in the footer alone.
+        var (pm, home) = Make();
+        using var _h = home;
+        var services = new ShellServices(pm)
+        {
+            TryRunning = _ => [],
+            LoadConversations = () => Task.FromResult<IReadOnlyList<Conversation>>(
+            [
+                new("a", "personal", false, "slug", @"C:\src\app", new DateTimeOffset(Now), "Fix it", @"C:\x\a.jsonl"),
+                new("b", "personal", false, "slug", @"C:\src\web", new DateTimeOffset(Now), "Add it", @"C:\x\b.jsonl"),
+            ]),
+        };
+        var w = new MainWindow(services, new FakePrompts());
+        w.Width = 1100;
+        MainShellTests.Show(w);
+        try
+        {
+            w.Open("work", "account");
+            Sta.DoEvents();
+            w.Model.Remove();
+            Assert.Equal("Undo", w.Model.StatusLink);
+
+            w.Open(null, "conversations");
+            var page = Assert.IsType<ConversationsPage>(w.Model.Page);
+            WpfWindowTestUtil.PumpUntil(() => page.Status == "2 conversations");
+            Assert.Equal("Removed work.", w.Model.Status); // the footer still offers the Undo ...
+            Assert.Equal("Undo", w.Model.StatusLink);
+            Assert.Equal("work", w.Model.UndoName);
+
+            w.Model.RunStatusLink(); // ... and it still works
+            Sta.DoEvents();
+            Assert.True(pm.Config.Profiles.ContainsKey("work"));
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
     public void Header_AtTheMinimumWidth_KeepsTheNameAndPills_AndSetAsDefaultIsItsStar() => Sta.RunWpf(() =>
     {
         // B-18: the right-hand buttons used to push the pills off and trim the name.

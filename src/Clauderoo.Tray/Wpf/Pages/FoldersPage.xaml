@@ -93,9 +93,10 @@
             </DockPanel>
         </Border>
         <!-- The heading, and Add beside it: on the app page with the profile it adds to, labelled and next to the button
-             it controls (A-27). The page's scrollbar overlays the right edge, so the group keeps 16 px to it (the
-             scrollbar's width plus a gap) rather than sitting under it. On the app page a section's 16 above, under the
-             hotkey row (A-30, set in code). -->
+             it controls (A-27). On its own, the page's scrollbar overlays the right edge, so the group keeps 16 px to it
+             (the scrollbar's width plus a gap) rather than sitting under it; in the main window the shell's gutter (B-14)
+             already keeps the scrollbar off the page, so the 16 goes (set in code). On the app page a section's 16 above,
+             under the hotkey row (A-30, set in code). -->
         <DockPanel x:Name="HeadingRow" Margin="0,4,0,4">
             <StackPanel x:Name="AddGroup" DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,16,0" VerticalAlignment="Center">
                 <Label x:Name="AddProfileLabel" Content="Add t_o" Target="{Binding ElementName=AddProfile}"

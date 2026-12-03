@@ -672,9 +672,14 @@ public class FoldersPageTests
                         Assert.True(b.ActualWidth + b.Margin.Left + b.Margin.Right >= b.DesiredSize.Width - 0.5, $"{b.Name} isn't squeezed");
                     }
                     Assert.True(Inside(page.AddButton, page), "Add folder is inside the page");
-                    // Clear of the page's overlay scrollbar on the right edge, with a gap.
+                    // Clear of the scrollbar: in the window the shell's gutter (B-14) holds it, so Add ends on the
+                    // page's edge (no second 16 px clearance) and at least the gutter's 24 px from the scroller's edge.
                     var addRight = page.AddButton.TranslatePoint(new Point(page.AddButton.ActualWidth, 0), page).X;
-                    Assert.True(addRight <= page.ActualWidth - 16 + 0.5, $"Add folder ends {page.ActualWidth - addRight} px from the edge");
+                    Assert.True(addRight >= page.ActualWidth - 0.5, $"Add folder ends {page.ActualWidth - addRight} px short of the page's edge");
+                    var scroller = w.PageScroller;
+                    var addInScroller = page.AddButton.TranslatePoint(new Point(page.AddButton.ActualWidth, 0), scroller).X;
+                    Assert.True(addInScroller <= scroller.ActualWidth - 24 + 0.5,
+                        $"Add folder ends {scroller.ActualWidth - addInScroller} px from the scroller's edge, inside the gutter");
                     // Open stays right of the edit actions, or on a row of its own under them: never on top of them.
                     var editBottom = page.ShortcutButton.TranslatePoint(new Point(0, page.ShortcutButton.ActualHeight), card).Y;
                     var openTop = page.TerminalButton.TranslatePoint(new Point(0, 0), card).Y;

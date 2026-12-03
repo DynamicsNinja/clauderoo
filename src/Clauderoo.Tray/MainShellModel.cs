@@ -126,6 +126,7 @@ internal sealed class MainShellModel : INotifyPropertyChanged
         if (_s.Usage != null) _s.Usage.Changed += OnUsageChanged;
         _s.PageSaved = MarkSaved;
         _s.ShowStatus = ShowPageStatus;
+        _s.ResultPending = () => _undoName != null;
         RefreshRunning = () =>
         {
             IReadOnlyList<RunningSession>? now;

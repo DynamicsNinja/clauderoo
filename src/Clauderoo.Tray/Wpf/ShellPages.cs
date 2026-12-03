@@ -49,11 +49,17 @@ internal static class PageResult
 {
     /// <summary>Shows <paramref name="text"/>; true when the shell took it (the caller then keeps its own line hidden).</summary>
     /// <param name="ownLine">The page's own line, hidden when the shell takes the text; null for a page with none.</param>
+    /// <param name="passive">
+    /// A note about the page rather than the result of something the user did (Conversations' count, "Looking for…"): it
+    /// never replaces a result the user can still act on (the shell's Undo after a remove), so opening the page doesn't
+    /// end that offer. It is dropped while one is pending.
+    /// </param>
     public static bool Show(ShellServices s, object page, System.Windows.UIElement? ownLine, string text, bool problems = false,
-        Action? link = null, string? linkText = null)
+        Action? link = null, string? linkText = null, bool passive = false)
     {
         if (s.ShowStatus is not { } show) return false;
         if (ownLine != null) ownLine.Visibility = System.Windows.Visibility.Collapsed;
+        if (passive && s.ResultPending()) return true;
         show(page, text, problems, link, linkText);
         return true;
     }
@@ -97,6 +103,12 @@ internal sealed class ShellServices(ProfileManager pm)
     /// Null for a page on its own (tests): the page then shows its own line. See <see cref="PageResult"/>.
     /// </summary>
     public Action<object, string, bool, Action?, string?>? ShowStatus { get; set; }
+
+    /// <summary>
+    /// True while the shell's result line offers something to act on (Undo after a remove): a page's passive note
+    /// (<see cref="PageResult.Show"/>) then leaves it alone. The shell's model sets it.
+    /// </summary>
+    public Func<bool> ResultPending { get; set; } = () => false;
 
     /// <summary>
     /// The Account page's setup checks: each profile's last one, and the one running (T10). Default the tray's own

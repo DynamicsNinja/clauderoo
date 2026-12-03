@@ -45,6 +45,9 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         Confirm = (heading, text) => ThemedMessage.Confirm(Window.GetWindow(this), heading, text, "_Use instead", destructive: true);
         ShowError = text => ThemedMessage.Show(Window.GetWindow(this), text, "clauderoo", MessageBoxButton.OK, MessageBoxImage.Warning);
         AskShortcut = DefaultAskShortcut;
+        // Hosted by the shell (it takes the page's results), the page sits inside the shell's scroll gutter (B-14), which
+        // already keeps the scrollbar clear of Add: no second clearance of its own.
+        if (_s.ShowStatus is not null) AddGroup.Margin = AddGroup.Margin with { Right = 0 };
         Unloaded += (_, _) =>
         {
             _generation++; // answers of checks that were still running are no longer wanted
