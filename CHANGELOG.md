@@ -4,12 +4,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-03
+
+The first stable release: a new look for the whole app.
+
 ### Added
 - **More icons…** in the Desktop shortcut dialog: a searchable picker of every Fluent icon. The chosen icon becomes the shortcut's picture, in the colour you picked.
 
 ### Changed
 - **A new look.** Light and dark themes (System, Light, Dark in Settings), a tray flyout on left click, and one window for profiles, folders, conversations, auto-switch and settings.
 - **Polish throughout.** One set of Fluent icons, one spacing and type scale, readable contrast in both themes and in high contrast, a visible keyboard focus ring, and one dialog layout with the main action on the right. Destructive confirmations name their action (**Remove**, **Delete**), and Remove can be undone from the result line.
+- A new promo video in the README, showing the new windows.
 - The README and docs screenshots show the new windows in both themes, on a transparent background with a soft shadow, and include the icon picker and the dark right-click menu.
 
 ## [0.9.0] - 2026-12-02
@@ -180,7 +185,8 @@ First public release.
 - `cr version`, `cr upgrade` and `cr uninstall`.
 - Release builds from GitHub Actions, with a draft winget manifest.
 
-[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/DynamicsNinja/clauderoo/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.7.0...v0.8.0
