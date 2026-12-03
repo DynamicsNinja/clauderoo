@@ -17,27 +17,26 @@
             <Setter Property="Margin" Value="0,0,0,1" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualInset}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
                         <Grid>
-                            <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Acc}"
-                                    CornerRadius="5" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <Border x:Name="Face" Background="{TemplateBinding Background}"
+                                    CornerRadius="{DynamicResource RadiusControl}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                                 <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
                             </Border>
                             <Border x:Name="Bar" Visibility="Collapsed" Width="3" HorizontalAlignment="Left" Margin="0,9"
-                                    CornerRadius="3" Background="{DynamicResource Acc}" />
+                                    CornerRadius="{DynamicResource RadiusSmall}" Background="{DynamicResource Acc}" />
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <!-- Hover is never Sel, so the row Enter opens stays the only Sel one (A-07). -->
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
-                                <Setter Property="Foreground" Value="{DynamicResource Strong}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="Face" Property="BorderThickness" Value="1" />
+                                <Setter Property="Foreground" Value="{DynamicResource SelItemTx}" />
                             </Trigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
@@ -53,21 +52,9 @@
             </Setter>
         </Style>
 
-        <!-- A small key cap inside a button's label (the colour follows the button's text). -->
-        <Style x:Key="KeyChip" TargetType="Border">
-            <Setter Property="Margin" Value="8,0,0,0" />
-            <Setter Property="Padding" Value="5,0" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="BorderBrush" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}" />
-            <Setter Property="TextElement.FontSize" Value="11" />
-            <Setter Property="TextElement.FontFamily" Value="{DynamicResource MonoFont}" />
-        </Style>
-
         <Style x:Key="SubText" TargetType="TextBlock" BasedOn="{StaticResource MonoText}">
             <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
 
@@ -137,42 +124,11 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Search; the strip around the box drags the window. -->
-        <Border x:Name="Header" Grid.Row="0" BorderBrush="{DynamicResource Bd}" BorderThickness="0,0,0,1" Padding="16,10,12,10"
+        <!-- Search; the strip around the box drags the window. The shared SearchField: icon, placeholder, Esc hint (A-01). -->
+        <Border x:Name="Header" Grid.Row="0" BorderBrush="{DynamicResource Bd}" BorderThickness="0,0,0,1" Padding="12,10"
                 Background="Transparent">
-            <DockPanel>
-                <Border DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" Padding="6,1" CornerRadius="4" BorderThickness="1"
-                        Background="{DynamicResource Surf2}" BorderBrush="{DynamicResource Bd2}">
-                    <TextBlock Text="Esc" Style="{StaticResource MonoText}" FontSize="11" Foreground="{DynamicResource Sub}" />
-                </Border>
-                <TextBlock DockPanel.Dock="Left" Text="⌕" FontSize="16" Foreground="{DynamicResource Mute}" VerticalAlignment="Center"
-                           Margin="0,0,8,0" />
-                <!-- A plain TextBox with a bare template: WPF-UI's draws an underline that would stop short of the Esc chip. -->
-                <Grid>
-                    <TextBox x:Name="Search" AutomationProperties.Name="Search folders" Background="Transparent" BorderThickness="0"
-                             FontSize="14" Padding="0,6" TabIndex="0" Foreground="{DynamicResource Strong}"
-                             CaretBrush="{DynamicResource Strong}" VerticalContentAlignment="Center">
-                        <TextBox.Template>
-                            <ControlTemplate TargetType="TextBox">
-                                <ScrollViewer x:Name="PART_ContentHost" Padding="{TemplateBinding Padding}" Focusable="False" />
-                            </ControlTemplate>
-                        </TextBox.Template>
-                    </TextBox>
-                    <TextBlock Text="Search folders" FontSize="14" IsHitTestVisible="False" VerticalAlignment="Center"
-                               Foreground="{DynamicResource Mute}">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Text.Length, ElementName=Search}" Value="0">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </Grid>
-            </DockPanel>
+            <TextBox x:Name="Search" Style="{StaticResource SearchField}" Tag="Search folders" local:Field.Trailing="Esc"
+                     AutomationProperties.Name="Search folders" Height="36" TabIndex="0" />
         </Border>
 
         <Grid Grid.Row="1">
@@ -220,7 +176,7 @@
                 </Button>
                 <Label Content="_Previous" Target="{Binding ElementName=Previous}" VerticalAlignment="Center" Padding="0"
                        Margin="0,0,8,0" DockPanel.Dock="Left" Foreground="{DynamicResource Sub}" />
-                <ComboBox x:Name="Previous" Width="176" Padding="8,5,0,5" HorizontalAlignment="Left" AutomationProperties.Name="Previous conversation"
+                <ComboBox x:Name="Previous" Width="176" HorizontalAlignment="Left" AutomationProperties.Name="Previous conversation"
                           TabIndex="3">
                     <ComboBoxItem Content="Resume the last one" />
                     <ComboBoxItem Content="Ask" />

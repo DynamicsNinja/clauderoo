@@ -22,20 +22,22 @@
             <Setter Property="MinHeight" Value="26" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource RadiusSmall}"
+                                Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf2}" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
                                 <Setter Property="Foreground" Value="{DynamicResource Tx}" />
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Acc}" />
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Pressed}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -86,8 +88,9 @@
             </Style.Triggers>
         </Style>
 
-        <!-- A search result: the first one is what Enter starts, so it's marked. -->
+        <!-- A search result: the first one is what Enter starts, so it's marked (its Acc edge; focus is the shared ring). -->
         <Style x:Key="HitButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualCard}" />
             <Setter Property="Background" Value="{DynamicResource Surf}" />
             <Setter Property="Foreground" Value="{DynamicResource Tx}" />
             <Setter Property="BorderBrush" Value="{DynamicResource Bd}" />
@@ -106,15 +109,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf2}" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surf2Hover}" />
                                 <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Bd2}" />
                             </Trigger>
                             <DataTrigger Binding="{Binding IsTop}" Value="True">
                                 <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Acc}" />
                             </DataTrigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Strong}" />
-                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -122,14 +122,14 @@
         </Style>
     </Window.Resources>
 
-    <Border BorderBrush="{DynamicResource Bd2}" BorderThickness="0" Padding="12">
+    <Border Padding="12">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
         <StackPanel Grid.Row="1">
-            <ui:TextBox x:Name="SearchBox" PlaceholderText="Type a profile or folder…" Margin="0,0,0,8"
+            <ui:TextBox x:Name="SearchBox" PlaceholderText="Type a profile or folder…" Margin="0,0,0,8" Icon="{ui:SymbolIcon Search24}"
                         AutomationProperties.Name="Search profiles and folders" TextChanged="Search_TextChanged"
                         PreviewKeyDown="Search_PreviewKeyDown" />
 
@@ -182,14 +182,14 @@
                                                     Margin="0,0,10,0" />
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource Strong}"
+                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Strong}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <Border Style="{StaticResource LabelPill}" Margin="6,0,0,0" Visibility="{Binding DefaultVisibility}">
-                                                <TextBlock Text="default" />
+                                                <TextBlock Text="Default" />
                                             </Border>
                                         </StackPanel>
-                                        <TextBlock Text="{Binding Subline}" Style="{StaticResource MonoText}" Foreground="{DynamicResource Sub}"
-                                                   FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Subline}" Style="{StaticResource MonoSubText}"
+                                                   FontSize="{StaticResource FontSizeCaption}" TextTrimming="CharacterEllipsis" />
                                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding BarsVisibility}">
                                             <Border Style="{StaticResource BarTrack}" ToolTip="5-hour">
                                                 <Border Style="{StaticResource BarFill}" Width="{Binding FiveWidth}" Tag="{Binding FiveLevel}" />
@@ -227,8 +227,8 @@
                                                        DockPanel.Dock="Left" Margin="0,0,10,0" />
                                         <StackPanel>
                                             <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Strong}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource MonoText}" Foreground="{DynamicResource Sub}"
-                                                       FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource MonoSubText}"
+                                                       FontSize="{StaticResource FontSizeCaption}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </DockPanel>
                                 </Button>
@@ -252,24 +252,23 @@
             <!-- Footer: Folders (with its hotkey), Conversations, Manage. -->
             <DockPanel x:Name="Footer" Margin="0,4,0,0" LastChildFill="True">
                 <DockPanel.Resources>
+                    <!-- The shared button at its height; 8 px sides and a caption-size label to fit three in the flyout. -->
                     <Style TargetType="Button" BasedOn="{StaticResource SubtleButton}">
-                        <Setter Property="Padding" Value="8,4" />
-                        <Setter Property="MinHeight" Value="30" />
-                        <Setter Property="FontSize" Value="12" />
+                        <Setter Property="Padding" Value="8,0" />
+                        <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
                     </Style>
                 </DockPanel.Resources>
-                <Button x:Name="FoldersButton" DockPanel.Dock="Left" Margin="0,0,6,0" Click="Folders_Click"
+                <Button x:Name="FoldersButton" DockPanel.Dock="Left" Margin="0,0,8,0" Click="Folders_Click"
                         AutomationProperties.Name="Open a folder">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="FolderOpen24" FontSize="13" Margin="0,0,5,0" />
                         <AccessText Text="_Folders" VerticalAlignment="Center" />
-                        <Border x:Name="HotkeyChip" BorderBrush="{DynamicResource Bd2}" BorderThickness="1" CornerRadius="4"
-                                Background="{DynamicResource Surf}" Padding="4,0" Margin="6,0,0,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="HotkeyText" FontFamily="{DynamicResource MonoFont}" FontSize="10.5" Foreground="{DynamicResource Sub}" />
+                        <Border x:Name="HotkeyChip" Style="{StaticResource Kbd}" Margin="6,0,0,0">
+                            <TextBlock x:Name="HotkeyText" />
                         </Border>
                     </StackPanel>
                 </Button>
-                <Button DockPanel.Dock="Left" Margin="0,0,6,0" Click="Conversations_Click"
+                <Button DockPanel.Dock="Left" Margin="0,0,8,0" Click="Conversations_Click"
                         AutomationProperties.Name="Continue a conversation">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="History24" FontSize="13" Margin="0,0,5,0" />
@@ -294,7 +293,7 @@
                 </Grid.ColumnDefinitions>
                 <Ellipse x:Name="StatusDot" Width="9" Height="9" VerticalAlignment="Center" Fill="{DynamicResource Ok}"
                          Margin="2,0,8,0" />
-                <TextBlock x:Name="StatusText" Grid.Column="1" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Strong}"
+                <TextBlock x:Name="StatusText" Grid.Column="1" FontWeight="SemiBold" Foreground="{DynamicResource Strong}"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <Button x:Name="RecentButton" Grid.Column="2" Style="{StaticResource FlatButton}" Content="Recent _messages…"
                         FontSize="12" Click="Recent_Click" />
