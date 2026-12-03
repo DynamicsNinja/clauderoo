@@ -18,7 +18,7 @@
 
 ---
 
-https://github.com/user-attachments/assets/fef7c6cf-47c3-4cf6-96e6-d77f7f9b1d0a
+https://github.com/user-attachments/assets/1208a542-f2ae-4c5b-a4b4-d3c86fe05162
 
 ```powershell
 cr start personal      # your own Claude account, in this terminal
