@@ -39,7 +39,7 @@ public class ProblemsFormTests
         Assert.True(w.ListVisibleForTest);
         Assert.False(w.EmptyVisibleForTest);
         Assert.Equal([Fixable.Title, Severe.Title], w.TitlesForTest);
-        Assert.Equal([StateGlyphs.Warning, StateGlyphs.Error], w.GlyphsForTest); // amber when there is a fix, red when there is none
+        Assert.Equal([StateSymbols.Warning, StateSymbols.Error], w.GlyphsForTest); // amber when there is a fix, red when there is none
         Assert.Equal($"{TrayText.Problems(2)} from the last sync. Select one to see what clauderoo can do.", w.SummaryForTest);
         Assert.Equal(Fixable.Title, w.SelectedTitleForTest);
         Assert.Equal(TrayText.Explain(Fixable), w.ExplainForTest);

@@ -50,15 +50,23 @@
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal">
-                                                <local:DecorativeGlyph x:Name="Mark" Text="{Binding Glyph}" Width="20" VerticalAlignment="Center"
-                                                           FontFamily="{StaticResource IconFont}" FontSize="{StaticResource FontSizeCaption}"
-                                                           Foreground="{DynamicResource Warn}" />
+                                                <local:DecorativeSymbol x:Name="Mark" Symbol="{Binding Glyph}" Width="20" VerticalAlignment="Center"
+                                                                        HorizontalAlignment="Left" FontSize="{StaticResource IconSizeSmall}"
+                                                                        Foreground="{DynamicResource Warn}" />
                                                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <DataTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding Severe}" Value="True">
                                                     <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource Bad}" />
                                                 </DataTrigger>
+                                                <!-- High contrast, on the highlighted row: the highlight text (last, so it wins). -->
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding Path=(local:ThemeService.IsHighContrast)}" Value="True" />
+                                                        <Condition Binding="{Binding Path=(local:RowState.Highlighted), ElementName=Mark}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource HoverSub}" />
+                                                </MultiDataTrigger>
                                             </DataTemplate.Triggers>
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
@@ -82,8 +90,8 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <local:DecorativeGlyph x:Name="EmptyGlyph" FontSize="{StaticResource IconSize}" FontFamily="{StaticResource IconFont}" Margin="0,2,12,0"
-                                   VerticalAlignment="Top" />
+                        <local:DecorativeSymbol x:Name="EmptyGlyph" FontSize="{StaticResource IconSize}" Margin="0,2,12,0"
+                                                VerticalAlignment="Top" />
                         <TextBlock x:Name="EmptyText" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Top" />
                     </Grid>
                 </Border>

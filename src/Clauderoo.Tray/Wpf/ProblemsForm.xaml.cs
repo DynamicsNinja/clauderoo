@@ -13,7 +13,7 @@ internal sealed record FixOutcome(bool Ok, string Message);
 internal sealed record ProblemRow(Problem Problem)
 {
     public bool Severe => TrayText.IsSevere(Problem);
-    public string Glyph => Severe ? StateGlyphs.Error : StateGlyphs.Warning; // Segoe Fluent, as FieldMessage
+    public Wpf.Ui.Controls.SymbolRegular Glyph => Severe ? StateSymbols.Error : StateSymbols.Warning; // as FieldMessage
     public string Title => Problem.Title;
     public string Profile => Problem.Profile;
 }
@@ -67,7 +67,7 @@ internal partial class ProblemsForm : ClauderooWindow
             Summary.Text = any
                 ? $"{TrayText.Problems(problems.Count)} from the last sync. Select one to see what clauderoo can do."
                 : "clauderoo checks your profiles every time Claude's settings change.";
-            ShowEmpty(!any, StateGlyphs.Success, "Ok", "No problems — every profile is in sync.");
+            ShowEmpty(!any, StateSymbols.Success, "Ok", "No problems — every profile is in sync.");
 
             if (any)
             {
@@ -102,17 +102,17 @@ internal partial class ProblemsForm : ClauderooWindow
         Title = "Sync problems";
         Summary.Text = headline + ".";
         SetStatus(null, null);
-        ShowEmpty(true, StateGlyphs.Error, "Bad",
+        ShowEmpty(true, StateSymbols.Error, "Bad",
             "Problems can't be checked until this is sorted out. Click the clauderoo tray icon for options.");
         ShowSelected();
     }
 
-    private void ShowEmpty(bool empty, string glyph, string colourToken, string text)
+    private void ShowEmpty(bool empty, Wpf.Ui.Controls.SymbolRegular glyph, string colourToken, string text)
     {
         ListCard.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         EmptyCard.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-        EmptyGlyph.Text = glyph;
-        EmptyGlyph.SetResourceReference(TextBlock.ForegroundProperty, colourToken);
+        EmptyGlyph.Symbol = glyph;
+        EmptyGlyph.SetResourceReference(Wpf.Ui.Controls.IconElement.ForegroundProperty, colourToken);
         EmptyText.Text = text;
     }
 
@@ -237,7 +237,7 @@ internal partial class ProblemsForm : ClauderooWindow
 
     // ---- for tests ----
     internal IReadOnlyList<string> TitlesForTest => _rows.Select(r => r.Title).ToList();
-    internal IReadOnlyList<string> GlyphsForTest => _rows.Select(r => r.Glyph).ToList();
+    internal IReadOnlyList<Wpf.Ui.Controls.SymbolRegular> GlyphsForTest => _rows.Select(r => r.Glyph).ToList();
     internal string SummaryForTest => Summary.Text;
     internal TextBlock SummaryBlockForTest => Summary;
     internal System.Windows.Controls.Button ManageButtonForTest => ManageButton;

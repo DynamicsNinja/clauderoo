@@ -54,11 +54,11 @@ internal sealed class CheckRow : INotifyPropertyChanged
         _ => "Skip",
     };
 
-    /// <summary>The state's Segoe Fluent glyph (<see cref="StateGlyphs"/>), as the dialogs' state icons.</summary>
-    public string Glyph => Kind switch
+    /// <summary>The state's symbol (<see cref="StateSymbols"/>), as the dialogs' state icons.</summary>
+    public Wpf.Ui.Controls.SymbolRegular Glyph => Kind switch
     {
-        "Ok" => StateGlyphs.Success, "Warn" => StateGlyphs.Warning, "Fail" => StateGlyphs.Error, "Wait" => StateGlyphs.Pending,
-        _ => StateGlyphs.Skipped,
+        "Ok" => StateSymbols.Success, "Warn" => StateSymbols.Warning, "Fail" => StateSymbols.Error, "Wait" => StateSymbols.Pending,
+        _ => StateSymbols.Skipped,
     };
 
     public string Label => _item?.Label ?? "";

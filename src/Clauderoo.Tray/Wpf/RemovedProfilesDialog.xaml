@@ -74,7 +74,7 @@
                             <GridViewColumn Header="Note" Width="150">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding Note}" Foreground="{DynamicResource Sub}" />
+                                        <TextBlock Text="{Binding Note}" Style="{StaticResource RowSub}" />
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>

@@ -48,11 +48,65 @@
     <sys:Double x:Key="FontSizeBody">14</sys:Double>     <!-- everything else: titles of rows, buttons, tabs, fields -->
     <sys:Double x:Key="FontSizeStat">22</sys:Double>     <!-- the dark theme's usage numbers -->
 
+    <!-- ===== Icons: WPF-UI's Fluent System Icons, one set everywhere (the icon pass) =====
+         Always <local:DecorativeSymbol Symbol="…24" />: the 24 px designs only (never 20 beside 24, so strokes match),
+         drawn at one of three sizes, and skipped by screen readers (the text or the button's name says it). Colour: Sub
+         by default, a state colour (Ok, Warn, Bad) for a state, Acc for something chosen; Filled only for a chosen state
+         (the default's star). IconSizeSmall 12: beside 12 px text (a field message, a badge). IconSize 16: rows, buttons,
+         list items, headings. IconSizeLarge 24: a message box's state, an empty state. -->
+    <sys:Double x:Key="IconSizeSmall">12</sys:Double>
+    <sys:Double x:Key="IconSize">16</sys:Double>
+    <sys:Double x:Key="IconSizeLarge">24</sys:Double>
+    <!-- An icon in Sub at 16 (IconSize): the plain case. -->
+    <Style x:Key="Icon" TargetType="local:DecorativeSymbol">
+        <Setter Property="FontSize" Value="{StaticResource IconSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- An icon before a button's label: 16, 6 before the text, in the button's own text colour (inherited). -->
+    <Style x:Key="ButtonIcon" TargetType="local:DecorativeSymbol">
+        <Setter Property="FontSize" Value="{StaticResource IconSize}" />
+        <Setter Property="Margin" Value="0,0,6,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- The Enter key inside a KeyChip or Kbd: 12, the chip's text colour (inherited). -->
+    <Style x:Key="EnterKey" TargetType="local:DecorativeSymbol">
+        <Setter Property="Symbol" Value="ArrowEnterLeft24" />
+        <Setter Property="FontSize" Value="{StaticResource IconSizeSmall}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
     <!-- Secondary text under or beside something: 12 px Sub. -->
     <Style x:Key="Caption" TargetType="TextBlock">
         <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
         <Setter Property="Foreground" Value="{DynamicResource Sub}" />
         <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Secondary text and icons inside a list row (RowState.Highlighted, DesignSystem.cs): Sub, and HoverSub while the
+         row is under the pointer or selected, which is Sub except in high contrast, where it is the highlight text on the
+         highlighted row. RowCaption is Caption, RowSub plain Sub text, RowMonoSub MonoSubText, RowIcon the Icon style. -->
+    <Style x:Key="RowCaption" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+        <Style.Triggers>
+            <Trigger Property="local:RowState.Highlighted" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource HoverSub}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="RowSub" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+        <Style.Triggers>
+            <Trigger Property="local:RowState.Highlighted" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource HoverSub}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="RowIcon" TargetType="local:DecorativeSymbol" BasedOn="{StaticResource Icon}">
+        <Style.Triggers>
+            <Trigger Property="local:RowState.Highlighted" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource HoverSub}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- A title inside or just above a card (Usage, Check setup, Order, a folder group): 14 SemiBold Strong. -->
@@ -104,6 +158,14 @@
     <!-- Metadata in mono (a table's time and folder cells, a path under a name): Sub, so the content leads (A-09). -->
     <Style x:Key="MonoSubText" TargetType="TextBlock" BasedOn="{StaticResource MonoText}">
         <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+    </Style>
+    <!-- MonoSubText inside a list row: see RowCaption. -->
+    <Style x:Key="RowMonoSub" TargetType="TextBlock" BasedOn="{StaticResource MonoSubText}">
+        <Style.Triggers>
+            <Trigger Property="local:RowState.Highlighted" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource HoverSub}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- ===== Focus: one 2 px ring, keyboard only (A-05, B-01, C-10) ===== -->
@@ -213,7 +275,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon x:Name="Icon" Symbol="Search24" FontSize="16" Margin="10,0,8,0" VerticalAlignment="Center"
+                            <local:DecorativeSymbol x:Name="Icon" Symbol="Search24" FontSize="{StaticResource IconSize}" Margin="10,0,8,0" VerticalAlignment="Center"
                                            Foreground="{DynamicResource Sub}" />
                             <Grid Grid.Column="1" Margin="{TemplateBinding Padding}">
                                 <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"
@@ -285,13 +347,19 @@
     </Style>
 
     <!-- A setting row's leading icon, title and note (the row's name and its one-line explanation). -->
-    <Style x:Key="RowGlyph" TargetType="ui:SymbolIcon">
+    <Style x:Key="RowGlyph" TargetType="local:DecorativeSymbol">
         <Setter Property="DockPanel.Dock" Value="Left" />
         <Setter Property="Width" Value="22" />
         <Setter Property="Margin" Value="0,0,12,0" />
-        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontSize" Value="{StaticResource IconSize}" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+        <Style.Triggers>
+            <!-- On a highlighted row (RowState): the highlight text in high contrast, as RowCaption. -->
+            <Trigger Property="local:RowState.Highlighted" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource HoverSub}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="RowTitle" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource Strong}" />
@@ -493,8 +561,8 @@
     </Style>
 
     <!-- A key cap inside a button's label (↵, Ctrl+↵): outlined in the button's own text colour (A-15). For Enter use the
-         icon font's E751, which sits on the baseline (the ↵ character doesn't):
-         <Border Style="{StaticResource KeyChip}"><TextBlock Text="&#xE751;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" /></Border> -->
+         EnterKey symbol, which sits on the text's centre line (the ↵ character doesn't):
+         <Border Style="{StaticResource KeyChip}"><local:DecorativeSymbol Style="{StaticResource EnterKey}" /></Border> -->
     <Style x:Key="KeyChip" TargetType="Border">
         <Setter Property="Margin" Value="8,0,0,0" />
         <Setter Property="Padding" Value="5,0" />
@@ -763,9 +831,9 @@
         <Setter Property="Foreground" Value="{DynamicResource Sub}" />
     </Style>
 
-    <!-- A message under a field, or a status line (C-04, C-05, C-09): 12 px, a Segoe Fluent glyph by state, wrapping, a
-         polite live region. Tag is the state: Hint (or none: Sub, no glyph), Error (E783, Bad), Warning (E7BA, Warn),
-         Success (E73E, Ok). One 16 px line is always kept, so the dialog doesn't jump. Set it from code with
+    <!-- A message under a field, or a status line (C-04, C-05, C-09): 12 px, a state symbol (StateSymbols), wrapping, a
+         polite live region. Tag is the state: Hint (or none: Sub, no symbol), Error (ErrorCircle, Bad), Warning (Warning,
+         Warn), Success (CheckmarkCircle, Ok). One 16 px line is always kept, so the dialog doesn't jump. Set it from code with
          FieldMessage.Show(message, text, FieldMessage.Error), which also has Narrator read it. -->
     <Style x:Key="FieldMessage" TargetType="ContentControl">
         <Setter Property="Margin" Value="0,4,0,0" />
@@ -779,23 +847,23 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ContentControl">
                     <DockPanel>
-                        <local:DecorativeGlyph x:Name="Glyph" DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
-                                              Margin="0,2,6,0" VerticalAlignment="Top" Visibility="Collapsed"
-                                              Foreground="{TemplateBinding Foreground}" />
+                        <local:DecorativeSymbol x:Name="Glyph" DockPanel.Dock="Left" FontSize="{StaticResource IconSizeSmall}"
+                                                Margin="0,2,6,0" VerticalAlignment="Top" Visibility="Collapsed"
+                                                Foreground="{TemplateBinding Foreground}" />
                         <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" TextWrapping="Wrap"
                                    Foreground="{TemplateBinding Foreground}" />
                     </DockPanel>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Tag" Value="Error">
-                            <Setter TargetName="Glyph" Property="Text" Value="&#xE783;" />
+                            <Setter TargetName="Glyph" Property="Symbol" Value="ErrorCircle24" />
                             <Setter TargetName="Glyph" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="Tag" Value="Warning">
-                            <Setter TargetName="Glyph" Property="Text" Value="&#xE7BA;" />
+                            <Setter TargetName="Glyph" Property="Symbol" Value="Warning24" />
                             <Setter TargetName="Glyph" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="Tag" Value="Success">
-                            <Setter TargetName="Glyph" Property="Text" Value="&#xE73E;" />
+                            <Setter TargetName="Glyph" Property="Symbol" Value="CheckmarkCircle24" />
                             <Setter TargetName="Glyph" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="Content" Value="">
@@ -887,7 +955,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ContentControl">
                     <StackPanel Orientation="Horizontal" TextElement.Foreground="{DynamicResource Warn}">
-                        <ui:SymbolIcon Symbol="Warning24" FontSize="14" Foreground="{DynamicResource Warn}" Margin="0,0,4,0"
+                        <local:DecorativeSymbol Symbol="Warning24" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource Warn}" Margin="0,0,4,0"
                                        VerticalAlignment="Center" />
                         <TextBlock Text="Missing" FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center" />
                     </StackPanel>
@@ -896,15 +964,10 @@
         </Setter>
     </Style>
 
-    <!-- polish-C: sizes and fonts for the dialogs' glyphs and capture fields, on top of the type ramp. FontSizeLead: a
-         value read at a glance (the hotkey being recorded). IconSize / IconSizeLarge: a Segoe Fluent glyph beside a title
-         or a row (16), and a message box's state icon (24). IconFont: the icon font, with Windows 10's as the fallback.
-         CodeFont: code to copy and run (a command line), Cascadia Mono in both themes, unlike MonoFont, which is the UI
-         font in Light. -->
+    <!-- polish-C: sizes and fonts for the dialogs' capture fields, on top of the type ramp. FontSizeLead: a value read at
+         a glance (the hotkey being recorded). CodeFont: code to copy and run (a command line), Cascadia Mono in both
+         themes, unlike MonoFont, which is the UI font in Light. The icon sizes are with the icons, near the top. -->
     <sys:Double x:Key="FontSizeLead">16</sys:Double>
-    <sys:Double x:Key="IconSize">16</sys:Double>
-    <sys:Double x:Key="IconSizeLarge">24</sys:Double>
-    <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <FontFamily x:Key="CodeFont">Cascadia Mono, Consolas</FontFamily>
 
     <!-- polish-B: a ToggleRow inside a RowGroup (B-35), and a pickable row in a card's list (B-24). Appended here so the
@@ -932,6 +995,7 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource Bd}" />
                 <Setter Property="Background" Value="{DynamicResource Hover}" />
                 <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
+                <Setter Property="local:RowState.Highlighted" Value="True" />
             </MultiDataTrigger>
         </Style.Triggers>
     </Style>

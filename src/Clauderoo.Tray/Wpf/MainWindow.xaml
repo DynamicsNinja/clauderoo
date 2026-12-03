@@ -100,10 +100,12 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="local:RowState.Highlighted" Value="True" />
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
                                 <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="local:RowState.Highlighted" Value="True" />
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
                                 <!-- SelItemTx: Strong, and the highlight text in high contrast. -->
                                 <Setter Property="Foreground" Value="{DynamicResource SelItemTx}" />
@@ -267,49 +269,63 @@
                 <Ellipse DockPanel.Dock="Right" Width="7" Height="7" Margin="6,0,0,0" VerticalAlignment="Center"
                          Fill="{DynamicResource Ok}" Visibility="{Binding IsRunning, Converter={StaticResource Vis}}"
                          ToolTip="{Binding Running, StringFormat='{}{0} running'}" />
-                <!-- The last setup check (T10 supplies it): a glyph, and the time of an OK check. -->
-                <TextBlock x:Name="CheckBadge" DockPanel.Dock="Right" FontSize="{StaticResource FontSizeMicro}" Margin="6,0,0,0" VerticalAlignment="Center"
-                           Style="{StaticResource MonoText}" Foreground="{DynamicResource Sub}" Visibility="Collapsed">
-                    <Run x:Name="CheckGlyph" Text="•" /><Run Text=" " /><Run Text="{Binding Check.Text, Mode=OneWay}" />
-                </TextBlock>
+                <!-- The last setup check (T10 supplies it): its state's symbol, and the time of an OK check. -->
+                <StackPanel x:Name="CheckBadge" DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0"
+                            VerticalAlignment="Center" Visibility="Collapsed">
+                    <local:DecorativeSymbol x:Name="CheckGlyph" Style="{StaticResource RowIcon}" FontSize="{StaticResource IconSizeSmall}" />
+                    <TextBlock x:Name="CheckTime" Text="{Binding Check.Text}" Style="{StaticResource RowMonoSub}" Margin="4,0,0,0"
+                               FontSize="{StaticResource FontSizeMicro}" VerticalAlignment="Center" />
+                </StackPanel>
                 <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text=" ★" Foreground="{DynamicResource Sub}" ToolTip="Default"
-                                   Visibility="{Binding IsDefault, Converter={StaticResource Vis}}" />
+                        <!-- The default: a filled star (a chosen state), as the header's Set as default. -->
+                        <local:DecorativeSymbol x:Name="DefaultStar" Symbol="Star24" Filled="True" Style="{StaticResource RowIcon}"
+                                                FontSize="{StaticResource IconSizeSmall}" Margin="6,0,0,0" ToolTip="Default"
+                                                Visibility="{Binding IsDefault, Converter={StaticResource Vis}}" />
                     </StackPanel>
-                    <TextBlock Text="{Binding Subline}" Style="{StaticResource Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Subline}" Style="{StaticResource RowCaption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </DockPanel>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Check.Status}" Value="Ok">
                     <Setter TargetName="CheckBadge" Property="Visibility" Value="Visible" />
-                    <Setter TargetName="CheckGlyph" Property="Text" Value="✓" />
+                    <Setter TargetName="CheckGlyph" Property="Symbol" Value="CheckmarkCircle24" />
                     <Setter TargetName="CheckGlyph" Property="Foreground" Value="{DynamicResource Ok}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Check.Status}" Value="Warn">
                     <Setter TargetName="CheckBadge" Property="Visibility" Value="Visible" />
-                    <Setter TargetName="CheckGlyph" Property="Text" Value="!" />
+                    <Setter TargetName="CheckGlyph" Property="Symbol" Value="Warning24" />
                     <Setter TargetName="CheckGlyph" Property="Foreground" Value="{DynamicResource Warn}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Check.Status}" Value="Fail">
                     <Setter TargetName="CheckBadge" Property="Visibility" Value="Visible" />
-                    <Setter TargetName="CheckGlyph" Property="Text" Value="✕" />
+                    <Setter TargetName="CheckGlyph" Property="Symbol" Value="ErrorCircle24" />
                     <Setter TargetName="CheckGlyph" Property="Foreground" Value="{DynamicResource Bad}" />
                 </DataTrigger>
-                <!-- A check that ran but couldn't verify (a key or token without the live test), as the old list's ⓘ. -->
+                <!-- A check that ran but couldn't verify (a key or token without the live test): Info, in Sub. -->
                 <DataTrigger Binding="{Binding Check.Unverified}" Value="True">
                     <Setter TargetName="CheckBadge" Property="Visibility" Value="Visible" />
-                    <Setter TargetName="CheckGlyph" Property="Text" Value="ⓘ" />
-                    <Setter TargetName="CheckGlyph" Property="Foreground" Value="{DynamicResource Mute}" />
+                    <Setter TargetName="CheckGlyph" Property="Symbol" Value="Info24" />
                 </DataTrigger>
+                <!-- High contrast, on the highlighted row: the highlight text, as the row's name (the state colours are the
+                     window text there, which the highlight would hide). Last, so it wins. -->
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding Path=(local:ThemeService.IsHighContrast)}" Value="True" />
+                        <Condition Binding="{Binding Path=(local:RowState.Highlighted), ElementName=CheckGlyph}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter TargetName="CheckGlyph" Property="Foreground" Value="{DynamicResource HoverSub}" />
+                </MultiDataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
 
         <DataTemplate x:Key="AppRow" DataType="{x:Type local:ShellAppItem}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="{Binding Icon}" Style="{StaticResource SideSlot}" FontSize="16" Foreground="{DynamicResource Sub}" />
-                <TextBlock Text="{Binding Meta}" DockPanel.Dock="Right" Style="{StaticResource MonoSubText}"
+                <Border Style="{StaticResource SideSlot}">
+                    <local:DecorativeSymbol Symbol="{Binding Icon}" Style="{StaticResource RowIcon}" HorizontalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{Binding Meta}" DockPanel.Dock="Right" Style="{StaticResource RowMonoSub}"
                            FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
@@ -324,7 +340,7 @@
                         AutomationProperties.Name="Start, switch, open a folder (Ctrl+K)">
                     <DockPanel>
                         <Border Style="{StaticResource Kbd}" DockPanel.Dock="Right"><TextBlock Text="Ctrl K" /></Border>
-                        <ui:SymbolIcon Symbol="Search24" FontSize="14" Margin="0,0,8,0" Foreground="{DynamicResource Sub}" />
+                        <local:DecorativeSymbol Symbol="Search24" FontSize="{StaticResource IconSize}" Margin="0,0,8,0" Foreground="{DynamicResource Sub}" />
                         <TextBlock Text="Start, switch, open a folder…" VerticalAlignment="Center" FontSize="{StaticResource FontSizeCaption}" />
                     </DockPanel>
                 </Button>
@@ -379,7 +395,7 @@
                         <Button x:Name="NewProfileButton" Grid.Row="1" Style="{StaticResource SideButton}" Margin="0,6,0,0"
                                 Click="OnNewProfile" AutomationProperties.Name="New profile (Ctrl+N)">
                             <DockPanel>
-                                <ui:SymbolIcon Symbol="Add24" Style="{StaticResource SideSlot}" FontSize="16"
+                                <local:DecorativeSymbol Symbol="Add24" Style="{StaticResource SideSlot}" FontSize="{StaticResource IconSize}"
                                                Foreground="{DynamicResource Sub}" />
                                 <Border Style="{StaticResource Kbd}" DockPanel.Dock="Right"><TextBlock Text="Ctrl N" /></Border>
                                 <AccessText Text="_New profile" VerticalAlignment="Center" />
@@ -477,7 +493,7 @@
                                     </Style>
                                 </Button.Style>
                                 <StackPanel Orientation="Horizontal">
-                                    <ui:SymbolIcon x:Name="DefaultIcon" Symbol="Star24" Filled="{Binding IsDefault}" FontSize="14" Margin="0,0,6,0" />
+                                    <local:DecorativeSymbol x:Name="DefaultIcon" Symbol="Star24" Filled="{Binding IsDefault}" FontSize="{StaticResource IconSize}" Margin="0,0,6,0" />
                                     <AccessText x:Name="DefaultLabel" Text="{Binding DefaultText}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
@@ -486,13 +502,13 @@
                                     ToolTip="Start session (Enter)">
                                 <!-- No key cap inside the main action (B-37): the tooltip and the command bar teach Enter. -->
                                 <StackPanel Orientation="Horizontal">
-                                    <ui:SymbolIcon Symbol="Play24" FontSize="14" Margin="0,0,6,0" />
+                                    <local:DecorativeSymbol Symbol="Play24" FontSize="{StaticResource IconSize}" Margin="0,0,6,0" />
                                     <AccessText Text="S_tart session" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                             <Button x:Name="MoreButton" Style="{StaticResource IconButton}" Margin="8,0,0,0"
                                     Click="OnMore" AutomationProperties.Name="More profile actions" ToolTip="Rename, duplicate or remove">
-                                <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="16" />
+                                <local:DecorativeSymbol Symbol="MoreHorizontal24" FontSize="{StaticResource IconSize}" />
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -694,8 +710,9 @@
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="12,8">
                             <Border Style="{StaticResource Kbd}" DockPanel.Dock="Right" Margin="8,0,0,0"><TextBlock Text="Esc" /></Border>
-                            <ui:TextBox x:Name="CommandBarSearch" PlaceholderText="Start, switch, open a folder…" Icon="{ui:SymbolIcon Search24}"
-                                        TextChanged="OnCommandBarText" AutomationProperties.Name="Start, switch, open a folder" />
+                            <ui:TextBox x:Name="CommandBarSearch" PlaceholderText="Start, switch, open a folder…" TextChanged="OnCommandBarText" AutomationProperties.Name="Start, switch, open a folder">
+                                <ui:TextBox.Icon><local:DecorativeSymbol Symbol="Search24" /></ui:TextBox.Icon>
+                            </ui:TextBox>
                         </DockPanel>
                         <!-- No match: say so, under the search (B-19). -->
                         <!-- 16 at the sides: the result rows' text edge (the list's 6 + a row's 10); 4 under the search, 12 at the bottom

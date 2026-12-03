@@ -32,10 +32,12 @@
                         <ControlTemplate.Triggers>
                             <!-- Hover is never Sel, so the row Enter opens stays the only Sel one (A-07). -->
                             <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="local:RowState.Highlighted" Value="True" />
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
                                 <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="local:RowState.Highlighted" Value="True" />
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
                                 <Setter Property="Foreground" Value="{DynamicResource SelItemTx}" />
                             </Trigger>
@@ -53,8 +55,8 @@
             </Setter>
         </Style>
 
-        <Style x:Key="SubText" TargetType="TextBlock" BasedOn="{StaticResource MonoText}">
-            <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+        <!-- RowMonoSub: the highlight text on a highlighted row in high contrast. -->
+        <Style x:Key="SubText" TargetType="TextBlock" BasedOn="{StaticResource RowMonoSub}">
             <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
@@ -179,8 +181,8 @@
                     <StackPanel Orientation="Horizontal">
                         <AccessText Text="_VS Code" VerticalAlignment="Center" />
                         <Border Style="{StaticResource KeyChip}">
-                            <!-- The Enter glyph from the icon font sits on the text's baseline; the ↵ character doesn't. -->
-                            <TextBlock><Run Text="Ctrl+" /><Run Text="&#xE751;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" /></TextBlock>
+                            <!-- The Enter symbol sits on the text's centre line; the ↵ character doesn't. -->
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="Ctrl+" VerticalAlignment="Center" /><local:DecorativeSymbol Style="{StaticResource EnterKey}" /></StackPanel>
                         </Border>
                     </StackPanel>
                 </Button>
@@ -189,7 +191,7 @@
                     <StackPanel Orientation="Horizontal">
                         <AccessText Text="_Terminal" VerticalAlignment="Center" />
                         <Border Style="{StaticResource KeyChip}">
-                            <TextBlock Text="&#xE751;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" />
+                            <local:DecorativeSymbol Style="{StaticResource EnterKey}" />
                         </Border>
                     </StackPanel>
                 </Button>

@@ -251,7 +251,7 @@ public class NewProfileDialogTests
         try
         {
             var radios = w.ChoicePanel.Children.OfType<RadioButton>().ToList();
-            Assert.Equal(NewProfileModel.Choices.Select(c => NewProfileDialog.ChoiceGlyph(c.Provider)), radios.Select(r => (string)r.Tag));
+            Assert.Equal(NewProfileModel.Choices.Select(c => NewProfileDialog.ChoiceGlyph(c.Provider)), radios.Select(r => (Wpf.Ui.Controls.SymbolRegular)r.Tag));
             Assert.Equal(4, radios.Select(r => r.Tag).Distinct().Count());
             System.Windows.Controls.Border Face(RadioButton r) => (System.Windows.Controls.Border)r.Template.FindName("Face", r);
             Assert.Equal(new Thickness(2), Face(radios[0]).BorderThickness); // chosen

@@ -13,13 +13,13 @@
             <StackPanel x:Name="Buttons" Style="{StaticResource DialogActions}" />
         </DockPanel>
         <DockPanel Style="{StaticResource DialogBody}">
-            <!-- The icon: a Segoe Fluent glyph in the state's colour, as in Windows' own dialogs (C-23). -->
+            <!-- The icon: the state's Fluent symbol in its colour, as in Windows' own dialogs (C-23). -->
             <Border x:Name="IconBadge" DockPanel.Dock="Left" Width="{StaticResource IconSizeLarge}" Height="{StaticResource IconSizeLarge}"
                     Margin="0,0,16,0" VerticalAlignment="Top"
                     Visibility="Collapsed">
-                <!-- Decorative: the text carries the meaning, so screen readers skip the private-use glyph. -->
-                <local:DecorativeGlyph x:Name="IconGlyph" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       FontSize="{StaticResource IconSizeLarge}" FontFamily="{StaticResource IconFont}" />
+                <!-- Decorative: the text carries the meaning, so screen readers skip it. -->
+                <local:DecorativeSymbol x:Name="IconGlyph" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        FontSize="{StaticResource IconSizeLarge}" />
             </Border>
             <StackPanel VerticalAlignment="Center" MinHeight="24">
                 <TextBlock x:Name="Heading" Style="{StaticResource CardTitle}" TextWrapping="Wrap" Margin="0,2,0,8"

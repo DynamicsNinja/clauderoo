@@ -456,7 +456,7 @@ public class AccountPageTests
         PumpUntil(() => rig.Checks.RunningFor == null);
         Assert.Equal("Not signed in. Signed in elsewhere; signed in.", rig.Checks.Last("work")!.Message);
         Assert.Equal(CheckStatus.Fail, rig.Checks.Last("work")!.Status);
-        Assert.Equal(StateGlyphs.Error, page.CheckStatusGlyph.Text);
+        Assert.Equal(StateSymbols.Error, page.CheckStatusGlyph.Symbol);
     });
 
     // ---------- Check setup for Vertex ----------
@@ -514,7 +514,7 @@ public class AccountPageTests
         Assert.Equal($"1 problem found.  Last checked {SetupChecks.When(rec.At)}.", page.CheckStatusText.Text);
         Assert.Equal("Check setup", page.CheckTitle.Text);
         Assert.IsType<Border>(page.CheckSection); // a card, as the mockup
-        Assert.Equal(StateGlyphs.Error, page.CheckStatusGlyph.Text);
+        Assert.Equal(StateSymbols.Error, page.CheckStatusGlyph.Symbol);
         Assert.Equal(CheckStatus.Fail, page.CheckList.RowsForTest[0].Item!.Status); // problems first
         Assert.True(page.CheckButton.IsEnabled);
         Assert.True(page.CopyButton.IsEnabled);
@@ -611,7 +611,7 @@ public class AccountPageTests
         PumpUntil(() => rig.Checks.RunningFor == null);
         Sta.DoEvents();
         Assert.StartsWith("Works, with 1 warning.  Last checked ", again.CheckStatusText.Text);
-        Assert.Equal(StateGlyphs.Warning, again.CheckStatusGlyph.Text);
+        Assert.Equal(StateSymbols.Warning, again.CheckStatusGlyph.Symbol);
         Assert.True(other.CheckButton.IsEnabled);
     });
 
@@ -793,10 +793,10 @@ public class AccountPageTests
             var badge = w.Model.Profiles.Single(p => p.Name == "work").Check!;
             Assert.True(badge.Unverified);
             Assert.Equal(new ShellCheck(null, ""), checks.Badge(info));
-            var shown = Visible<TextBlock>(w.ProfileList).Where(t => t.Name == "CheckBadge")
-                .Select(t => string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text))).ToList();
-            Assert.Equal("ⓘ ", Assert.Single(shown));
-            Assert.Equal(StateGlyphs.Info, page.CheckStatusGlyph.Text);
+            var shown = Visible<DecorativeSymbol>(w.ProfileList).Where(t => t.Name == "CheckGlyph").ToList();
+            Assert.Equal(Wpf.Ui.Controls.SymbolRegular.Info24, Assert.Single(shown).Symbol);
+            Assert.Equal("", Visible<TextBlock>(w.ProfileList).Single(t => t.Name == "CheckTime").Text);
+            Assert.Equal(StateSymbols.Info, page.CheckStatusGlyph.Symbol);
         }
         finally { w.Close(); }
     });

@@ -47,13 +47,13 @@ internal partial class NewProfileDialog : ClauderooWindow
         Update();
     }
 
-    /// <summary>A sign-in choice's leading Segoe Fluent glyph: a person, a cloud, a key, a lock (C-13).</summary>
-    internal static string ChoiceGlyph(string provider) => provider switch
+    /// <summary>A sign-in choice's leading symbol: a person, a cloud, a key, a lock (C-13).</summary>
+    internal static Wpf.Ui.Controls.SymbolRegular ChoiceGlyph(string provider) => provider switch
     {
-        Providers.Login => "\uE77B",
-        Providers.Vertex => "\uE753",
-        Providers.ApiKey => "\uE8D7",
-        _ => "\uE72E",
+        Providers.Login => Wpf.Ui.Controls.SymbolRegular.Person24,
+        Providers.Vertex => Wpf.Ui.Controls.SymbolRegular.Cloud24,
+        Providers.ApiKey => Wpf.Ui.Controls.SymbolRegular.Key24,
+        _ => Wpf.Ui.Controls.SymbolRegular.LockClosed24,
     };
 
     private bool _shownAsDialog; // set by ShowAsDialog: only a modal window can set DialogResult

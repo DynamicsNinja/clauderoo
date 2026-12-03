@@ -83,16 +83,16 @@ internal sealed partial class MessageWindow : ClauderooWindow
 
         var (glyph, brush) = icon switch
         {
-            MessageBoxImage.Error => ("\uE783", "Bad"),
-            MessageBoxImage.Warning => ("\uE7BA", "Warn"),
-            MessageBoxImage.Information => ("\uE946", "Acc"),
-            MessageBoxImage.Question => ("\uE9CE", "Acc"),
-            _ => ("", ""),
+            MessageBoxImage.Error => (StateSymbols.Error, "Bad"),
+            MessageBoxImage.Warning => (StateSymbols.Warning, "Warn"),
+            MessageBoxImage.Information => (StateSymbols.Info, "Acc"),
+            MessageBoxImage.Question => (Wpf.Ui.Controls.SymbolRegular.QuestionCircle24, "Acc"),
+            _ => (Wpf.Ui.Controls.SymbolRegular.Empty, ""),
         };
-        if (glyph.Length > 0)
+        if (brush.Length > 0)
         {
-            IconGlyph.Text = glyph;
-            IconGlyph.SetResourceReference(TextBlock.ForegroundProperty, brush);
+            IconGlyph.Symbol = glyph;
+            IconGlyph.SetResourceReference(Wpf.Ui.Controls.IconElement.ForegroundProperty, brush);
             IconBadge.Visibility = Visibility.Visible;
         }
     }

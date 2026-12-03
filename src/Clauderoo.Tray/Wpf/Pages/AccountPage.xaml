@@ -154,7 +154,7 @@
         <!-- Home: what it is, and what it shares. -->
         <Border x:Name="HomeRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="Home24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="Home24" Style="{StaticResource RowGlyph}" />
                 <Button x:Name="WhatsSharedButton" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
                         VerticalAlignment="Center" Content="What's s_hared?" Click="OnWhatsShared"
                         AutomationProperties.Name="What's shared?" />
@@ -168,7 +168,7 @@
         <!-- The account it's signed in with (home, and a Claude login). -->
         <Border x:Name="AccountRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="Person24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="Person24" Style="{StaticResource RowGlyph}" />
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="AccountTitle" Style="{StaticResource RowTitle}" />
                     <TextBlock x:Name="AccountText" Style="{StaticResource RowNote}" />
@@ -179,7 +179,7 @@
         <!-- Where Start session opens: saved right away, like a folder mapping. -->
         <Border x:Name="StartDirRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="Folder24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="Folder24" Style="{StaticResource RowGlyph}" />
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                     <!-- Ch_ange: C is Check setup's, E is Sonnet's; Reset takes none, as the old window's. -->
                     <Button x:Name="ChangeStartDirButton" Style="{StaticResource SubtleButton}" Content="Ch_ange…"
@@ -214,8 +214,8 @@
                 </WrapPanel>
                 <TextBlock x:Name="LiveNote" Style="{StaticResource Caption}" Margin="0,0,0,6" />
                 <DockPanel x:Name="CheckStatusRow" Margin="0,2,0,6">
-                    <local:DecorativeGlyph x:Name="CheckStatusGlyph" DockPanel.Dock="Left" Margin="0,1,6,0" VerticalAlignment="Top"
-                                           FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSize}" />
+                    <local:DecorativeSymbol x:Name="CheckStatusGlyph" DockPanel.Dock="Left" Margin="0,1,6,0" VerticalAlignment="Top"
+                                            FontSize="{StaticResource IconSize}" />
                     <TextBlock x:Name="CheckStatusText" TextWrapping="Wrap" Foreground="{DynamicResource Tx}"
                                AutomationProperties.LiveSetting="Polite" />
                 </DockPanel>

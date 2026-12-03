@@ -2,7 +2,8 @@
      (the same as TableHeaderText in Styles.xaml), rows separated by a hairline, hover on Hover, the selected row on Sel. Used by Removed profiles, Sharing and Problems; windows merge this file
      (Styles.xaml is left alone) and set Style="{StaticResource TableList}" on the ListView. Colours are tokens only. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:Clauderoo.Tray">
 
     <Style x:Key="TableHeader" TargetType="GridViewColumnHeader">
         <Setter Property="Foreground" Value="{DynamicResource Sub}" />
@@ -52,10 +53,12 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="local:RowState.Highlighted" Value="True" />
                             <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}" />
                             <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="local:RowState.Highlighted" Value="True" />
                             <Setter TargetName="Row" Property="Background" Value="{DynamicResource Sel}" />
                             <Setter TargetName="Hairline" Property="Visibility" Value="Hidden" />
                             <Setter Property="Foreground" Value="{DynamicResource SelItemTx}" />

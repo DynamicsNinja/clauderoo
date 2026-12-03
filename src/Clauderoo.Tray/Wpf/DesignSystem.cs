@@ -35,6 +35,23 @@ public static class RowStyle
 }
 
 /// <summary>
+/// A list row's highlight, inherited by everything in it: true while the row is under the pointer or selected. The row
+/// styles (SideItem, TableRow, FolderItem, LauncherItem, the flyout's rows) set it in the triggers that give the row its
+/// Hover or Sel background, and the secondary text and icons in rows (RowCaption, RowMonoSub, RowIcon in Styles.xaml)
+/// turn HoverSub on it: Sub as before, except in high contrast, where the row is the system highlight and they become
+/// HighlightText, as the row's name does.
+/// </summary>
+public static class RowState
+{
+    public static readonly DependencyProperty HighlightedProperty = DependencyProperty.RegisterAttached(
+        "Highlighted", typeof(bool), typeof(RowState), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+
+    public static bool GetHighlighted(DependencyObject d) => (bool)d.GetValue(HighlightedProperty);
+
+    public static void SetHighlighted(DependencyObject d, bool value) => d.SetValue(HighlightedProperty, value);
+}
+
+/// <summary>
 /// The dialog contract's focus rule (audit C-06): every window says which control has the focus when it opens.
 /// <code>&lt;local:ClauderooWindow … local:Dialog.FocusOnOpen="{Binding ElementName=LinkBox}"&gt;</code>
 /// <see cref="ClauderooWindow"/> focuses it once the window is loaded. A window whose first focus depends on its state

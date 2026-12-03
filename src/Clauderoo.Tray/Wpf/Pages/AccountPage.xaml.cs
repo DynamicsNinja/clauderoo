@@ -517,7 +517,7 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         UpdateActionStates();
     }
 
-    // The status line: the check rows' Fluent glyph by status (Info for none), coloured as they are.
+    // The status line: the check rows' state symbol by status (Info for none), coloured as they are.
     private void ShowStatus(CheckStatus? status, string text, bool none = false)
     {
         var changed = CheckStatusText.Text != text;
@@ -525,13 +525,13 @@ internal partial class AccountPage : UserControl, IShellPage, IProviderChooser
         CheckStatusRow.Visibility = Vis(!none && text.Length > 0);
         var (glyph, brush) = status switch
         {
-            CheckStatus.Ok => (StateGlyphs.Success, "Ok"),
-            CheckStatus.Warn => (StateGlyphs.Warning, "Warn"),
-            CheckStatus.Fail => (StateGlyphs.Error, "Bad"),
-            _ => (StateGlyphs.Info, "Mute"),
+            CheckStatus.Ok => (StateSymbols.Success, "Ok"),
+            CheckStatus.Warn => (StateSymbols.Warning, "Warn"),
+            CheckStatus.Fail => (StateSymbols.Error, "Bad"),
+            _ => (StateSymbols.Info, "Mute"),
         };
-        CheckStatusGlyph.Text = glyph;
-        CheckStatusGlyph.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        CheckStatusGlyph.Symbol = glyph;
+        CheckStatusGlyph.SetResourceReference(Wpf.Ui.Controls.IconElement.ForegroundProperty, brush);
         // The line is a polite live region: say the new text (WPF doesn't raise the event by itself).
         if (changed && text.Length > 0 && !none)
             System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(CheckStatusText)?

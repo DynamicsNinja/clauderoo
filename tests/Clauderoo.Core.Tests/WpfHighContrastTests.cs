@@ -240,4 +240,90 @@ public class WpfHighContrastTests
             ThemeService.Refresh();
         }
     });
+
+    // ---------- secondary text and icons inside a highlighted row ----------
+
+    [Theory]
+    [InlineData(AppTheme.Light)]
+    [InlineData(AppTheme.Dark)]
+    public void RowSubText_OnAHighlightedRow_IsTheHighlightText_InHighContrastOnly(AppTheme theme) => Sta.RunWpf(() =>
+    {
+        // A caption, a mono subline, plain Sub text and icons in a row: Sub as ever, and HighlightText while the row is
+        // under the pointer or selected (RowState.Highlighted) in high contrast, where the row is the system highlight.
+        var saved = ThemeService.HighContrast;
+        try
+        {
+            object Res(string key) => WpfApplication.Current.FindResource(key);
+            FrameworkElement[] Make()
+            {
+                var els = new FrameworkElement[]
+                {
+                    new TextBlock { Style = (Style)Res("RowCaption") }, new TextBlock { Style = (Style)Res("RowMonoSub") },
+                    new TextBlock { Style = (Style)Res("RowSub") }, new DecorativeSymbol { Style = (Style)Res("RowIcon") },
+                    new DecorativeSymbol { Style = (Style)Res("RowGlyph") },
+                };
+                var host = new StackPanel();
+                foreach (var e in els) host.Children.Add(e);
+                return els;
+            }
+            static System.Windows.Media.Brush Fg(FrameworkElement e) => e is TextBlock t ? t.Foreground : ((DecorativeSymbol)e).Foreground;
+
+            foreach (var hc in new[] { false, true })
+            {
+                ThemeService.HighContrast = () => hc;
+                ThemeService.Apply(theme);
+                var els = Make();
+                foreach (var e in els) Assert.Same(Res("Sub"), Fg(e));
+                foreach (var e in els) RowState.SetHighlighted(e, true);
+                foreach (var e in els) Assert.Same(hc ? SystemColors.HighlightTextBrush : Res("Sub"), Fg(e));
+            }
+        }
+        finally
+        {
+            ThemeService.HighContrast = saved;
+            ThemeService.Refresh();
+        }
+    });
+
+    [Fact]
+    public void Sidebar_SelectedRowsSubline_IsTheHighlightText_InHighContrast() => Sta.RunWpf(() =>
+    {
+        // The leftover from the cleanup round: the sidebar's sublines stayed WindowText on the highlight.
+        var saved = ThemeService.HighContrast;
+        var home = new TempHome();
+        try
+        {
+            ThemeService.HighContrast = () => true;
+            ThemeService.Apply(AppTheme.Light);
+            var pm = new ProfileManager(home.Paths, new FakeEnv(), () => DateTime.Now, new FakeSecretStore(), new FakeGcloud(), new FakeSecretStore())
+            { HelperExe = @"C:\x\clauderoo.exe" };
+            pm.Init();
+            pm.Add("work");
+            pm.SetDefault("personal");
+            var w = MainShellTests.NewWindow(pm);
+            MainShellTests.Show(w);
+            try
+            {
+                w.Open("work", "account");
+                Sta.DoEvents();
+                w.UpdateLayout();
+                TextBlock Subline(string name)
+                {
+                    var item = (ListBoxItem)w.ProfileList.ItemContainerGenerator.ContainerFromItem(
+                        w.Model.Profiles.Single(p => p.Name == name));
+                    return MainShellTests.Visible<TextBlock>(item).Single(t => t.Style == w.FindResource("RowCaption"));
+                }
+                Assert.True(RowState.GetHighlighted(Subline("work")));
+                Assert.Same(SystemColors.HighlightTextBrush, Subline("work").Foreground);
+                Assert.NotSame(SystemColors.HighlightTextBrush, Subline("personal").Foreground); // not highlighted: Sub
+            }
+            finally { w.Close(); }
+        }
+        finally
+        {
+            home.Dispose();
+            ThemeService.HighContrast = saved;
+            ThemeService.Refresh();
+        }
+    });
 }

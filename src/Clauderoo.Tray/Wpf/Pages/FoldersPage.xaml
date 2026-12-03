@@ -25,10 +25,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="local:RowState.Highlighted" Value="True" />
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" />
                                 <Setter Property="Foreground" Value="{DynamicResource HoverTx}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="local:RowState.Highlighted" Value="True" />
                                 <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sel}" />
                                 <Setter Property="Foreground" Value="{DynamicResource SelItemTx}" />
                             </Trigger>
@@ -55,7 +57,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="LastUsedText" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+        <Style x:Key="LastUsedText" TargetType="TextBlock" BasedOn="{StaticResource RowCaption}">
             <Setter Property="TextWrapping" Value="NoWrap" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Style.Triggers>
@@ -105,7 +107,7 @@
                           AutomationProperties.Name="Profile to add the folder to" />
                 <Button x:Name="AddButton" Style="{StaticResource SubtleButton}" Click="OnAdd">
                     <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Symbol="Add24" FontSize="14" Margin="0,0,6,0" />
+                        <local:DecorativeSymbol Symbol="Add24" FontSize="{StaticResource IconSize}" Margin="0,0,6,0" />
                         <AccessText Text="_Add folder…" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
@@ -213,14 +215,14 @@
                             <Button x:Name="TerminalButton" Style="{StaticResource PrimaryButton}" Click="OnTerminal"
                                     AutomationProperties.Name="Open in terminal">
                                 <StackPanel Orientation="Horizontal">
-                                    <ui:SymbolIcon Symbol="Play24" FontSize="14" Filled="True" Margin="0,0,6,0" />
+                                    <local:DecorativeSymbol Symbol="Play24" FontSize="{StaticResource IconSize}" Margin="0,0,6,0" />
                                     <AccessText Text="Open in _terminal" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                             <Button x:Name="CodeButton" Style="{StaticResource SubtleButton}" Margin="{StaticResource ButtonGap}" Click="OnCode"
                                     AutomationProperties.Name="Open in VS Code">
                                 <StackPanel Orientation="Horizontal">
-                                    <ui:SymbolIcon Symbol="Code24" FontSize="14" Margin="0,0,6,0" />
+                                    <local:DecorativeSymbol Symbol="Code24" FontSize="{StaticResource IconSize}" Margin="0,0,6,0" />
                                     <AccessText Text="Open in _VS Code" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>

@@ -4,6 +4,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:local="clr-namespace:Clauderoo.Tray"
              Focusable="False">
     <UserControl.Resources>
         <ResourceDictionary>
@@ -28,7 +29,7 @@
         <!-- Theme: System, Light, Dark; applied to every open window at once. -->
         <Border x:Name="ThemeRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="DarkTheme24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="DarkTheme24" Style="{StaticResource RowGlyph}" />
                 <ListBox x:Name="ThemeList" DockPanel.Dock="Right" Style="{StaticResource Segmented}" Margin="12,0,0,0"
                          VerticalAlignment="Center" AutomationProperties.Name="Theme" SelectionChanged="OnThemePicked">
                     <ListBoxItem Content="System" AutomationProperties.Name="System" />
@@ -47,7 +48,7 @@
         <!-- The folder launcher's hotkey: what's registered now, and the dialog to change it. -->
         <Border x:Name="HotkeyRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="Keyboard24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="Keyboard24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
                     <Border Style="{StaticResource LabelPill}" Margin="0,0,10,0">
                         <TextBlock x:Name="HotkeyText" Style="{StaticResource MonoText}" Foreground="{DynamicResource SelTx}" />
@@ -66,7 +67,7 @@
         <ui:ToggleSwitch x:Name="AutoStartToggle" Style="{StaticResource GroupToggleRow}" Checked="OnAutoStartToggled" Unchecked="OnAutoStartToggled"
                          AutomationProperties.Name="Start at sign-in">
             <DockPanel>
-                <ui:SymbolIcon Symbol="Play24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="Play24" Style="{StaticResource RowGlyph}" />
                 <StackPanel VerticalAlignment="Center">
                     <AccessText Text="Start at sign-_in" Foreground="{DynamicResource Strong}" />
                     <TextBlock Text="Run the clauderoo tray when you sign in to Windows." Style="{StaticResource RowNote}" />
@@ -77,7 +78,7 @@
         <!-- Where Start session opens Claude: the terminal, then the shell (cr config terminal / shell). -->
         <Border x:Name="TerminalRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="WindowConsole20" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="WindowText24" Style="{StaticResource RowGlyph}" />
                 <ComboBox x:Name="TerminalBox" DockPanel.Dock="Right" Margin="12,0,0,0" Style="{StaticResource Choice}"
                           AutomationProperties.Name="New sessions open in" SelectionChanged="OnTerminalPicked" />
                 <StackPanel VerticalAlignment="Center">
@@ -90,7 +91,7 @@
         </Border>
         <Border x:Name="ShellRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="Code24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="Code24" Style="{StaticResource RowGlyph}" />
                 <ComboBox x:Name="ShellBox" DockPanel.Dock="Right" Margin="12,0,0,0" Style="{StaticResource Choice}"
                           AutomationProperties.Name="Shell for new sessions" SelectionChanged="OnShellPicked" />
                 <StackPanel VerticalAlignment="Center">
@@ -106,7 +107,7 @@
         <ui:ToggleSwitch x:Name="UpdateChecksToggle" Style="{StaticResource GroupToggleRow}" Checked="OnUpdateChecksToggled" Unchecked="OnUpdateChecksToggled"
                          AutomationProperties.Name="Check for updates automatically">
             <DockPanel>
-                <ui:SymbolIcon Symbol="ArrowSync24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="ArrowSync24" Style="{StaticResource RowGlyph}" />
                 <StackPanel VerticalAlignment="Center">
                     <AccessText Text="Check for _updates automatically" Foreground="{DynamicResource Strong}" />
                     <TextBlock Text="Every few hours; a new version shows as Update to vX in the flyout and the right-click menu."
@@ -116,7 +117,7 @@
         </ui:ToggleSwitch>
         <Border x:Name="CheckNowRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="ArrowDownload24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="ArrowDownload24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
                     <Button x:Name="CheckNowButton" Style="{StaticResource SubtleButton}" Content="Check no_w…" Click="OnCheckNow"
                             AutomationProperties.Name="Check for updates now" />
@@ -135,7 +136,7 @@
         <Border Style="{StaticResource RowGroup}"><StackPanel Margin="0,-1,0,0">
         <Border x:Name="ImportRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="ArrowImport24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="ArrowImport24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
                     <Button x:Name="ImportFileButton" Style="{StaticResource SubtleButton}" Content="Fro_m a file…" Click="OnImportFile"
                             AutomationProperties.Name="Import profiles from a file" />
@@ -154,7 +155,7 @@
         <Border x:Name="ExportRow" Style="{StaticResource GroupRow}">
             <DockPanel>
                 <!-- At the top, on the title's line (2 down to its cap height); RowGlyph's 12 to the text. -->
-                <ui:SymbolIcon Symbol="ArrowUpload24" Style="{StaticResource RowGlyph}" VerticalAlignment="Top" Margin="0,2,12,0" />
+                <local:DecorativeSymbol Symbol="ArrowUpload24" Style="{StaticResource RowGlyph}" VerticalAlignment="Top" Margin="0,2,12,0" />
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Export profiles" Style="{StaticResource RowTitle}" />
                     <CheckBox x:Name="ExportEnvBox" Margin="0,4,0,0" AutomationProperties.Name="Include environment variables">
@@ -173,7 +174,7 @@
         </Border>
         <Border x:Name="RemovedRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="ArrowUndo24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="ArrowUndo24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
                     <Button x:Name="RemovedButton" Style="{StaticResource SubtleButton}" Content="Rest_ore removed profiles…"
                             Click="OnRestoreRemoved" AutomationProperties.Name="Restore removed profiles" />
@@ -186,7 +187,7 @@
         </Border>
         <Border x:Name="ConnectRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="PlugConnected24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="PlugConnected24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
                     <Button x:Name="ConnectButton" Style="{StaticResource SubtleButton}" Content="_Connect…" Click="OnConnectClaude"
                             AutomationProperties.Name="Connect Claude to clauderoo (MCP)" />
@@ -206,7 +207,7 @@
         <Border Style="{StaticResource RowGroup}"><StackPanel Margin="0,-1,0,0">
         <Border x:Name="DoctorRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="Stethoscope24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="Stethoscope24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
                     <Button x:Name="DoctorButton" Style="{StaticResource SubtleButton}" Content="Check this _PC…" Click="OnCheckThisPc"
                             AutomationProperties.Name="Check this PC" />
@@ -220,7 +221,7 @@
         </Border>
         <Border x:Name="ProfilesFolderRow" Style="{StaticResource GroupRow}">
             <DockPanel>
-                <ui:SymbolIcon Symbol="Folder24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="Folder24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
                     <Button x:Name="ProfilesFolderButton" Style="{StaticResource SubtleButton}" Content="Open profiles fo_lder"
                             Click="OnOpenProfilesFolder" AutomationProperties.Name="Open profiles folder" />
@@ -237,7 +238,7 @@
         <!-- The version, and About. -->
         <Border x:Name="AboutRow" Style="{StaticResource SettingRow}" Margin="0,24,0,4">
             <DockPanel>
-                <ui:SymbolIcon Symbol="Info24" Style="{StaticResource RowGlyph}" />
+                <local:DecorativeSymbol Symbol="Info24" Style="{StaticResource RowGlyph}" />
                 <StackPanel Style="{StaticResource RowActions}">
                     <Button x:Name="AboutButton" Style="{StaticResource LinkButton}" Content="_About clauderoo" Click="OnAbout"
                             AutomationProperties.Name="About clauderoo" />

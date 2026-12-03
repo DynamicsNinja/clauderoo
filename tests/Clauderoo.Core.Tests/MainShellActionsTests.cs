@@ -535,7 +535,10 @@ public class MainShellActionsTests
             var items = w.Model.Profiles.ToDictionary(p => p.Name);
             Assert.Equal(new ShellCheck(CheckStatus.Ok, "10:00"), items["work"].Check);
             Assert.Null(items["personal"].Check);
-            Assert.Contains(Visible<TextBlock>(w.ProfileList), t => t.Name == "CheckBadge");
+            Assert.Contains(Visible<StackPanel>(w.ProfileList), t => t.Name == "CheckBadge");
+            Assert.Contains(Visible<DecorativeSymbol>(w.ProfileList),
+                g => g.Name == "CheckGlyph" && g.Symbol == Wpf.Ui.Controls.SymbolRegular.CheckmarkCircle24);
+            Assert.Contains(Visible<TextBlock>(w.ProfileList), t => t.Name == "CheckTime" && t.Text == "10:00");
         }
         finally { w.Close(); }
     });

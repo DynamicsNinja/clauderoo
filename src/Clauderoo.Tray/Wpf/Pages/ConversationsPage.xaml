@@ -46,7 +46,7 @@
                         <GridViewColumn Header="When" Width="130">
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Style="{StaticResource MonoSubText}" Text="{Binding When}" />
+                                    <TextBlock Style="{StaticResource RowMonoSub}" Text="{Binding When}" />
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>
@@ -60,7 +60,7 @@
                         <GridViewColumn Header="Folder" Width="200">
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Style="{StaticResource MonoSubText}" Text="{Binding Folder}" TextTrimming="CharacterEllipsis"
+                                    <TextBlock Style="{StaticResource RowMonoSub}" Text="{Binding Folder}" TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding Folder}" />
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
@@ -99,9 +99,9 @@
                     IsEnabled="False" Click="OnGo" AutomationProperties.Name="Continue" ToolTip="Continue (Enter)">
                 <StackPanel Orientation="Horizontal">
                     <AccessText Text="_Continue" VerticalAlignment="Center" />
-                    <!-- The Enter glyph from the icon font sits on the baseline; the ↵ character doesn't. -->
+                    <!-- The Enter symbol sits on the text's centre line; the ↵ character doesn't. -->
                     <Border Style="{StaticResource KeyChip}">
-                        <TextBlock Text="&#xE751;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" />
+                        <local:DecorativeSymbol Style="{StaticResource EnterKey}" />
                     </Border>
                 </StackPanel>
             </Button>
