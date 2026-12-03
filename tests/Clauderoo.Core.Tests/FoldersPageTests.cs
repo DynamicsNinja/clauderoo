@@ -86,7 +86,7 @@ public class FoldersPageTests
         Assert.False(r.Page.IsDirty);
         Assert.Equal([Api, App], r.Page.RowsForTest.Select(x => x.Dir));
         Assert.Equal("Running 'cr start' in one of these folders, or a folder inside it, uses this profile.", r.Page.Hint.Text);
-        Assert.Equal("Projects that use this profile", r.Page.Heading.Text);
+        Assert.Equal("Folders that use this profile", r.Page.Heading.Text);
         Assert.Equal("Folders", System.Windows.Automation.AutomationProperties.GetName(r.Page.FolderList));
         Assert.Equal(Visibility.Collapsed, r.Page.HotkeyRow.Visibility);
         // Home maps folders too.
@@ -358,7 +358,7 @@ public class FoldersPageTests
         var i = p.RowsForTest.ToList().FindIndex(x => x.Dir == Lib);
         p.SelectForTest(i);
         Assert.Equal("ci", p.AddProfile.SelectedItem);
-        Assert.True(p.AddProfile.Margin.Right >= 8, "the heading's profile box sits clear of the scrollbar");
+        Assert.Equal(0, p.AddProfile.Margin.Right); // no workaround: the window keeps the scroll bar in its own gutter (B-14)
 
         Click(p.TerminalButton);
         WpfWindowTestUtil.PumpUntil(() => r.Cli.Count == 1);
@@ -552,13 +552,15 @@ public class FoldersPageTests
                     Assert.True(at >= 0);
                     Assert.Equal(actions, order.Skip(at + 1).Take(5).ToList());
 
-                    // The footer doesn't wrap at the window's width: both sides on one row, inside the page.
+                    // The footer stays inside the page (B-03): the edit group on one row; the open group after it on the
+                    // same row when both fit, else on the next row, still in reading order.
                     var top = (UIElement e) => e.TranslatePoint(new Point(0, 0), page).Y;
-                    Assert.Equal(top(page.AddButton), top(page.CodeButton), 1);
                     Assert.Equal(top(page.AddButton), top(page.ShortcutButton), 1);
+                    Assert.Equal(top(page.TerminalButton), top(page.CodeButton), 1);
                     Assert.True(page.CodeButton.TranslatePoint(new Point(page.CodeButton.ActualWidth, 0), page).X <= page.ActualWidth + 0.5);
-                    Assert.True(page.ShortcutButton.TranslatePoint(new Point(page.ShortcutButton.ActualWidth, 0), page).X
-                                < page.TerminalButton.TranslatePoint(new Point(0, 0), page).X);
+                    if (page.ActionsWrapped) Assert.True(top(page.TerminalButton) > top(page.AddButton));
+                    else Assert.True(page.ShortcutButton.TranslatePoint(new Point(page.ShortcutButton.ActualWidth, 0), page).X
+                                     < page.TerminalButton.TranslatePoint(new Point(0, 0), page).X);
                 }
                 finally { w.Close(); }
             }

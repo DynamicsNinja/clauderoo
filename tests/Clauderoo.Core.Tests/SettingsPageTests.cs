@@ -584,7 +584,9 @@ public class SettingsPageTests
                 {
                     Assert.True(page.ActualHeight > 0);
                     Assert.Equal(theme == AppTheme.Dark ? 2 : 1, page.ThemeList.SelectedIndex);
-                    var bg = ((SolidColorBrush)page.ThemeRow.Background).Color;
+                    // Light: the row is its own card; Dark: its group is one block (B-35), the row has no fill.
+                    var face = theme == AppTheme.Dark ? (Border)((FrameworkElement)page.ThemeRow.Parent).Parent : page.ThemeRow;
+                    var bg = ((SolidColorBrush)face.Background).Color;
                     Assert.Equal(((SolidColorBrush)System.Windows.Application.Current.Resources["Surf"]).Color, bg);
                 }
                 finally { w.Close(); }
@@ -652,7 +654,7 @@ public class SettingsPageTests
     });
 
     [Fact]
-    public void Settings_Result_IsInView_AfterAnActionAtTheBottom() => Sta.RunWpf(() =>
+    public void Settings_Result_IsTheFootersLine_AfterAnActionAtTheBottom() => Sta.RunWpf(() =>
     {
         var (pm, home) = Make();
         using var _h = home;
@@ -668,11 +670,14 @@ public class SettingsPageTests
             page.PickExportFile = (_, _) => file;
             page.ShowError = e => throw new Xunit.Sdk.XunitException(e);
             var scroller = FindAncestor<ScrollViewer>(page);
-            Assert.False(InView(page.ResultText, scroller)); // far below, before
             Invoke(page.ExportButton);
             Sta.DoEvents();
             Assert.StartsWith("Exported to ", page.ResultText.Text);
-            Assert.True(InView(page.ResultText, scroller), "The result line isn't in view after the action.");
+            // B-21: in the window the result is the footer's line, always in view; the page doesn't jump to it.
+            Assert.StartsWith("Exported to ", w.Model.Status);
+            Assert.True(w.StatusText.IsVisible);
+            Assert.False(page.ResultText.IsVisible);
+            Assert.Equal(0, scroller.VerticalOffset);
         }
         finally { w.Close(); }
     });
@@ -748,14 +753,15 @@ public class SettingsPageTests
     });
 
     [Fact]
-    public void Settings_ShowsTheVersion_UnderTheHeading_AndKeepsAbout() => Sta.RunWpf(() =>
+    public void Settings_ShowsTheVersionOnce_InTheAboutRow_UnderAGeneralHeading() => Sta.RunWpf(() =>
     {
         var (pm, home) = Make();
         using var _h = home;
         var page = new Rig().Make(pm);
         var panel = (StackPanel)page.Content;
-        Assert.Same(page.HeaderVersionText, panel.Children[0]); // first, right under the window's "Settings"
-        Assert.Equal("clauderoo " + AppVersion.Current, page.HeaderVersionText.Text);
+        // B-33: the first group has a heading; the version shows once, in the About row.
+        Assert.Equal("General", Assert.IsType<TextBlock>(panel.Children[0]).Text);
+        Assert.Null(page.FindName("HeaderVersionText"));
         Assert.Equal("clauderoo " + AppVersion.Current, page.VersionText.Text);
         Assert.True(page.AboutButton.Visibility == Visibility.Visible);
     });

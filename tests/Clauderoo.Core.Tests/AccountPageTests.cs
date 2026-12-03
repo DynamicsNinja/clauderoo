@@ -721,8 +721,9 @@ public class AccountPageTests
                 Sta.DoEvents();
             }
             // Reset is off (no start folder), Copy too (nothing checked yet), Live check is for keys and tokens only.
+            // The start folder's row is in the profile's row group, above Check setup (B-35): Tab follows that order.
             Assert.Equal(["Provider", "Project", "Region", "ModelsToggle", "Sonnet model", "Opus model", "Haiku model",
-                "Check setup", "Sign in to Google", "Change the start folder"], order.Take(10));
+                "Change the start folder", "Check setup", "Sign in to Google"], order.Take(10));
 
             // Every field's label moves the focus to it, and no access key is used twice on the page.
             var labels = Visible<System.Windows.Controls.Label>(page);
