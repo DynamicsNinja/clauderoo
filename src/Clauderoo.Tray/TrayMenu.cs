@@ -159,7 +159,7 @@ internal static class TrayMenu
         head.Image = Glyphs.Get(Glyph.Error, GlyphSize, dpi, StatusColors.Fail);
         head.Tag = new ColourGlyph();
         items.Add(head);
-        items.Add(new ToolStripMenuItem(detail.Replace("&", "&&")) { Enabled = false });
+        items.Add(new ToolStripMenuItem(detail.Replace("&", "&&")) { Enabled = false, AccessibleRole = AccessibleRole.StaticText });
         items.Add(new ToolStripSeparator());
         foreach (var (text, glyph, run) in FallbackActions(issue, a))
             items.Add(Item(text, Neutral(glyph, dpi), run));
@@ -253,7 +253,11 @@ internal static class TrayMenu
         return item;
     }
 
-    static Bitmap Neutral(Glyph g, int dpi) => Glyphs.Get(g, GlyphSize, dpi, SystemColors.MenuText);
+    // The glyphs take the theme's text colour (they were MenuText: black on the dark menu).
+    static Bitmap Neutral(Glyph g, int dpi) => Glyphs.Get(g, GlyphSize, dpi, _palette.Text);
+
+    /// <summary>The colours of the menu being built: the WPF theme's tokens, read when it is built (A-16).</summary>
+    static MenuPalette _palette = MenuPalette.Fallback;
 
     static Size ImageSize(int dpi)
     {
@@ -278,7 +282,12 @@ internal static class TrayMenu
         menu.ShowImageMargin = true;
         menu.ShowCheckMargin = true; // the indent the menus have always had (the old full menu's star column)
         menu.ShowItemToolTips = true;
-        if (menu.Renderer is not TrayRenderer) menu.Renderer = new TrayRenderer();
+        // Rebuilt on every open, so a theme change shows the next time the menu opens.
+        _palette = MenuPalette.Current();
+        if (menu.Renderer is not TrayRenderer r || r.Palette != _palette) menu.Renderer = new TrayRenderer(_palette);
+        menu.BackColor = _palette.Bg;
+        menu.ForeColor = _palette.Text;
+        RoundCorners(menu);
         HookKeepOpen(menu);
     }
 
@@ -292,9 +301,106 @@ internal static class TrayMenu
         return _bold;
     }
 
-    /// <summary>The professional renderer plus header glyphs that keep their colour although the header is disabled.</summary>
-    sealed class TrayRenderer : ToolStripProfessionalRenderer
+    /// <summary>
+    /// Windows 11's rounded popup corners and a border in the theme's Bd2 (DWM; ignored before Windows 11). Set when the
+    /// menu's window exists, and again whenever it is created.
+    /// </summary>
+    static void RoundCorners(ToolStripDropDown menu)
     {
+        void Apply()
+        {
+            if (!menu.IsHandleCreated) return;
+            var round = DwmwcpRoundSmall;
+            DwmSetWindowAttribute(menu.Handle, DwmwaWindowCornerPreference, ref round, sizeof(int));
+            var border = ColorTranslator.ToWin32(_palette.Border);
+            DwmSetWindowAttribute(menu.Handle, DwmwaBorderColor, ref border, sizeof(int));
+        }
+        if (!RoundedMenus.TryGetValue(menu, out _))
+        {
+            RoundedMenus.AddOrUpdate(menu, true);
+            menu.HandleCreated += (_, _) => Apply();
+        }
+        Apply();
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ToolStripDropDown, object> RoundedMenus = new();
+
+    const int DwmwaWindowCornerPreference = 33, DwmwaBorderColor = 34, DwmwcpRoundSmall = 3;
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    /// <summary>
+    /// The menu in the theme's colours (A-16), as the mockup's .menu: the Bg surface, no image-margin gradient, a
+    /// rounded Sel pill under the hovered item, Bd separators, Tx text, Sub for headers and detail lines (static text),
+    /// Mute for a disabled item. Header glyphs keep their colour although the header is disabled.
+    /// </summary>
+    sealed class TrayRenderer(MenuPalette palette) : ToolStripProfessionalRenderer(new PaletteTable(palette))
+    {
+        public MenuPalette Palette { get; } = palette;
+
+        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+        {
+            using var bg = new SolidBrush(Palette.Bg);
+            e.Graphics.FillRectangle(bg, e.AffectedBounds);
+        }
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            using var pen = new Pen(Palette.Border);
+            var r = e.AffectedBounds;
+            e.Graphics.DrawRectangle(pen, r.X, r.Y, r.Width - 1, r.Height - 1);
+        }
+
+        protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
+        {
+            using var bg = new SolidBrush(Palette.Bg);
+            e.Graphics.FillRectangle(bg, e.AffectedBounds);
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Selected || !e.Item.Enabled) return;
+            var scale = e.Item.Owner?.DeviceDpi / 96f ?? 1f;
+            var r = new RectangleF(4 * scale, 1 * scale, e.Item.Width - 8 * scale, e.Item.Height - 2 * scale);
+            var radius = 4 * scale;
+            using var path = new System.Drawing.Drawing2D.GraphicsPath();
+            path.AddArc(r.X, r.Y, radius * 2, radius * 2, 180, 90);
+            path.AddArc(r.Right - radius * 2, r.Y, radius * 2, radius * 2, 270, 90);
+            path.AddArc(r.Right - radius * 2, r.Bottom - radius * 2, radius * 2, radius * 2, 0, 90);
+            path.AddArc(r.X, r.Bottom - radius * 2, radius * 2, radius * 2, 90, 90);
+            path.CloseFigure();
+            var mode = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var fill = new SolidBrush(Palette.Sel);
+            e.Graphics.FillPath(fill, path);
+            e.Graphics.SmoothingMode = mode;
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = TextColor(e.Item);
+            base.OnRenderItemText(e);
+        }
+
+        /// <summary>Tx; Sub for a header or detail line (static text); Mute for a disabled action.</summary>
+        internal Color TextColor(ToolStripItem item) =>
+            item.Enabled ? Palette.Text : item.AccessibleRole == AccessibleRole.StaticText ? Palette.Sub : Palette.Mute;
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = Palette.Text;
+            base.OnRenderArrow(e);
+        }
+
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            var scale = e.Item.Owner?.DeviceDpi / 96f ?? 1f;
+            var y = e.Item.Height / 2;
+            using var pen = new Pen(Palette.Separator);
+            e.Graphics.DrawLine(pen, 8 * scale, y, e.Item.Width - 8 * scale, y);
+        }
+
         protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
         {
             if (e.Item.Tag is ColourGlyph && e.Item.Image is { } img)
@@ -302,5 +408,46 @@ internal static class TrayMenu
             else
                 base.OnRenderItemImage(e);
         }
+    }
+
+    /// <summary>The colour table behind the renderer: every gradient and edge it still draws is a theme token.</summary>
+    sealed class PaletteTable(MenuPalette p) : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground => p.Bg;
+        public override Color ImageMarginGradientBegin => p.Bg;
+        public override Color ImageMarginGradientMiddle => p.Bg;
+        public override Color ImageMarginGradientEnd => p.Bg;
+        public override Color MenuBorder => p.Border;
+        public override Color MenuItemBorder => p.Sel;
+        public override Color MenuItemSelected => p.Sel;
+        public override Color MenuItemSelectedGradientBegin => p.Sel;
+        public override Color MenuItemSelectedGradientEnd => p.Sel;
+        public override Color SeparatorDark => p.Separator;
+        public override Color SeparatorLight => p.Bg;
+        public override Color CheckBackground => p.Sel;
+        public override Color CheckSelectedBackground => p.Sel;
+        public override Color CheckPressedBackground => p.Sel;
+    }
+}
+
+/// <summary>
+/// The tray menu's colours, from the WPF theme's tokens (Bg, Bd2, Bd, Sel, Tx, Sub, Mute) as they are when the menu is
+/// built; the system menu colours before WPF has started.
+/// </summary>
+internal sealed record MenuPalette(Color Bg, Color Border, Color Separator, Color Sel, Color Text, Color Sub, Color Mute)
+{
+    public static readonly MenuPalette Fallback = new(SystemColors.Menu, SystemColors.ControlDark, SystemColors.ControlLight,
+        SystemColors.MenuHighlight, SystemColors.MenuText, SystemColors.GrayText, SystemColors.GrayText);
+
+    public static MenuPalette Current()
+    {
+        if (System.Windows.Application.Current is not { } app || !app.Dispatcher.CheckAccess()) return Fallback;
+        Color Token(string key, Color fallback) =>
+            app.TryFindResource(key) is System.Windows.Media.SolidColorBrush b
+                ? Color.FromArgb(b.Color.A, b.Color.R, b.Color.G, b.Color.B)
+                : fallback;
+        var f = Fallback;
+        return new MenuPalette(Token("Bg", f.Bg), Token("Bd2", f.Border), Token("Bd", f.Separator), Token("Sel", f.Sel),
+            Token("Tx", f.Text), Token("Sub", f.Sub), Token("Mute", f.Mute));
     }
 }

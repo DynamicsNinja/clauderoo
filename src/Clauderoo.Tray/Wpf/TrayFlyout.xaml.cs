@@ -102,7 +102,10 @@ internal sealed partial class TrayFlyout : ClauderooWindow
             BannerHeadline.Text = b.Headline;
             BannerDetail.Text = b.Detail;
             BannerDetail.Visibility = Show(b.Detail.Length > 0);
-            BannerIcon.SetResourceReference(ForegroundProperty, m.StatusLevel == UsageLevel.High ? "Bad" : "Warn");
+            var level = m.StatusLevel == UsageLevel.High ? "Bad" : "Warn";
+            BannerIcon.SetResourceReference(ForegroundProperty, level);
+            BannerTint.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, level);
+            BannerBar.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, level);
             var first = true;
             foreach (var (text, run) in b.Actions)
             {
@@ -120,13 +123,33 @@ internal sealed partial class TrayFlyout : ClauderooWindow
             }
         }
         SetupCard.Visibility = Show(m.ShowsSetupCard);
-        SearchBox.Visibility = Show(m.Ready);
+        // With no profiles, search and the footer have nothing to act on: the setup card is the way on (A-13).
+        SearchBox.Visibility = Show(m.Ready && !m.ShowsSetupCard);
         GearButton.Visibility = Show(m.Ready); // the Settings menu needs the settings
-        Footer.Visibility = Show(m.Ready);
+        Footer.Visibility = Show(m.Ready && !m.ShowsSetupCard);
         HotkeyText.Text = m.LauncherHotkey ?? "";
         HotkeyChip.Visibility = Show(!string.IsNullOrEmpty(m.LauncherHotkey));
+        FoldersButton.ToolTip = string.IsNullOrEmpty(m.LauncherHotkey) ? null : $"Open a folder ({m.LauncherHotkey})";
+        FitFooter();
         TileList.ItemsSource = m.Tiles.Select(t => new TileView(t, m.WarnFrom)).ToList();
         UpdateSearch();
+    }
+
+    /// <summary>
+    /// The footer's three buttons stay on one row and whole: a long hotkey (or the dark theme's wider mono key cap)
+    /// would squeeze Manage off the edge, so then the key cap goes and the hotkey stays in Folders' tooltip.
+    /// </summary>
+    internal (double Needed, double Available) LastFooterFit { get; private set; }
+
+    private void FitFooter()
+    {
+        if (HotkeyChip.Visibility != Visibility.Visible) return;
+        var available = Width - Padding.Left - Padding.Right - ((System.Windows.Controls.Border)Content).Padding.Left
+                        - ((System.Windows.Controls.Border)Content).Padding.Right;
+        Footer.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var needed = Footer.Children.OfType<FrameworkElement>().Sum(c => c.DesiredSize.Width);
+        if (needed > available) HotkeyChip.Visibility = Visibility.Collapsed;
+        LastFooterFit = (needed, available);
     }
 
     /// <summary>The newest reading's time next to Refresh usage; updated in place when nothing else changed.</summary>
@@ -165,12 +188,22 @@ internal sealed partial class TrayFlyout : ClauderooWindow
         _anchor = offScreen ? null : (iconRect, workArea);
         MoveTo(hwnd, at);
         WpfHost.ShowModeless(this, Backdrop.Acrylic);
-        SearchBox.Focus();
+        var first = FirstFocus;
+        first.Focus();
         if (offScreen) return;
         PlaceAgain(); // the size after showing (another monitor's DPI, the final layout) can differ
         Activate();
-        Keyboard.Focus(SearchBox);
+        Keyboard.Focus(first);
     }
+
+    /// <summary>
+    /// What has the focus on show: the search box; New profile in the setup state; the banner's first action when the
+    /// settings can't be read (neither has a search box then).
+    /// </summary>
+    internal IInputElement FirstFocus =>
+        SearchBox.Visibility == Visibility.Visible ? SearchBox
+        : SetupCard.Visibility == Visibility.Visible ? SetupNewButton
+        : BannerActions.Children.OfType<Button>().FirstOrDefault() ?? (IInputElement)SearchBox;
 
     private bool _prebuilding;
     private (DrawingRectangle Icon, DrawingRectangle WorkArea)? _anchor;
@@ -348,7 +381,14 @@ internal sealed partial class TrayFlyout : ClauderooWindow
         public bool IsTop { get; } = isTop;
         public string Title => Hit.Title;
         public string Detail => Hit.Detail;
-        public SymbolRegular Symbol => Hit.Kind == SearchHitKind.Folder ? SymbolRegular.Folder24 : SymbolRegular.Person24;
+        public bool IsFolder => Hit.Kind == SearchHitKind.Folder;
+        public string Profile => Hit.Profile;
+        public Brush Colour => ProfileColors.Brush(Hit.Profile);
+        /// <summary>A profile hit shows its avatar, as its tile does; a folder hit a folder glyph in the same slot.</summary>
+        public Visibility AvatarVisibility => IsFolder ? Visibility.Hidden : Visibility.Visible;
+        public Visibility GlyphVisibility => Show(IsFolder);
+        /// <summary>The ↵ key cap on the hit Enter starts.</summary>
+        public Visibility TopVisibility => Show(IsTop);
         public string AccessibleName => Hit.Kind == SearchHitKind.Folder ? $"Start in {Hit.Title}, {Hit.Profile}" : $"Start {Hit.Title}";
     }
 
