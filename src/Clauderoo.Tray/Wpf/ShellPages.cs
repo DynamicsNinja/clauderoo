@@ -48,11 +48,12 @@ internal interface IShellPage
 internal static class PageResult
 {
     /// <summary>Shows <paramref name="text"/>; true when the shell took it (the caller then keeps its own line hidden).</summary>
-    public static bool Show(ShellServices s, object page, System.Windows.UIElement ownLine, string text, bool problems = false,
+    /// <param name="ownLine">The page's own line, hidden when the shell takes the text; null for a page with none.</param>
+    public static bool Show(ShellServices s, object page, System.Windows.UIElement? ownLine, string text, bool problems = false,
         Action? link = null, string? linkText = null)
     {
         if (s.ShowStatus is not { } show) return false;
-        ownLine.Visibility = System.Windows.Visibility.Collapsed;
+        if (ownLine != null) ownLine.Visibility = System.Windows.Visibility.Collapsed;
         show(page, text, problems, link, linkText);
         return true;
     }

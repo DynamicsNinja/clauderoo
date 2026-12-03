@@ -52,7 +52,9 @@ internal partial class ConversationsPage : System.Windows.Controls.UserControl, 
     // ---------- for tests ----------
 
     internal IReadOnlyList<Row> Rows => List.Items.Cast<Row>().ToList();
-    internal string Status => StatusText.Text;
+    internal string Status { get; private set; } = "";
+    /// <summary>The status's kind: true a Continue that worked, false a failure (the footer's error), null neutral.</summary>
+    internal bool? StatusOk { get; private set; }
     internal string SearchText { get => SearchBox.Text; set => SearchBox.Text = value; }
     internal IReadOnlyList<string> FilterItems => FilterBox.Items.Cast<string>().ToList();
     internal string? Filter { get => FilterBox.SelectedItem as string; set => FilterBox.SelectedItem = value; }
@@ -215,12 +217,16 @@ internal partial class ConversationsPage : System.Windows.Controls.UserControl, 
         }
     }
 
-    /// <summary>The line under the list; ok: true green, false red, null neutral.</summary>
+    /// <summary>
+    /// The count, or what is happening: in the shell's footer, as every page's result (B-21); ok: false shows it as an
+    /// error there. On its own (tests) the page only keeps it (<see cref="Status"/>).
+    /// </summary>
     private void SetStatus(string text, bool? ok)
     {
         if (_gone) return;
-        StatusText.Text = text;
-        StatusText.SetResourceReference(TextBlock.ForegroundProperty, ok switch { true => "Ok", false => "Bad", _ => "Sub" });
+        Status = text;
+        StatusOk = ok;
+        PageResult.Show(_s, this, null, text, problems: ok == false);
     }
 
     // When and Profile keep their widths; Folder takes a third of what's left (120 to 200), First prompt the rest, so

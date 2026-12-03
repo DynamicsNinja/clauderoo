@@ -157,7 +157,7 @@ public class ConversationsPageTests
         using var r = new Rig(() => Task.FromException<IReadOnlyList<Conversation>>(new IOException("disk gone")));
         r.Loaded();
         Assert.Equal("Couldn't list conversations: disk gone", r.Page.Status);
-        Assert.Equal(WpfBrush("Bad"), ((TextBlock)r.Page.FindName("StatusText")).Foreground);
+        Assert.False(r.Page.StatusOk); // the footer's error
     });
 
     [Fact]
@@ -291,7 +291,7 @@ public class ConversationsPageTests
         Assert.Same(r.Page.Selected, conversation);
         Assert.Equal("work", target.Profile);
         Assert.Equal("Opened a new tab in work.", r.Page.Status);
-        Assert.Equal(WpfBrush("Ok"), ((TextBlock)r.Page.FindName("StatusText")).Foreground);
+        Assert.True(r.Page.StatusOk);
         Assert.True(r.Page.ContinueEnabled);
     });
 
@@ -317,7 +317,7 @@ public class ConversationsPageTests
         _ = r.Page.ContinueForTest();
         Sta.DoEvents();
         Assert.Equal("The folder C:\\gone no longer exists.", r.Page.Status);
-        Assert.Equal(WpfBrush("Bad"), ((TextBlock)r.Page.FindName("StatusText")).Foreground);
+        Assert.False(r.Page.StatusOk); // the footer's error
         Assert.False(r.Page.Busy);
         Assert.True(r.Page.ContinueEnabled);
     });
@@ -446,10 +446,10 @@ public class ConversationsPageTests
     });
 
     [Fact]
-    public void Conversations_Footer_OneRowWhenItFits_ElseTheControlsGoUnder_NeverClipped() => Sta.RunWpf(() =>
+    public void Conversations_Footer_ControlsOnTheRight_NeverClipped_StatusInTheShell() => Sta.RunWpf(() =>
     {
-        // A-25: the count on the left, Continue as and Continue on the right; at the window's minimum width (a page
-        // of about 470) a long status goes above them rather than squeezing or clipping them.
+        // A-25, B-21: Continue as and Continue on the right, inside the page down to the window's minimum width (a page
+        // of about 470); the count and a Continue's outcome are the shell footer's, so the page has no line of its own.
         foreach (var width in new[] { 900.0, 470.0 })
         {
             using var r = new Rig();
@@ -457,21 +457,35 @@ public class ConversationsPageTests
             r.Loaded();
             r.Page.Select(0);
             r.Page.UpdateLayout();
+            Assert.Null(r.Page.FindName("StatusText"));
             var go = (Button)r.Page.FindName("GoButton");
-            var status = (TextBlock)r.Page.FindName("StatusText");
             var right = go.TranslatePoint(new Point(go.ActualWidth, 0), r.Page).X;
             Assert.True(right <= r.Page.ActualWidth + 0.5, $"Continue is inside the page at {width}");
             Assert.Equal(r.Page.ActualWidth, right, 1.0); // on the right edge
-            var statusBottom = status.TranslatePoint(new Point(0, status.ActualHeight), r.Page).Y;
-            var goTop = go.TranslatePoint(new Point(0, 0), r.Page).Y;
-            var statusRight = status.TranslatePoint(new Point(status.ActualWidth, 0), r.Page).X;
             var asLeft = ((FrameworkElement)r.Page.FindName("AsBox")).TranslatePoint(new Point(0, 0), r.Page).X;
-            Assert.True(statusRight <= asLeft || statusBottom <= goTop + 0.5, $"the status doesn't run under the controls at {width}");
+            Assert.True(asLeft >= 0, $"Continue as is inside the page at {width}");
             // The table's columns fit its card: no clipped header (First prompt), no horizontal scroll bar.
             var list = (ListView)r.Page.FindName("List");
             var columns = ((GridView)list.View).Columns.Sum(c => c.ActualWidth);
             Assert.True(columns <= list.ActualWidth, $"columns {columns} fit the table {list.ActualWidth} at {width}");
         }
+    });
+
+    [Fact]
+    public void Conversations_Status_GoesToTheShellsFooter() => Sta.RunWpf(() =>
+    {
+        // B-21: hosted, the count and a Continue's outcome are the footer's, as every page's result; a failure is its error.
+        using var r = new Rig(show: false);
+        var shown = new List<(string Text, bool Problems)>();
+        r.Services.ShowStatus = (page, text, problems, _, _) => { Assert.Same(r.Page, page); shown.Add((text, problems)); };
+        WpfWindowTestUtil.ShowOffScreen(r.Host);
+        r.Loaded();
+        Assert.Equal(("4 conversations", false), shown[^1]);
+        r.Continue = (_, _) => Task.FromException<CopyOutcome>(new ClauderooException("That folder no longer exists."));
+        r.Page.Select(0);
+        _ = r.Page.ContinueForTest();
+        Sta.DoEvents();
+        Assert.Equal(("That folder no longer exists.", true), shown[^1]);
     });
 
     [Fact]
@@ -615,7 +629,6 @@ public class ConversationsPageTests
 
     // ---------- helpers ----------
 
-    private static System.Windows.Media.Brush WpfBrush(string key) => (System.Windows.Media.Brush)Application.Current.FindResource(key);
 
     private static MouseButtonEventArgs DoubleClick(object _, object original) =>
         new(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Control.MouseDoubleClickEvent, Source = original };
