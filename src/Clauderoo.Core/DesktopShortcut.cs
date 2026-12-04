@@ -26,6 +26,9 @@ public static class DesktopShortcut
     /// </summary>
     public const string LaunchAppId = "DynamicsNinja.Clauderoo.Launch";
 
+    /// <summary>The tray's own taskbar identity, set explicitly so it never matches a shortcut, old or new.</summary>
+    public const string TrayAppId = "DynamicsNinja.Clauderoo";
+
     public static string KindArgument(ShortcutKind k) => k == ShortcutKind.VsCode ? "code" : "terminal";
 
     public static bool TryParseKind(string s, out ShortcutKind k)

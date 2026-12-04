@@ -32,6 +32,10 @@ static class Program
             return 0;
         }
 
+        // The tray's own taskbar identity. Without it the windows take the exe's default identity, which is also the one a
+        // desktop shortcut made before 1.0.1 has (it starts this exe): a pinned shortcut then grouped with the profiles
+        // window, and clicking it minimised and restored that window instead of opening Claude.
+        SetCurrentProcessExplicitAppUserModelID(Clauderoo.Core.DesktopShortcut.TrayAppId);
         Clauderoo.Core.AppLog.Start(Clauderoo.Core.ClauderooPaths.ForCurrentUser(), "tray");
         ApplicationConfiguration.Initialize();
         StartWpf(Clauderoo.Core.ClauderooPaths.ForCurrentUser());
