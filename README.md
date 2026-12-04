@@ -108,6 +108,8 @@ Download `clauderoo-<version>-win-x64.zip` from the GitHub Releases page, unzip 
 
 If the .NET 10 Desktop Runtime is missing, `install.cmd` installs it first. It uses winget when available, and otherwise downloads Microsoft's installer and checks that Microsoft signed it. Windows asks for permission before installing it. If Claude Code isn't installed, `install.cmd` asks whether to install it with Anthropic's installer (`irm https://claude.ai/install.ps1 | iex`). Then it runs `clauderoo.exe install`. If you already have the runtime, you can run `.\clauderoo.exe install` yourself instead.
 
+Windows may warn before running `install.cmd`, because it came from the internet and isn't code-signed: choose **Run** (or **More info › Run anyway**). Options, when you run it from a terminal: `install.cmd -NoTray` doesn't start the tray app, and `install.cmd -NoClaude` doesn't offer to install Claude Code.
+
 The release also has a `.sha256` file if you want to check the download yourself.
 
 ### Build from source
