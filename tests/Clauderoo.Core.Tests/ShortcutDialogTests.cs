@@ -31,7 +31,7 @@ public class ShortcutDialogTests : IDisposable
 
     private ShortcutWindow Make(string? initial, Func<IWin32Window, string, bool>? confirm = null, Action? checkVsCode = null,
         Func<string, string?>? terminalProblem = null, Func<string, TasksResult>? ensureTasks = null,
-        Func<IWin32Window, string, bool>? confirmWithoutTask = null, Func<string, string, string>? ensureIcon = null) =>
+        Func<IWin32Window, string, bool>? confirmWithoutTask = null, Func<string, string, string?, string>? ensureIcon = null) =>
         new("work", initial, _desktop, confirm ?? ((_, _) => true), () => _tray, checkVsCode ?? (() => { }),
             terminalProblem ?? (_ => null), ensureTasks ?? (_ => TasksResult.AlreadyThere), confirmWithoutTask ?? ((_, _) => true),
             new ClauderooPaths(_root), ensureIcon);
@@ -113,7 +113,7 @@ public class ShortcutDialogTests : IDisposable
         var ico = Path.Combine(_root, "made.ico");
         File.WriteAllText(ico, "x");
         (string, string)? asked = null;
-        var dlg = Make(_app, ensureIcon: (p, c) => { asked = (p, c); return ico; });
+        var dlg = Make(_app, ensureIcon: (p, c, _) => { asked = (p, c); return ico; });
         dlg.PictureForTest = "code";
         dlg.ColourForTest = "ocean";
         dlg.CreateForTest();
@@ -127,7 +127,7 @@ public class ShortcutDialogTests : IDisposable
     public void Create_AppIcon_UsesTrayExe() => Sta.RunWpf(() =>
     {
         var called = false;
-        var dlg = Make(_app, ensureIcon: (_, _) => { called = true; return "x"; });
+        var dlg = Make(_app, ensureIcon: (_, _, _) => { called = true; return "x"; });
         dlg.CreateForTest();
 
         Assert.False(called);
@@ -137,7 +137,7 @@ public class ShortcutDialogTests : IDisposable
     [Fact]
     public void Create_IconFails_FallsBackToAppIcon_WithNote() => Sta.RunWpf(() =>
     {
-        var dlg = Make(_app, ensureIcon: (_, _) => throw new IOException("disk full"));
+        var dlg = Make(_app, ensureIcon: (_, _, _) => throw new IOException("disk full"));
         dlg.PictureForTest = "code";
         dlg.CreateForTest();
 
@@ -159,8 +159,19 @@ public class ShortcutDialogTests : IDisposable
     public void InitialFolder_FillsDefaultName() => Sta.RunWpf(() =>
     {
         var dlg = Make(_app);
-        Assert.Equal("Claude · work · app", dlg.NameForTest);
+        Assert.Equal("Terminal · work · app", dlg.NameForTest);
         Assert.True(dlg.CreateEnabledForTest);
+    });
+
+    [Fact]
+    public void DefaultName_FollowsKind_UntilEdited() => Sta.RunWpf(() =>
+    {
+        var dlg = Make(_app);
+        dlg.KindForTest = ShortcutKind.VsCode;
+        Assert.Equal("VS Code · work · app", dlg.NameForTest);
+        dlg.NameForTest = "Mine";
+        dlg.KindForTest = ShortcutKind.Terminal;
+        Assert.Equal("Mine", dlg.NameForTest);
     });
 
     [Fact]
@@ -575,7 +586,7 @@ public class ShortcutDialogTests : IDisposable
         o is System.Windows.FrameworkElement { Name.Length: > 0 } fe ? fe.Name : o?.GetType().Name ?? "nothing";
 
     [Fact]
-    public void TabOrder_IsFolder_Browse_OpensIn_StartClaude_Previous_Name_Tile_MoreIcons_Dot_Cancel_Create() => Sta.RunWpf(() =>
+    public void TabOrder_IsFolder_Browse_OpensIn_StartClaude_Previous_Name_Tile_MoreIcons_Dot_Pin_Cancel_Create() => Sta.RunWpf(() =>
     {
         var dlg = Make(_app);
         dlg.KindForTest = ShortcutKind.VsCode;
@@ -595,7 +606,8 @@ public class ShortcutDialogTests : IDisposable
             [
                 dlg.FindName("BrowseButton"), dlg.FindName("VsCodeItem"), dlg.FindName("StartClaude"),
                 previous.ItemContainerGenerator.ContainerFromIndex(0), dlg.FindName("ShortcutName"),
-                dlg.SelectedTileForTest!, dlg.MoreIconsButtonForTest, dlg.SelectedDotForTest!, dlg.FindName("CancelButton"),
+                dlg.SelectedTileForTest!, dlg.MoreIconsButtonForTest, dlg.SelectedDotForTest!, dlg.FindName("PinCheck"),
+                dlg.FindName("CancelButton"),
                 dlg.FindName("CreateButton"), // as they show
             ];
             foreach (var want in expected)

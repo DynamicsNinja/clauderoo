@@ -196,7 +196,7 @@ static partial class Renderer
         ShortcutWindow Dialog()
         {
             var d = new ShortcutWindow("work", @"C:\src\api", desktop, (_, _) => false, () => "clauderoow.exe", () => { },
-                _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, paths, (_, _) => throw new IOException("not here"));
+                _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, paths, (_, _, _) => throw new IOException("not here"));
             d.KindForTest = ShortcutKind.VsCode;
             d.StartClaudeForTest = true;
             d.PreviousForTest = "last";

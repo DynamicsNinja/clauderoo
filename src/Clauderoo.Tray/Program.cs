@@ -9,11 +9,16 @@ static class Program
         if (args.Length == 1 && string.Equals(args[0], Clauderoo.Core.AutoSchedule.TrayArgument, StringComparison.OrdinalIgnoreCase))
             return HiddenAutoOnce.Run();
 
+        // Pin to taskbar (TaskbarPin): its own process, so it can take the shortcut's identity. Before the mutex.
+        if (args.Length > 0 && string.Equals(args[0], TaskbarPin.PinArgument, StringComparison.OrdinalIgnoreCase))
+            return TaskbarPin.RunHelperProcess(args);
+
         // A desktop shortcut: `--launch terminal|code <profile> <dir>`. Before the mutex, so it works with or without a running tray.
         if (args.Length > 0 && string.Equals(args[0], Clauderoo.Core.DesktopShortcut.LaunchArgument, StringComparison.OrdinalIgnoreCase))
         {
-            // Older shortcuts carry no identity of their own: this keeps the launch off clauderoo's taskbar button.
-            SetCurrentProcessExplicitAppUserModelID(Clauderoo.Core.DesktopShortcut.LaunchAppId);
+            // The shortcut's own identity (the one Write gave it), so the launch shows on that shortcut's taskbar button and
+            // never on clauderoo's.
+            SetCurrentProcessExplicitAppUserModelID(Clauderoo.Core.DesktopShortcut.AppIdForLaunch(args));
             ApplicationConfiguration.Initialize();
             return ShortcutLaunch.RunHidden(args);
         }

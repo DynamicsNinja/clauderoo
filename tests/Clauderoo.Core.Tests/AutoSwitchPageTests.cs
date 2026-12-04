@@ -135,6 +135,25 @@ public class AutoSwitchPageTests
     });
 
     [Fact]
+    public void AutoSwitch_Off_DisablesThresholdAndOrder_KeepingTheirValues() => Sta.RunWpf(() =>
+    {
+        using var rig = new Rig(new AutoSwitchSettings { Enabled = false, Threshold = 85, Order = ["work"] });
+        var p = rig.Page();
+        Assert.False(p.OptionsEnabledForTest);
+        Assert.False(p.ThresholdForTest.IsEnabled);
+        Assert.All(p.BoxesForTest, b => Assert.False(b.IsEnabled));
+        Assert.False(p.UpForTest.IsEnabled || p.DownForTest.IsEnabled);
+
+        p.EnabledForTest.IsChecked = true;
+        Assert.True(p.OptionsEnabledForTest);
+        Assert.True(p.ThresholdForTest.IsEnabled);
+        Assert.Equal("85", p.ThresholdForTest.Text);
+
+        p.Revert(); // back to the saved "off"
+        Assert.False(p.OptionsEnabledForTest);
+    });
+
+    [Fact]
     public void AutoSwitch_NoSettingsSaved_ShowsTheDefaults() => Sta.RunWpf(() =>
     {
         using var rig = new Rig();
@@ -332,7 +351,7 @@ public class AutoSwitchPageTests
     [Fact]
     public void AutoSwitch_MoveUpDown_ReordersAndFollowsTheRow() => Sta.RunWpf(() =>
     {
-        using var rig = new Rig(new AutoSwitchSettings { Order = ["work", "vx"] });
+        using var rig = new Rig(new AutoSwitchSettings { Enabled = true, Order = ["work", "vx"] });
         var p = rig.Page();
         Assert.Equal(0, p.SelectedForTest);
         Assert.False(p.UpForTest.IsEnabled);
@@ -371,7 +390,7 @@ public class AutoSwitchPageTests
     [Fact]
     public void AutoSwitch_List_EachRowIsATabStop_AndSpaceToggles() => Sta.RunWpf(() =>
     {
-        using var rig = new Rig(new AutoSwitchSettings { Order = ["work"] });
+        using var rig = new Rig(new AutoSwitchSettings { Enabled = true, Order = ["work"] });
         var p = rig.Page();
         var w = new Window { Content = p, Width = 600, Height = 600, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000 };
         try
@@ -521,7 +540,7 @@ public class AutoSwitchPageTests
     [Fact]
     public void AutoSwitch_AccessKeys_AreRegisteredToTheRightTargets_AndMoveTheRow() => Sta.RunWpf(() =>
     {
-        using var rig = new Rig(new AutoSwitchSettings { Order = ["work", "vx"] });
+        using var rig = new Rig(new AutoSwitchSettings { Enabled = true, Order = ["work", "vx"] });
         var p = rig.Page();
         var w = new Window { Content = p, Width = 600, Height = 700, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000 };
         try

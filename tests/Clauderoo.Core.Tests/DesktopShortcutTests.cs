@@ -33,10 +33,13 @@ public class DesktopShortcutTests
     [Theory, InlineData("terminal", ShortcutKind.Terminal), InlineData("CODE", ShortcutKind.VsCode)]
     public void TryParseKind_Known(string s, ShortcutKind k) { Assert.True(DesktopShortcut.TryParseKind(s, out var got)); Assert.Equal(k, got); }
     [Fact] public void TryParseKind_Unknown() => Assert.False(DesktopShortcut.TryParseKind("cursor", out _));
-    [Fact] public void DefaultName_UsesFolderName() =>
-        Assert.Equal("Claude · work · app", DesktopShortcut.DefaultName("work", @"C:\src\app\"));
+    [Fact] public void DefaultName_SaysWhatItOpens_AndTheFolderName()
+    {
+        Assert.Equal("Terminal · work · app", DesktopShortcut.DefaultName(ShortcutKind.Terminal, "work", @"C:\src\app\"));
+        Assert.Equal("VS Code · work · app", DesktopShortcut.DefaultName(ShortcutKind.VsCode, "work", @"C:\src\app"));
+    }
     [Fact] public void DefaultName_DriveRoot() =>
-        Assert.Equal("Claude · work · C", DesktopShortcut.DefaultName("work", @"C:\"));
+        Assert.Equal("Terminal · work · C", DesktopShortcut.DefaultName(ShortcutKind.Terminal, "work", @"C:\"));
     [Theory, InlineData("a<b>c", "a_b_c"), InlineData("  x.  ", "x"), InlineData("...", "Claude"), InlineData("<>", "__")]
     public void SafeFileName_Cleans(string input, string expected) => Assert.Equal(expected, DesktopShortcut.SafeFileName(input));
     [Theory, InlineData("con", "con_"), InlineData("CON", "CON_"), InlineData("con.txt", "con_.txt"), InlineData("Aux", "Aux_"),
@@ -117,8 +120,10 @@ public class DesktopShortcutTests
             Assert.Equal(0, info.IconIndex);
             Assert.Equal(dir, info.WorkingDir);
             Assert.Equal(["--launch", DesktopShortcut.KindArgument(kind), "my profile", dir], SplitArgs(info.Arguments));
-            // Not the tray's identity: the taskbar must not count a launch as clauderoo and switch to its window.
-            Assert.Equal(DesktopShortcut.LaunchAppId, info.AppUserModelId);
+            // Not the tray's identity: the taskbar must not count a launch as clauderoo and switch to its window. Its own
+            // per-shortcut identity, so several shortcuts can be pinned side by side.
+            Assert.Equal(DesktopShortcut.AppIdFor(kind, "my profile", dir), info.AppUserModelId);
+            Assert.StartsWith(DesktopShortcut.LaunchAppId + ".", info.AppUserModelId);
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
     }

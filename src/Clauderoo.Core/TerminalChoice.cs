@@ -23,6 +23,45 @@ public static class TerminalChoice
     public static string TerminalOf(ClauderooConfig cfg) => Terminals.Contains(cfg.Terminal) ? cfg.Terminal : Wt;
     public static string ShellOf(ClauderooConfig cfg) => cfg.Shell is { } s && Shells.Contains(s) ? s : Cmd;
 
+    /// <summary>
+    /// `run --tab` flags (and a Terminal shortcut's arguments) that override <see cref="ClauderooConfig.Terminal"/> and
+    /// <see cref="ClauderooConfig.Shell"/> for one launch, so a shortcut always opens the terminal it was made for.
+    /// </summary>
+    public const string TerminalFlag = "--terminal";
+    public const string ShellFlag = "--shell";
+
+    public static bool IsTerminal(string? s) => s is not null && Terminals.Contains(s);
+    public static bool IsShell(string? s) => s is not null && Shells.Contains(s);
+
+    /// <summary>A terminal and shell a shortcut can open, with the label the shortcut dialog shows for it.</summary>
+    public sealed record Option(string Terminal, string Shell)
+    {
+        public string Label => $"{(Terminal == Conhost ? "Console window" : "Windows Terminal")} · {ShellName(Shell)}";
+    }
+
+    /// <summary>
+    /// The terminal and shell pairs installed here, so a shortcut can't be made for one that fails to start: Windows
+    /// Terminal only when wt.exe is found (the console window is part of Windows), Command Prompt always, and each
+    /// PowerShell only when its exe is on PATH. Windows Terminal first, then the console window; shells in
+    /// <see cref="Shells"/> order.
+    /// </summary>
+    public static IReadOnlyList<Option> Available(bool wtAvailable, Func<string, bool>? onPath = null)
+    {
+        onPath ??= OnPath;
+        var shells = Shells.Where(s => s == Cmd || onPath(ShellExe(s))).ToList();
+        return (wtAvailable ? new[] { Wt, Conhost } : [Conhost])
+            .SelectMany(t => shells.Select(s => new Option(t, s))).ToList();
+    }
+
+    /// <summary>The config's terminal and shell when they are among <paramref name="options"/>, else the first option.</summary>
+    public static Option Preferred(ClauderooConfig cfg, IReadOnlyList<Option> options)
+    {
+        var shell = ShellOf(cfg);
+        return options.FirstOrDefault(o => o.Terminal == TerminalOf(cfg) && o.Shell == shell)
+            ?? options.FirstOrDefault(o => o.Shell == shell)
+            ?? options[0];
+    }
+
     public static bool IsPowerShell(string shell) => shell is Pwsh or PowerShell;
 
     /// <summary>The shell's exe, as found on PATH.</summary>

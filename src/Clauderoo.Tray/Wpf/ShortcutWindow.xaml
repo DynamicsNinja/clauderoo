@@ -119,6 +119,12 @@
             <ui:ToggleSwitch x:Name="StartClaude" Visibility="Collapsed" IsChecked="True" Margin="0,12,0,0"
                              HorizontalAlignment="Left" Content="Start Claude in VS Code's terminal" />
 
+            <!-- Terminal shortcuts only: the installed terminal and shell this shortcut opens (its icon shows the shell). -->
+            <StackPanel x:Name="TerminalRow" Visibility="Collapsed">
+                <Label Style="{StaticResource FieldLabel}" Content="Terminal _app" Target="{Binding ElementName=TerminalList}" />
+                <ComboBox x:Name="TerminalList" HorizontalAlignment="Left" MinWidth="280" AutomationProperties.Name="Terminal app" />
+            </StackPanel>
+
             <StackPanel x:Name="PreviousRow">
                 <Label Style="{StaticResource FieldLabel}" Content="Previous conversation" Target="{Binding ElementName=PreviousList}" />
                 <ListBox x:Name="PreviousList" Style="{StaticResource Segmented}" AutomationProperties.Name="Previous conversation"
@@ -162,6 +168,13 @@
                            RenderOptions.BitmapScalingMode="HighQuality" />
                 </Border>
             </Grid>
+
+            <!-- It always goes on the desktop; Pin to taskbar also asks Windows after Create (its own prompt). A pinned
+                 shortcut can only be unpinned from the taskbar itself, so editing one shows the box ticked and fixed, with a note. -->
+            <CheckBox x:Name="PinCheck" Margin="0,16,0,0" HorizontalAlignment="Left" AutomationProperties.Name="Pin to taskbar">
+                <AccessText Text="_Pin to taskbar" />
+            </CheckBox>
+            <TextBlock x:Name="PinNote" Style="{StaticResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
 
             <!-- The error (a FieldMessage keeps its line, so the dialog doesn't jump). -->
             <ContentControl x:Name="Error" Style="{StaticResource FieldMessage}" Tag="Error" />

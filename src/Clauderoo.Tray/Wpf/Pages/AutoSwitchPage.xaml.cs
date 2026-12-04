@@ -175,6 +175,19 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
             _lastValid = _m.ThresholdText;
         }
         finally { _filling = false; }
+        ShowEnabled();
+    }
+
+    // Off, the threshold and the order don't apply: disabled (which reaches every control in them) and dimmed. They keep
+    // their values, so switching back on finds them as they were.
+    private void ShowEnabled()
+    {
+        var on = EnabledSwitch.IsChecked == true;
+        foreach (var part in new FrameworkElement[] { ThresholdRow, OrderCard })
+        {
+            part.IsEnabled = on;
+            part.Opacity = on ? 1 : 0.5;
+        }
     }
 
     private void Fill(int select)
@@ -278,6 +291,7 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
     {
         if (_filling) return;
         _m.Enabled = EnabledSwitch.IsChecked == true;
+        ShowEnabled();
         DirtyChanged?.Invoke();
     }
 
@@ -303,6 +317,7 @@ internal partial class AutoSwitchPage : System.Windows.Controls.UserControl, ISh
 
     internal System.Windows.Controls.TextBox ThresholdForTest => ThresholdBox;
     internal Wpf.Ui.Controls.ToggleSwitch EnabledForTest => EnabledSwitch;
+    internal bool OptionsEnabledForTest => ThresholdRow.IsEnabled && OrderCard.IsEnabled;
     internal IReadOnlyList<System.Windows.Controls.CheckBox> BoxesForTest => _rows.Select(r => r.Box).ToList();
     internal System.Windows.Controls.Button UpForTest => UpButton;
     internal System.Windows.Controls.Button DownForTest => DownButton;

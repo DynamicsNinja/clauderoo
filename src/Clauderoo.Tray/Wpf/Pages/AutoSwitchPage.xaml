@@ -15,7 +15,8 @@
                          Checked="OnEdited" Unchecked="OnEdited"
                          AutomationProperties.Name="Switch the default profile automatically" />
 
-        <Border Style="{StaticResource SettingRow}">
+        <!-- The threshold and the order only matter while auto-switch is on: off, both are disabled and dimmed. -->
+        <Border x:Name="ThresholdRow" Style="{StaticResource SettingRow}">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Right" Text="% of the 5-hour or 7-day limit" Foreground="{DynamicResource Sub}"
                            VerticalAlignment="Center" Margin="8,0,0,0" />
@@ -27,7 +28,7 @@
             </DockPanel>
         </Border>
 
-        <Border Style="{StaticResource Card}" Margin="0,8,0,0"> <!-- 4 under the rows + 8 = the 12 between groups -->
+        <Border x:Name="OrderCard" Style="{StaticResource Card}" Margin="0,8,0,0"> <!-- 4 under the rows + 8 = the 12 between groups -->
             <StackPanel>
                 <Label x:Name="OrderLabel" Content="_Order" Foreground="{DynamicResource Strong}" FontWeight="SemiBold" Padding="0"
                        FontSize="{StaticResource FontSizeBody}" /> <!-- CardTitle's look; a Label for its access key -->

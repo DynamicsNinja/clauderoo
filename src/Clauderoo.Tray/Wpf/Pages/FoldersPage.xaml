@@ -190,8 +190,27 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="130" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Dir}" Style="{StaticResource MonoText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" TextTrimming="CharacterEllipsis"
-                                                   ToolTip="{Binding Dir}" VerticalAlignment="Center" />
+                                        <DockPanel>
+                                            <!-- Its shortcuts, after the path: a link glyph and what they open and where. -->
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,8,0" VerticalAlignment="Center"
+                                                        ToolTip="{Binding Shortcuts}">
+                                                <StackPanel.Style>
+                                                    <Style TargetType="StackPanel">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasShortcut}" Value="False">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </StackPanel.Style>
+                                                <local:DecorativeSymbol Symbol="Link24" FontSize="12" Margin="0,0,4,0" VerticalAlignment="Center"
+                                                                        Foreground="{DynamicResource Sub}" />
+                                                <TextBlock Text="{Binding Shortcuts}" Style="{StaticResource Caption}" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Dir}" Style="{StaticResource MonoText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding Dir}" VerticalAlignment="Center" />
+                                        </DockPanel>
                                         <TextBlock Grid.Column="1" Text="{Binding LastUsed}" Style="{StaticResource LastUsedText}" />
                                         <ContentControl Grid.Column="1" Style="{StaticResource RowMissingTag}" />
                                     </Grid>
@@ -214,7 +233,8 @@
                     <local:FooterSplit x:Name="Footer">
                         <WrapPanel x:Name="EditActions" Orientation="Horizontal">
                             <Button x:Name="RemoveButton" Style="{StaticResource SubtleButton}" Margin="0,0,8,0" Content="_Remove folder" Click="OnRemove" />
-                            <Button x:Name="ShortcutButton" Style="{StaticResource SubtleButton}" Content="Desktop _shortcut…" Click="OnShortcut" />
+                            <Button x:Name="ShortcutButton" Style="{StaticResource SubtleButton}" Margin="0,0,8,0" Content="New _shortcut…" Click="OnShortcut" />
+                            <Button x:Name="EditShortcutButton" Style="{StaticResource SubtleButton}" Content="_Edit shortcut…" Click="OnEditShortcut" />
                         </WrapPanel>
                         <StackPanel x:Name="OpenActions" Orientation="Horizontal">
                             <Button x:Name="TerminalButton" Style="{StaticResource PrimaryButton}" Click="OnTerminal"

@@ -11,6 +11,10 @@ public enum ShortcutKind { Terminal, VsCode }
 public sealed record ShortcutInfo(string Target, string Arguments, string WorkingDir, string IconPath, int IconIndex,
     string? AppUserModelId = null);
 
+/// <summary>What a clauderoo shortcut opens: the fields of its <c>--launch</c> arguments.</summary>
+public sealed record ShortcutSpec(ShortcutKind Kind, string Profile, string Dir, bool StartClaude = false,
+    string? Previous = null, string? Terminal = null, string? Shell = null);
+
 /// <summary>
 /// Desktop shortcuts that start the tray exe with <c>--launch terminal|code &lt;profile&gt; &lt;dir&gt;</c>,
 /// which opens Claude under that profile in that folder.
@@ -25,6 +29,37 @@ public static class DesktopShortcut
     /// VS Code and its own process has no window.
     /// </summary>
     public const string LaunchAppId = "DynamicsNinja.Clauderoo.Launch";
+
+    /// <summary>
+    /// The taskbar identity of one shortcut: <see cref="LaunchAppId"/> plus a hash of what it opens (kind, profile,
+    /// folder, terminal, shell). The taskbar treats shortcuts with one identity as one app, so a shared id let only one
+    /// clauderoo shortcut be pinned at a time (the next offered only "Unpin"); this one is stable, so rewriting a shortcut
+    /// keeps its pin, and it never equals <see cref="TrayAppId"/>.
+    /// </summary>
+    public static string AppIdFor(ShortcutKind kind, string profile, string dir, string? terminal = null, string? shell = null)
+    {
+        var key = string.Join('\n', KindArgument(kind), profile,
+            Path.TrimEndingDirectorySeparator(dir).ToUpperInvariant(), terminal ?? "", shell ?? "");
+        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(key));
+        return $"{LaunchAppId}.{Convert.ToHexString(hash, 0, 8)}";
+    }
+
+    /// <summary>
+    /// The identity <see cref="AppIdFor"/> gave the shortcut that ran with these <c>--launch</c> arguments, so the
+    /// launch shows on that shortcut's own taskbar button; <see cref="LaunchAppId"/> when they don't parse.
+    /// </summary>
+    public static string AppIdForLaunch(IReadOnlyList<string> args)
+    {
+        if (args.Count < 4 || !TryParseKind(args[1], out var kind)) return LaunchAppId;
+        string? terminal = null, shell = null;
+        for (var i = 4; i + 1 < args.Count; i++)
+        {
+            if (args[i] == TerminalChoice.TerminalFlag) terminal = args[i + 1];
+            else if (args[i] == TerminalChoice.ShellFlag) shell = args[i + 1];
+        }
+        return AppIdFor(kind, args[2], args[3], kind == ShortcutKind.Terminal ? terminal : null,
+            kind == ShortcutKind.Terminal ? shell : null);
+    }
 
     /// <summary>The tray's own taskbar identity, set explicitly so it never matches a shortcut, old or new.</summary>
     public const string TrayAppId = "DynamicsNinja.Clauderoo";
@@ -47,25 +82,99 @@ public static class DesktopShortcut
 
     /// <summary>
     /// <paramref name="previous"/> (last, ask or new) is written only where Claude starts: always for Terminal, and for
-    /// VS Code only with <paramref name="startClaude"/>. Anything else throws ArgumentException.
+    /// VS Code only with <paramref name="startClaude"/>. A Terminal shortcut also carries its own
+    /// <paramref name="terminal"/> (wt|conhost) and <paramref name="shell"/> (cmd|pwsh|powershell) when given, so it
+    /// keeps opening the terminal its icon shows even after the config changes; a shortcut without them (older ones)
+    /// follows the config. Both or neither; anything else throws ArgumentException.
     /// </summary>
     public static IReadOnlyList<string> Arguments(ShortcutKind kind, string profile, string dir, bool startClaude = false,
-        string? previous = null)
+        string? previous = null, string? terminal = null, string? shell = null)
     {
         previous = CheckPrevious(previous);
+        CheckTerminal(terminal, shell);
         var claude = kind == ShortcutKind.VsCode && startClaude;
         List<string> args = [LaunchArgument, KindArgument(kind), profile, dir];
         if (claude) args.Add(StartClaudeArgument);
+        if (kind == ShortcutKind.Terminal && terminal is not null)
+            args.AddRange([TerminalChoice.TerminalFlag, terminal, TerminalChoice.ShellFlag, shell!]);
         if (previous is not null && (claude || kind == ShortcutKind.Terminal)) args.AddRange([PreviousArgument, previous]);
         return args;
     }
 
-    /// <summary>"Claude · profile · folder"; a drive root (no folder name) uses the drive letter.</summary>
-    public static string DefaultName(string profile, string dir)
+    /// <summary>
+    /// The <see cref="ShortcutSpec"/> of a <c>--launch</c> command line (args[0] is --launch), or false when it is
+    /// malformed. After the four fixed arguments: an optional --claude (VS Code only), an optional --terminal t --shell s
+    /// (Terminal only; older shortcuts have none and follow the config), then an optional --previous mode (only where
+    /// Claude starts). The one reader of the format: the launch and the shortcut list both use it.
+    /// </summary>
+    public static bool TryParse(IReadOnlyList<string> args, out ShortcutSpec spec)
+    {
+        spec = null!;
+        if (args.Count < 4 || !string.Equals(args[0], LaunchArgument, StringComparison.OrdinalIgnoreCase)
+            || !TryParseKind(args[1], out var kind))
+            return false;
+        var i = 4;
+        var claude = false;
+        if (i < args.Count && args[i] == StartClaudeArgument)
+        {
+            if (kind != ShortcutKind.VsCode) return false;
+            claude = true;
+            i++;
+        }
+        string? terminal = null, shell = null;
+        if (i < args.Count && args[i] == TerminalChoice.TerminalFlag)
+        {
+            if (kind != ShortcutKind.Terminal || args.Count < i + 4 || !TerminalChoice.IsTerminal(args[i + 1])
+                || args[i + 2] != TerminalChoice.ShellFlag || !TerminalChoice.IsShell(args[i + 3]))
+                return false;
+            (terminal, shell) = (args[i + 1], args[i + 3]);
+            i += 4;
+        }
+        string? previous = null;
+        if (i < args.Count)
+        {
+            if (args.Count - i != 2 || args[i] != PreviousArgument
+                || !PreviousConversation.TryParse(args[i + 1], out var mode) || (kind == ShortcutKind.VsCode && !claude))
+                return false;
+            previous = PreviousConversation.Id(mode);
+        }
+        spec = new ShortcutSpec(kind, args[2], args[3], claude, previous, terminal, shell);
+        return true;
+    }
+
+    /// <summary>A .lnk's argument string split as Windows splits a command line (CommandLineToArgvW).</summary>
+    public static string[] SplitArguments(string arguments)
+    {
+        if (string.IsNullOrWhiteSpace(arguments)) return [];
+        var argv = CommandLineToArgvW("x.exe " + arguments, out var n);
+        if (argv == IntPtr.Zero) return [];
+        try
+        {
+            var result = new string[Math.Max(0, n - 1)];
+            for (var i = 1; i < n; i++) result[i - 1] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv, i * IntPtr.Size)) ?? "";
+            return result;
+        }
+        finally { LocalFree(argv); }
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CommandLineToArgvW(string commandLine, out int count);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr mem);
+
+    /// <summary>What a shortcut opens, as its name starts: Terminal or VS Code.</summary>
+    public static string KindName(ShortcutKind kind) => kind == ShortcutKind.VsCode ? "VS Code" : "Terminal";
+
+    /// <summary>
+    /// "Terminal · profile · folder" or "VS Code · profile · folder": every shortcut starts Claude, so the name says what
+    /// it opens instead. A drive root (no folder name) uses the drive letter.
+    /// </summary>
+    public static string DefaultName(ShortcutKind kind, string profile, string dir)
     {
         var folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(dir));
         if (string.IsNullOrEmpty(folder)) folder = dir.TrimEnd('\\', '/', ':');
-        return $"Claude · {profile} · {folder}";
+        return $"{KindName(kind)} · {profile} · {folder}";
     }
 
     /// <summary>A name Windows accepts as a file name: invalid characters become '_', edge spaces and dots go.</summary>
@@ -107,10 +216,26 @@ public static class DesktopShortcut
         : PreviousConversation.TryParse(previous, out var mode) ? PreviousConversation.Id(mode)
         : throw new ArgumentException($"Unknown previous-conversation mode '{previous}' (expected last, ask or new).", nameof(previous));
 
+    private static void CheckTerminal(string? terminal, string? shell)
+    {
+        if ((terminal is null) != (shell is null))
+            throw new ArgumentException("A shortcut's terminal and shell are given together or not at all.");
+        if (terminal is not null && !TerminalChoice.IsTerminal(terminal))
+            throw new ArgumentException($"Unknown terminal '{terminal}' (expected wt or conhost).", nameof(terminal));
+        if (shell is not null && !TerminalChoice.IsShell(shell))
+            throw new ArgumentException($"Unknown shell '{shell}' (expected cmd, pwsh or powershell).", nameof(shell));
+    }
+
+    /// <param name="appId">
+    /// The taskbar identity to give it; null for a new shortcut's own (<see cref="AppIdFor"/>). An edited shortcut keeps
+    /// the one it has, so its taskbar pin stays attached to it.
+    /// </param>
     public static void Write(string lnkPath, ShortcutKind kind, string profile, string dir, string trayExe,
-        bool startClaude = false, string? iconPath = null, string? previous = null)
+        bool startClaude = false, string? iconPath = null, string? previous = null, string? terminal = null,
+        string? shell = null, string? appId = null)
     {
         previous = CheckPrevious(previous); // before anything is created
+        CheckTerminal(terminal, shell);
         object? link = null;
         try
         {
@@ -119,13 +244,14 @@ public static class DesktopShortcut
             link = CreateLink();
             var sl = (IShellLinkW)link;
             sl.SetPath(trayExe);
-            sl.SetArguments(Launcher.WindowsCommandLine(Arguments(kind, profile, dir, startClaude, previous)));
+            sl.SetArguments(Launcher.WindowsCommandLine(Arguments(kind, profile, dir, startClaude, previous, terminal, shell)));
             // Explorer itself refuses a missing or offline "Start in" folder before clauderoow runs; the temp-dir fallback in
             // ShortcutLaunch.RunProcess covers launches that don't go through Explorer.
             sl.SetWorkingDirectory(dir);
             sl.SetIconLocation(iconPath ?? trayExe, 0);
             sl.SetDescription($"Start Claude as {profile} in {dir}");
-            SetAppId((IPropertyStore)link, LaunchAppId);
+            SetAppId((IPropertyStore)link, appId ?? AppIdFor(kind, profile, dir,
+                kind == ShortcutKind.Terminal ? terminal : null, kind == ShortcutKind.Terminal ? shell : null));
             ((IPersistFile)link).Save(lnkPath, true);
         }
         catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or InvalidCastException
