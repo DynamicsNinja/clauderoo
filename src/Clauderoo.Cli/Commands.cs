@@ -650,7 +650,7 @@ public static partial class Commands
             case "uninstall":
                 return ReleaseCommands.Uninstall(pos, output, pm.Paths, pm.Sessions, hooks, () => pm.Config.HomeDir);
             case "install":
-                return ReleaseCommands.Install(pos, output, err, hooks);
+                return ReleaseCommands.Install(pos, output, err, hooks, pm);
         }
         return 0;
     }

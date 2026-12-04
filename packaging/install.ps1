@@ -115,12 +115,15 @@ function Install-ClaudeCode {
     }
 }
 
-# What to do after a successful install, so the window doesn't end on a bare PATH message.
-function Get-NextStep([switch]$NoTray, [bool]$HasSettings) {
-    if ($HasSettings) { return "Your profiles and settings are kept. Open a new terminal to use 'cr'." }
-    if ($NoTray) { return "Next: open a new terminal and run 'cr init' to set up your profiles." }
-    "Next: click the clauderoo icon in the notification area (next to the clock, or under the ^ arrow) and choose " +
-        "Set up clauderoo. Or open a new terminal and run 'cr init'."
+# What to do after a successful install, so the window doesn't end on a bare PATH message. A first install sets
+# clauderoo up and opens its window (clauderoo.exe install does both), so the next step is a profile.
+function Get-NextStep([switch]$NoTray, [bool]$HadSettings) {
+    if ($HadSettings) { return "Your profiles and settings are kept. Open a new terminal to use 'cr'." }
+    if ($NoTray) {
+        return "Next: open a new terminal and run 'cr manage' to add a profile, or 'cr import <file>' for one a colleague exported."
+    }
+    "Next: in the clauderoo window that opened, add a profile, or import one a colleague exported " +
+        "(Settings, Import profiles). Later, find clauderoo in the notification area, next to the clock."
 }
 
 # Dot-sourcing (as the tests do) only defines the functions.
@@ -141,6 +144,7 @@ try {
         else { Install-ClaudeCode }
     }
 
+    $hadSettings = Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.clauderoo\config.json')
     $installArgs = @('install')
     if ($NoTray) { $installArgs += '--no-tray' }
     & $cli @installArgs
@@ -151,7 +155,7 @@ try {
         exit $code
     }
     Write-Host 'Done: clauderoo is installed.' -ForegroundColor Green
-    Write-Host (Get-NextStep -NoTray:$NoTray -HasSettings (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.clauderoo\config.json')))
+    Write-Host (Get-NextStep -NoTray:$NoTray -HadSettings $hadSettings)
     exit 0
 }
 catch {

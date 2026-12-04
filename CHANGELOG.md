@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+- A first install sets clauderoo up and opens its main window, so you can add a profile or import one a colleague exported. You no longer have to find the tray icon and click **Set up clauderoo**. Reinstalls and upgrades work as before.
+
 ## [1.4.0] - 2026-12-04
 
 clauderoo for colleagues who only have Vertex AI at work, and an installer that tells you what it did.

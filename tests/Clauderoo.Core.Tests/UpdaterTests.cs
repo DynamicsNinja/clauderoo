@@ -268,21 +268,61 @@ public class UpdaterTests
         Assert.Equal(0, asked);
     }
 
-    private static ReleaseHooks InstallHooks(bool? restarted, List<string> started, Action<string>? start = null) => new()
+    private static ReleaseHooks InstallHooks(bool? restarted, List<string> started, Action<string, bool>? start = null) => new()
     {
         Install = _ => @"C:\fake\clauderoo",
         RestartTray = () => restarted,
-        StartTray = start ?? started.Add,
+        StartTray = start ?? ((exe, openWindow) => started.Add(openWindow ? exe + " --manage" : exe)),
     };
 
+    /// <summary>`install` on a PC where clauderoo is (<paramref name="setUp"/>) or isn't set up yet.</summary>
+    private static (int code, string o, string e, ProfileManager pm) RunInstall(ReleaseHooks hooks, bool setUp,
+        FakeEnv? env = null, params string[] args)
+    {
+        var home = new TempHome();
+        var pm = new ProfileManager(home.Paths, env ?? new FakeEnv(), () => new DateTime(2026, 11, 17));
+        if (setUp) pm.Init();
+        var o = new StringWriter();
+        var e = new StringWriter();
+        var code = Commands.Run(["install", .. args], o, e, pm, _ => 0, _ => 0, hooks: hooks);
+        return (code, o.ToString(), e.ToString(), pm);
+    }
+
     [Fact]
-    public void Install_NoTrayRunning_StartsTheInstalledTray()
+    public void Install_FirstTime_SetsUp_AndOpensTheMainWindow()
     {
         var started = new List<string>();
-        var r = RunCli(InstallHooks(null, started), "install");
+        var r = RunInstall(InstallHooks(null, started), setUp: false);
+        Assert.Equal(0, r.code);
+        Assert.True(File.Exists(r.pm.Paths.ConfigFile));
+        Assert.Equal("personal", r.pm.Config.DefaultProfile);
+        Assert.Equal([@"C:\fake\clauderoo\clauderoow.exe --manage"], started);
+        Assert.Contains("Set up clauderoo", r.o);
+    }
+
+    [Fact]
+    public void Install_AlreadySetUp_JustStartsTheTray()
+    {
+        var started = new List<string>();
+        var r = RunInstall(InstallHooks(null, started), setUp: true);
         Assert.Equal(0, r.code);
         Assert.Equal([@"C:\fake\clauderoo\clauderoow.exe"], started);
         Assert.Contains("Started the tray app", r.o);
+        Assert.DoesNotContain("Set up clauderoo", r.o);
+    }
+
+    [Fact]
+    public void Install_SetUpFails_WarnsAndStartsTheTrayToSetUpThere()
+    {
+        var env = new FakeEnv();
+        env.User["CLAUDE_CONFIG_DIR"] = @"C:\elsewhere";
+        var started = new List<string>();
+        var r = RunInstall(InstallHooks(null, started), setUp: false, env);
+        Assert.Equal(0, r.code);
+        Assert.False(File.Exists(r.pm.Paths.ConfigFile));
+        Assert.Contains("couldn't set clauderoo up", r.e);
+        Assert.Contains("CLAUDE_CONFIG_DIR", r.e);
+        Assert.Equal([@"C:\fake\clauderoo\clauderoow.exe"], started); // its Set up clauderoo stays, no window
     }
 
     [Theory]
@@ -291,21 +331,22 @@ public class UpdaterTests
     public void Install_TrayRunning_RestartsItInsteadOfStartingAnother(bool restarted, string expected)
     {
         var started = new List<string>();
-        var r = RunCli(InstallHooks(restarted, started), "install");
+        var r = RunInstall(InstallHooks(restarted, started), setUp: true);
         Assert.Equal(0, r.code);
         Assert.Empty(started);
         Assert.Contains(expected, r.o);
     }
 
     [Fact]
-    public void Install_NoTray_LeavesTheTrayAlone()
+    public void Install_NoTray_SetsUpButLeavesTheTrayAlone()
     {
         var started = new List<string>();
         var asked = 0;
         var hooks = InstallHooks(null, started);
         hooks.RestartTray = () => { asked++; return null; };
-        var r = RunCli(hooks, "install", "--no-tray");
+        var r = RunInstall(hooks, setUp: false, null, "--no-tray");
         Assert.Equal(0, r.code);
+        Assert.True(File.Exists(r.pm.Paths.ConfigFile));
         Assert.Empty(started);
         Assert.Equal(0, asked);
         Assert.DoesNotContain("tray", r.o, StringComparison.OrdinalIgnoreCase);
@@ -314,7 +355,7 @@ public class UpdaterTests
     [Fact]
     public void Install_TrayFailsToStart_StillSucceedsWithAWarning()
     {
-        var r = RunCli(InstallHooks(null, [], _ => throw new System.ComponentModel.Win32Exception("nope")), "install");
+        var r = RunInstall(InstallHooks(null, [], (_, _) => throw new System.ComponentModel.Win32Exception("nope")), setUp: true);
         Assert.Equal(0, r.code);
         Assert.Contains("Installed to", r.o);
         Assert.Contains("cr tray", r.e);

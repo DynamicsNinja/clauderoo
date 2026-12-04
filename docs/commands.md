@@ -171,7 +171,7 @@ In the main window, select a profile and open its **Sharing** tab to see how eac
 | `completion powershell\|bash` | Print a tab-completion script. See [Shell completion](features.md#shell-completion) |
 | `tray` | Start the tray app |
 | `autostart on\|off` | Start the tray app when you log in, or stop doing so |
-| `install [--no-tray]` | Copy clauderoo to `%LOCALAPPDATA%\clauderoo`, add it to `PATH` and start the tray app. A running tray app restarts on the new version instead. `--no-tray` leaves the tray app alone |
+| `install [--no-tray]` | Copy clauderoo to `%LOCALAPPDATA%\clauderoo`, add it to `PATH` and start the tray app. On a first install it also does what `init` does and opens the main window. A running tray app restarts on the new version instead. `--no-tray` leaves the tray app alone (setup still happens) |
 | `version` | Print the installed version (`--version` works too) |
 | `upgrade [--check]` | Install the latest GitHub release after verifying its SHA256. `--check` only says whether a newer one exists. Builds not made from a release can't upgrade |
 | `uninstall [--yes] [--purge]` | Turn off autostart, remove clauderoo from `PATH` and delete the install folder. Asks whether to clear the default profile; `--yes` clears it without asking. Profile data is kept unless you add `--purge`, which also deletes `%USERPROFILE%\.clauderoo` (including `.clauderoo\icons`, so desktop shortcuts made with a picked icon lose it) after you type `delete` to confirm (`--yes` skips that). Purge removes junctions as links, never what they point to, and never touches `~/.claude`. Quit the tray app and close clauderoo's Claude sessions first |

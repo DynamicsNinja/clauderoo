@@ -27,8 +27,8 @@ public sealed class ReleaseHooks
     public Func<bool?>? RestartTray { get; set; }
     /// <summary>`install`'s copy step: takes the source folder, returns the install folder.</summary>
     public Func<string, string>? Install { get; set; }
-    /// <summary>Starts the tray exe at the given path.</summary>
-    public Action<string>? StartTray { get; set; }
+    /// <summary>Starts the tray exe at the given path; true also opens its main window (<c>--manage</c>).</summary>
+    public Action<string, bool>? StartTray { get; set; }
 }
 
 internal static class ReleaseCommands
@@ -40,15 +40,31 @@ internal static class ReleaseCommands
     }
 
     /// <summary>
-    /// Installs, then gets the tray onto the new version: a running tray is asked to restart, otherwise the installed
-    /// one is started. <c>--no-tray</c> skips that (upgrades pass it: they restart the tray themselves).
+    /// Installs; on a first install also sets clauderoo up (what the tray's "Set up clauderoo" does, which has no
+    /// choices). Then gets the tray onto the new version: a running tray is asked to restart, otherwise the installed
+    /// one is started, with its main window open after a first-time setup so adding or importing a profile is the next
+    /// step. <c>--no-tray</c> skips the tray (upgrades pass it: they restart the tray themselves).
     /// </summary>
-    public static int Install(List<string> pos, TextWriter output, TextWriter err, ReleaseHooks? hooks)
+    public static int Install(List<string> pos, TextWriter output, TextWriter err, ReleaseHooks? hooks, ProfileManager pm)
     {
         var noTray = pos.Remove("--no-tray");
         if (pos.Count > 0) throw new ClauderooException("Usage: clauderoo install [--no-tray]");
         var dir = (hooks?.Install ?? Installer.Install)(AppContext.BaseDirectory);
         output.WriteLine($"Installed to {dir} and added it to your PATH. Open a new terminal to use 'clauderoo' (or the short form 'cr').");
+        var setUpNow = false;
+        if (!File.Exists(pm.Paths.ConfigFile))
+        {
+            try
+            {
+                pm.Init();
+                setUpNow = true;
+                output.WriteLine("Set up clauderoo: your Claude folder (~/.claude) is the 'personal' profile.");
+            }
+            catch (ClauderooException e)
+            {
+                err.WriteLine($"warning: couldn't set clauderoo up ({e.Message}). Set it up from the tray icon, or with 'cr init'.");
+            }
+        }
         if (noTray) return 0;
         switch ((hooks?.RestartTray ?? RestartTray)())
         {
@@ -57,8 +73,10 @@ internal static class ReleaseCommands
             default:
                 try
                 {
-                    (hooks?.StartTray ?? StartTrayProcess)(Path.Combine(dir, "clauderoow.exe"));
-                    output.WriteLine("Started the tray app: find it in the notification area.");
+                    (hooks?.StartTray ?? StartTrayProcess)(Path.Combine(dir, "clauderoow.exe"), setUpNow);
+                    output.WriteLine(setUpNow
+                        ? "Started the tray app and opened its window: add a profile there, or import one a colleague exported."
+                        : "Started the tray app: find it in the notification area.");
                 }
                 catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
                 {
@@ -69,8 +87,9 @@ internal static class ReleaseCommands
         return 0;
     }
 
-    private static void StartTrayProcess(string exe) =>
-        Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
+    private static void StartTrayProcess(string exe, bool openWindow) =>
+        Process.Start(new ProcessStartInfo(exe, openWindow ? "--manage" : "")
+            { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
 
     public static int Upgrade(List<string> pos, TextWriter output, TextWriter err, ReleaseHooks? hooks)
     {

@@ -136,7 +136,7 @@ Both ways, `install` copies three programs to `%LOCALAPPDATA%\clauderoo` and add
 | `cr.exe` | Short alias: `cr start work` is the same as `clauderoo start work` |
 | `clauderoow.exe` | The tray app and its main window, without a console window |
 
-Then it starts the tray app. If the tray app is already running, it restarts on the new version. Pass `--no-tray` if you don't want this. Open a new terminal afterwards so the `PATH` change takes effect.
+On a first install, it also sets clauderoo up (your `~/.claude` becomes the home profile, `personal`) and opens the main window, so you can add or import a profile. Then it starts the tray app. If the tray app is already running, it restarts on the new version. Pass `--no-tray` if you don't want this. Open a new terminal afterwards so the `PATH` change takes effect.
 
 **Upgrading:** from a release install, run `cr upgrade`. It downloads the latest release, checks its SHA256 and runs its installer. The tray app also checks every 6 hours and offers "Update to vX" in its flyout and menu (turn this off on the **Settings** page, where **Check for updates now…** checks right away); clicking it shows the download and install in a window and restarts the tray on the new version. `cr upgrade` restarts a running tray too. From a source build, pull, publish again and rerun `publish\clauderoo.exe install`. Running copies are moved aside and replaced, and if copying fails the old version is put back.
 
@@ -144,8 +144,9 @@ Then it starts the tray app. If the tray app is already running, it restarts on 
 
 ## Quick start
 
+A first install already set clauderoo up: your existing `~/.claude` is the home profile, named `personal`. Then:
+
 ```powershell
-cr init                      # adopt your existing ~/.claude as the "home" profile
 cr add work                  # create a second profile
 cr start work                # start Claude for it in this terminal and log in once
 cr default work              # optional: make plain `claude` use it in new terminals
@@ -153,11 +154,9 @@ cr tray                      # start the tray app (install already did, if you q
 cr autostart on              # optional: start the tray app when you log in
 ```
 
-`cr init` names the home profile `personal` unless you pass `--name`:
+To give the home profile another name, run `cr rename personal <name>`. If clauderoo isn't set up (you installed an older version, or setup failed), run `cr init`. `--name` picks the home profile's name.
 
 ```text
-> cr init
-Initialised. Home profile 'personal' uses your existing Claude folder.
 > cr add work
 Added profile 'work'. Run 'clauderoo start work' and sign in.
 ```
@@ -192,7 +191,7 @@ If you'd rather use the window, run `cr manage`. To open a session in a new Wind
 
 You don't need a Claude account to use clauderoo's folders, shortcuts, conversations and launcher. With only your company's Vertex AI access:
 
-1. Install clauderoo and set it up (the tray icon's **Set up clauderoo**, or `cr init`). Your `~/.claude` becomes the home profile. It stays a Claude login you never sign in to.
+1. Install clauderoo. A first install sets it up and opens its window: your `~/.claude` becomes the home profile, a Claude login you never sign in to.
 2. Get a Vertex profile. Import the one a colleague exported (`cr import vertex.json`, or **Import profiles** on the Settings page), or make one with `cr add work` and `cr provider work vertex --project <id> --region <region>`. See [Setting up Vertex AI](docs/providers.md#setting-up-vertex-ai).
 3. Sign in to Google (`gcloud auth application-default login`, or **Sign in to Google…** on the profile's Account tab) and run **Check setup** (`cr check work`).
 

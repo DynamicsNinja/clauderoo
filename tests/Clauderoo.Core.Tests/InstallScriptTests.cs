@@ -96,15 +96,15 @@ public class InstallScriptTests : IDisposable
     }
 
     [Theory]
-    [InlineData("-HasSettings $true", "Your profiles and settings are kept")]
-    [InlineData("-HasSettings $false", "choose Set up clauderoo")]
-    [InlineData("-HasSettings $false -NoTray", "run 'cr init'")]
+    [InlineData("-HadSettings $true", "Your profiles and settings are kept")]
+    [InlineData("-HadSettings $false", "in the clauderoo window that opened, add a profile")]
+    [InlineData("-HadSettings $false -NoTray", "run 'cr manage'")]
     public void GetNextStep_SaysWhatToDoAfterInstalling(string args, string expected) =>
         Assert.Contains(expected, Run($"Get-NextStep {args}"));
 
     [Fact]
-    public void GetNextStep_NoTray_DoesNotPointAtTheTrayIcon() =>
-        Assert.DoesNotContain("notification area", Run("Get-NextStep -HasSettings $false -NoTray"));
+    public void GetNextStep_NoTray_DoesNotPointAtTheWindow() =>
+        Assert.DoesNotContain("window that opened", Run("Get-NextStep -HadSettings $false -NoTray"));
 
     [Fact]
     public void DotSourcing_DefinesTheFunctionsWithoutInstalling() =>
