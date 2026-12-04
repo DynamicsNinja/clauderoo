@@ -12,6 +12,8 @@ static class Program
         // A desktop shortcut: `--launch terminal|code <profile> <dir>`. Before the mutex, so it works with or without a running tray.
         if (args.Length > 0 && string.Equals(args[0], Clauderoo.Core.DesktopShortcut.LaunchArgument, StringComparison.OrdinalIgnoreCase))
         {
+            // Older shortcuts carry no identity of their own: this keeps the launch off clauderoo's taskbar button.
+            SetCurrentProcessExplicitAppUserModelID(Clauderoo.Core.DesktopShortcut.LaunchAppId);
             ApplicationConfiguration.Initialize();
             return ShortcutLaunch.RunHidden(args);
         }
@@ -52,6 +54,9 @@ static class Program
         try { ThemeService.Apply(ThemeService.Parse(theme)); }
         catch (Exception e) { Clauderoo.Core.AppLog.Warn($"Tray: setting the WPF theme failed: {e.GetType().Name}: {e.Message}"); }
     }
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 
     private static bool WaitFor(Mutex mutex, TimeSpan timeout)
     {

@@ -8,7 +8,8 @@ namespace Clauderoo.Core;
 public enum ShortcutKind { Terminal, VsCode }
 
 /// <summary>The fields of a .lnk that clauderoo writes and reads back.</summary>
-public sealed record ShortcutInfo(string Target, string Arguments, string WorkingDir, string IconPath, int IconIndex);
+public sealed record ShortcutInfo(string Target, string Arguments, string WorkingDir, string IconPath, int IconIndex,
+    string? AppUserModelId = null);
 
 /// <summary>
 /// Desktop shortcuts that start the tray exe with <c>--launch terminal|code &lt;profile&gt; &lt;dir&gt;</c>,
@@ -17,6 +18,13 @@ public sealed record ShortcutInfo(string Target, string Arguments, string Workin
 public static class DesktopShortcut
 {
     public const string LaunchArgument = "--launch";
+
+    /// <summary>
+    /// The taskbar identity (AppUserModelID) of a shortcut. Without one the launch takes the tray exe's identity, so the
+    /// taskbar shows clauderoo as starting and switches to its open window, although the shortcut opens a terminal or
+    /// VS Code and its own process has no window.
+    /// </summary>
+    public const string LaunchAppId = "DynamicsNinja.Clauderoo.Launch";
 
     public static string KindArgument(ShortcutKind k) => k == ShortcutKind.VsCode ? "code" : "terminal";
 
@@ -114,6 +122,7 @@ public static class DesktopShortcut
             sl.SetWorkingDirectory(dir);
             sl.SetIconLocation(iconPath ?? trayExe, 0);
             sl.SetDescription($"Start Claude as {profile} in {dir}");
+            SetAppId((IPropertyStore)link, LaunchAppId);
             ((IPersistFile)link).Save(lnkPath, true);
         }
         catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or InvalidCastException
@@ -140,13 +149,62 @@ public static class DesktopShortcut
             sb.Clear(); sl.GetWorkingDirectory(sb, sb.Capacity);
             var wd = sb.ToString();
             sb.Clear(); sl.GetIconLocation(sb, sb.Capacity, out var idx);
-            return new ShortcutInfo(target, args, wd, sb.ToString(), idx);
+            return new ShortcutInfo(target, args, wd, sb.ToString(), idx, GetAppId((IPropertyStore)link));
         }
         catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or InvalidCastException)
         {
             throw new ClauderooException($"Couldn't read the shortcut: {e.Message}");
         }
         finally { if (link is not null) Marshal.FinalReleaseComObject(link); }
+    }
+
+    private static void SetAppId(IPropertyStore store, string id)
+    {
+        var key = AppIdKey;
+        var v = new PropVariant { vt = VT_LPWSTR, p = Marshal.StringToCoTaskMemUni(id) };
+        try
+        {
+            store.SetValue(ref key, ref v);
+            store.Commit();
+        }
+        finally { PropVariantClear(ref v); }
+    }
+
+    private static string? GetAppId(IPropertyStore store)
+    {
+        var key = AppIdKey;
+        store.GetValue(ref key, out var v);
+        try { return v.vt == VT_LPWSTR ? Marshal.PtrToStringUni(v.p) : null; }
+        finally { PropVariantClear(ref v); }
+    }
+
+    // PKEY_AppUserModel_ID
+    private static readonly PropertyKey AppIdKey = new() { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 };
+    private const ushort VT_LPWSTR = 31;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropertyKey { public Guid fmtid; public uint pid; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropVariant
+    {
+        public ushort vt;
+        public ushort r1, r2, r3;
+        public IntPtr p;
+        public IntPtr p2;
+    }
+
+    [DllImport("ole32.dll")]
+    private static extern int PropVariantClear(ref PropVariant pvar);
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPropertyStore
+    {
+        void GetCount(out uint cProps);
+        void GetAt(uint iProp, out PropertyKey pkey);
+        void GetValue(ref PropertyKey key, out PropVariant pv);
+        void SetValue(ref PropertyKey key, ref PropVariant pv);
+        void Commit();
     }
 
     private const int SLGP_RAWPATH = 4;

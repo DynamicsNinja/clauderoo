@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- Opening a desktop shortcut no longer shows clauderoo as starting on the taskbar or brings its window forward: the shortcut opens a terminal or VS Code, not clauderoo. Shortcuts made before this version get the fix too.
+
 ## [1.0.0] - 2026-12-03
 
 The first stable release: a new look for the whole app.

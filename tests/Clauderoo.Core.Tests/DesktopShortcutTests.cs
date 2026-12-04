@@ -117,6 +117,8 @@ public class DesktopShortcutTests
             Assert.Equal(0, info.IconIndex);
             Assert.Equal(dir, info.WorkingDir);
             Assert.Equal(["--launch", DesktopShortcut.KindArgument(kind), "my profile", dir], SplitArgs(info.Arguments));
+            // Not the tray's identity: the taskbar must not count a launch as clauderoo and switch to its window.
+            Assert.Equal(DesktopShortcut.LaunchAppId, info.AppUserModelId);
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
     }
