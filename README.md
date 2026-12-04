@@ -28,7 +28,7 @@ cr start work          # your company's Vertex AI project, in another terminal, 
 ## Contents
 
 - [Why](#why) · [Features](#features) · [Screenshots](#screenshots)
-- [Requirements](#requirements) · [Installation](#installation) · [Quick start](#quick-start)
+- [Requirements](#requirements) · [Installation](#installation) · [Quick start](#quick-start) · [Vertex AI only](#only-vertex-ai-at-work-no-claude-subscription)
 - [Limitations and non-goals](#limitations-and-non-goals)
 - [Documentation](#documentation): [Commands](#commands) · [Providers](#providers) · [How it works](#how-it-works) · [Development](#development)
 - [Contributing](#contributing) · [Security](#security) · [Support](#support) · [License](#license)
@@ -108,6 +108,8 @@ Download `clauderoo-<version>-win-x64.zip` from the GitHub Releases page, unzip 
 
 If the .NET 10 Desktop Runtime is missing, `install.cmd` installs it first. It uses winget when available, and otherwise downloads Microsoft's installer and checks that Microsoft signed it. Windows asks for permission before installing it. If Claude Code isn't installed, `install.cmd` asks whether to install it with Anthropic's installer (`irm https://claude.ai/install.ps1 | iex`). Then it runs `clauderoo.exe install`. If you already have the runtime, you can run `.\clauderoo.exe install` yourself instead.
 
+Windows may warn before running `install.cmd`, because it came from the internet and isn't code-signed: choose **Run** (or **More info › Run anyway**). Options, when you run it from a terminal: `install.cmd -NoTray` doesn't start the tray app, and `install.cmd -NoClaude` doesn't offer to install Claude Code.
+
 The release also has a `.sha256` file if you want to check the download yourself.
 
 ### Build from source
@@ -185,6 +187,16 @@ work (Pro)
 ```
 
 If you'd rather use the window, run `cr manage`. To open a session in a new Windows Terminal tab instead of the current one, add `--tab`.
+
+### Only Vertex AI at work, no Claude subscription
+
+You don't need a Claude account to use clauderoo's folders, shortcuts, conversations and launcher. With only your company's Vertex AI access:
+
+1. Install clauderoo and set it up (the tray icon's **Set up clauderoo**, or `cr init`). Your `~/.claude` becomes the home profile. It stays a Claude login you never sign in to.
+2. Get a Vertex profile. Import the one a colleague exported (`cr import vertex.json`, or **Import profiles** on the Settings page), or make one with `cr add work` and `cr provider work vertex --project <id> --region <region>`. See [Setting up Vertex AI](docs/providers.md#setting-up-vertex-ai).
+3. Sign in to Google (`gcloud auth application-default login`, or **Sign in to Google…** on the profile's Account tab) and run **Check setup** (`cr check work`).
+
+While the home profile isn't signed in, the Vertex profile becomes your default. It's what **Start** in the tray and plain `claude` in new terminals use, and the tray stops listing the unused home profile. The main window still shows it. A default you picked yourself, or a signed-in home, is never changed.
 
 ## Limitations and non-goals
 

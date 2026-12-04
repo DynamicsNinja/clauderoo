@@ -487,6 +487,7 @@ public class TrayCoreTests
     public void Restore_KeepsVertexAndEnv()
     {
         var (pm, h) = Make(); using var _h = h;
+        h.SignInHome(); // home in use: the Vertex profile doesn't take over as the default
         pm.SetProvider("work", Providers.Vertex, new VertexSettings { Project = "p1", Region = "r1", SonnetModel = "s" });
         pm.SetEnv("work", [new("FOO", "bar")], []);
         pm.Remove("work");

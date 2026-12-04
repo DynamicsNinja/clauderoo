@@ -83,7 +83,10 @@ public partial class ProfileManager
             homeJson = Path.Combine(homeDir, ".claude.json");
         }
 
-        if (!Directory.Exists(home))
+        // Claude Code makes ~/.claude on its first run. Someone who just installed it hasn't run it yet: an empty
+        // folder is what that first run would start from. A folder given with --home must exist.
+        if (homeDir == null) Directory.CreateDirectory(home);
+        else if (!Directory.Exists(home))
             throw new ClauderooException($"Home folder not found: {home}");
 
         ConfigStore.Create(paths, new ClauderooConfig

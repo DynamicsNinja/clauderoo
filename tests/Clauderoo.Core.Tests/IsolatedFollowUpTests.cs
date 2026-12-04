@@ -45,6 +45,7 @@ public class IsolatedFollowUpTests
     public void Remove_IsolatedMoveAndRollbackFail_EntrySaved_ErrorNamesFolder()
     {
         var (pm, home) = Make(); using var _h = home;
+        home.SignInHome(); // home in use: the Vertex profile doesn't take over as the default
         pm.SetProvider("work", Providers.Vertex, new VertexSettings { Project = "proj-1", Region = "europe-west1" });
         var (iso, _) = pm.PrepareIsolated("work");
         var locked = Path.Combine(iso, "busy.txt");

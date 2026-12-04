@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **Vertex AI without a Claude subscription:** when a profile becomes Vertex (set up, or imported from a colleague's export) and the home profile isn't signed in to Claude, that profile becomes the default, so the tray's Start and plain `claude` use it. The tray stops listing a home profile nobody signed in to. A default you picked, or a signed-in home, is never changed. See [Only Vertex AI at work](README.md#only-vertex-ai-at-work-no-claude-subscription).
+
+### Fixed
+- Setting up clauderoo no longer fails with "Home folder not found" when Claude Code was just installed and hasn't run yet: it creates the empty `~/.claude` folder Claude's first run would.
+- `install.cmd` no longer closes its window as soon as it finishes. It ends with what happened and what to do next (set up clauderoo from the tray icon, or run `cr init`), and waits for a key.
+
 ## [1.3.0] - 2026-12-04
 
 A first install now sets up everything clauderoo needs: the .NET runtime and Claude Code.

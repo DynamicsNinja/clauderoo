@@ -147,6 +147,7 @@ public class AccountPageTests
     {
         var (pm, home, _) = Make();
         using var _h = home;
+        home.SignInHome(); // home in use: the Vertex profile doesn't take over as the default
         var rig = new Rig(pm, new WriteGate());
         var page = rig.Page("work");
         page.ChooseProvider(Providers.Vertex);
@@ -556,6 +557,7 @@ public class AccountPageTests
     {
         var (pm, home, _) = Make();
         using var _h = home;
+        home.SignInHome(); // home in use: the Vertex profile doesn't take over as the default
         var rig = new Rig(pm);
         var page = rig.Page("work");
         page.ChooseProvider(Providers.Vertex);
@@ -623,6 +625,7 @@ public class AccountPageTests
     {
         var (pm, home, _) = Make();
         using var _h = home;
+        home.SignInHome(); // home in use: the Vertex profile doesn't take over as the default
         pm.SetProvider("work", Providers.Vertex, new VertexSettings { Project = "p", Region = "r" });
         var rig = new Rig(pm);
         var prompts = new FakePrompts { ConfirmAnswer = true };

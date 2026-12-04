@@ -37,6 +37,22 @@ Open a new terminal. Terminals that were already open keep the old `PATH`. If it
 </details>
 
 <details>
+<summary><strong>"'claude' was not found on PATH" or "Claude Code isn't installed"</strong></summary>
+
+Claude Code isn't installed, or clauderoo can't see it yet:
+
+- **Not installed:** the tray app offers to install it with Anthropic's installer. You can also run `irm https://claude.ai/install.ps1 | iex` in PowerShell yourself. Other ways are in [Anthropic's setup guide](https://code.claude.com/docs/en/setup).
+- **Installed, but clauderoo can't find it:** before 1.3.0, the tray app kept the `PATH` it started with and missed a Claude Code installed later. Update clauderoo (`cr upgrade`), or exit the tray app and start it again.
+- **Still not found:** check that `claude` works in a *new* terminal, and that the folder it's in (usually `%USERPROFILE%\.local\bin`) is in your user `PATH`.
+</details>
+
+<details>
+<summary><strong>Windows warns about install.cmd</strong></summary>
+
+`install.cmd` came from the internet, so Windows may show a security warning or a SmartScreen prompt ("Windows protected your PC") before running it. It isn't code-signed. Choose **Run**, or **More info › Run anyway**. To check the download first, compare the zip's SHA256 with the `.sha256` file on the release page: `Get-FileHash clauderoo-<version>-win-x64.zip`.
+</details>
+
+<details>
 <summary><strong>Vertex check says a model isn't available</strong></summary>
 
 The model must be enabled in Model Garden for your project **and** served in the profile's region. Ask your admin which models and regions are enabled, or leave the model field empty to use Claude's default.

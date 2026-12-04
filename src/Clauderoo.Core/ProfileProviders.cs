@@ -75,7 +75,9 @@ public partial class ProfileManager
             }
         });
         AppLog.Info($"Profile {name} now uses {Providers.DisplayName(provider)}.");
-        return NewSyncer(cfg).Sync(name);
+        var report = NewSyncer(cfg).Sync(name);
+        if (provider == Providers.Vertex && PreferVertexDefault(name) is { } notice) report.Notices.Add(notice);
+        return report;
     }
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
