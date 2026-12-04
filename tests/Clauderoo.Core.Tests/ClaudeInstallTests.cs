@@ -67,7 +67,7 @@ public class ClaudeInstallTests
     }
 
     [Fact]
-    public void InstallerWindow_ScriptIsValidPowerShell()
+    public async Task InstallerWindow_ScriptIsValidPowerShell()
     {
         // Parsed only, never run: running it would install Claude Code.
         var b64 = Convert.ToBase64String(Encoding.Unicode.GetBytes(ClaudeInstaller.WindowScript()));
@@ -79,9 +79,9 @@ public class ClaudeInstallTests
         foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-Command", check }) psi.ArgumentList.Add(arg);
         using var p = System.Diagnostics.Process.Start(psi)!;
         var err = p.StandardError.ReadToEndAsync();
-        var output = p.StandardOutput.ReadToEnd().Trim();
-        p.WaitForExit();
-        Assert.True(output == "parsed", err.Result);
+        var output = (await p.StandardOutput.ReadToEndAsync()).Trim();
+        await p.WaitForExitAsync();
+        Assert.True(output == "parsed", await err);
     }
 
     [Fact]
