@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-04
+
+Shortcuts you can pin, edit and point at the terminal you want.
+
 ### Added
 - **Pin to taskbar** in the shortcut dialog: after Create, Windows asks "Pin to taskbar?" and pins that shortcut as its own button. Several shortcuts can be pinned side by side.
 - **Edit shortcut…** on the Folders page: change every setting of a shortcut (name, folder, Terminal or VS Code, terminal app, previous conversation, icon). Saving updates the desktop shortcut and its taskbar pin. The Folders list shows which folders have a shortcut, and where.
@@ -198,7 +202,8 @@ First public release.
 - `cr version`, `cr upgrade` and `cr uninstall`.
 - Release builds from GitHub Actions, with a draft winget manifest.
 
-[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/DynamicsNinja/clauderoo/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/DynamicsNinja/clauderoo/compare/v0.8.0...v0.8.1
