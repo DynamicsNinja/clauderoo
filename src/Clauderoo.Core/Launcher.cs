@@ -226,9 +226,18 @@ public static class Launcher
 
     public static string ResolveClaude() =>
         ResolveClaude(Environment.GetEnvironmentVariable("PATH") ?? "",
-            Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD");
+            Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD", CurrentPath.Read);
 
-    public static string ResolveClaude(string path, string pathExt)
+    /// <summary>
+    /// Finds claude on <paramref name="path"/>, else on <paramref name="currentPath"/>: a long-running process (the
+    /// tray, or a terminal it opened) keeps its old PATH and misses a Claude Code installed after it started.
+    /// </summary>
+    public static string ResolveClaude(string path, string pathExt, Func<string>? currentPath = null) =>
+        FindOnPath(path, pathExt)
+        ?? (currentPath == null ? null : FindOnPath(currentPath(), pathExt))
+        ?? throw new ClauderooException("'claude' was not found on PATH. Install Claude Code, or add the folder it's in to your PATH.");
+
+    private static string? FindOnPath(string path, string pathExt)
     {
         var exts = pathExt.Split(';', StringSplitOptions.RemoveEmptyEntries);
         foreach (var d in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
@@ -241,7 +250,7 @@ public static class Launcher
                 }
                 catch (ArgumentException) { }
             }
-        throw new ClauderooException("'claude' was not found on PATH.");
+        return null;
     }
 
     public static bool WtAvailable()

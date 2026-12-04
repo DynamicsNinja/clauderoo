@@ -89,7 +89,9 @@ sealed class TrayContext : ApplicationContext
         _pm = new ProfileManager(_paths, env, () => DateTime.Now) {
             WtFragmentFile = isolatedHome == null ? WtFragment.DefaultFile() : Path.Combine(isolatedHome.Root, "wt-fragment.json"),
         };
-        _owner = new OwnerWindow(() => Guard(() => UpdateStatus(forceIcon: true)));
+        // The isolated tray of the tests shares the test process, whose PATH it must not change.
+        _owner = new OwnerWindow(() => Guard(() => UpdateStatus(forceIcon: true)),
+            isolatedHome == null ? () => Guard(CurrentPath.Refresh) : () => { });
 
         var version = typeof(TrayContext).Assembly.GetName().Version?.ToString(3) ?? "0";
         _usageClient = new UsageClient(_usageHandler, () => DateTimeOffset.UtcNow, version);
@@ -1265,17 +1267,25 @@ sealed class TrayContext : ApplicationContext
     private sealed class OwnerWindow : NativeWindow
     {
         private const int WmDpiChanged = 0x02E0;
+        private const int WmSettingChange = 0x001A;
         private readonly Action _dpiChanged;
+        private readonly Action _environmentChanged;
 
-        public OwnerWindow(Action dpiChanged)
+        public OwnerWindow(Action dpiChanged, Action environmentChanged)
         {
             _dpiChanged = dpiChanged;
+            _environmentChanged = environmentChanged;
             CreateHandle(new CreateParams { Caption = "clauderoo-tray-owner" });
         }
 
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == WmDpiChanged) _dpiChanged();
+            // An installer changed PATH (Claude Code's adds its folder): take it, so the terminals the tray opens from
+            // now on get it. Windows sends this to top-level windows only, which this one is.
+            else if (m.Msg == WmSettingChange && m.LParam != IntPtr.Zero
+                && System.Runtime.InteropServices.Marshal.PtrToStringUni(m.LParam) == "Environment")
+                _environmentChanged();
             base.WndProc(ref m);
         }
     }

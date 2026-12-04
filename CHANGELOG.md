@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- Starting a profile from the tray app no longer fails with "'claude' was not found on PATH" when Claude Code was installed after the tray app started. The tray app now picks up PATH changes, and clauderoo also looks for `claude` on the current PATH, not only the one it started with.
+
 ## [1.2.0] - 2026-12-04
 
 The tray app starts as soon as you install.

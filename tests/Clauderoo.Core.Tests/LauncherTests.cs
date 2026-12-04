@@ -139,6 +139,39 @@ public class LauncherTests
     }
 
     [Fact]
+    public void ResolveClaude_NotOnThisProcessPath_FallsBackToTheCurrentPath()
+    {
+        // Claude Code installed after the tray started: only the PATH a new process would get has its folder.
+        using var home = new TempHome();
+        var stale = Path.Combine(home.Dir, "stale");
+        var bin = Path.Combine(home.Dir, ".local", "bin");
+        Directory.CreateDirectory(stale);
+        Directory.CreateDirectory(bin);
+        var exe = Path.Combine(bin, "claude.exe");
+        File.WriteAllText(exe, "");
+        Assert.Equal(exe, Launcher.ResolveClaude(stale, ".EXE;.CMD", () => stale + ";" + bin), ignoreCase: true);
+        Assert.Throws<ClauderooException>(() => Launcher.ResolveClaude(stale, ".EXE;.CMD", () => stale));
+    }
+
+    [Fact]
+    public void ResolveClaude_OnThisProcessPath_DoesNotReadTheCurrentPath()
+    {
+        using var home = new TempHome();
+        var bin = Path.Combine(home.Dir, "bin");
+        Directory.CreateDirectory(bin);
+        File.WriteAllText(Path.Combine(bin, "claude.exe"), "");
+        Launcher.ResolveClaude(bin, ".EXE", () => throw new InvalidOperationException("read"));
+    }
+
+    [Fact]
+    public void ResolveClaude_NotFound_SaysToInstallIt()
+    {
+        var e = Assert.Throws<ClauderooException>(() => Launcher.ResolveClaude("", ".EXE", () => ""));
+        Assert.Contains("'claude' was not found on PATH", e.Message);
+        Assert.Contains("Install Claude Code", e.Message);
+    }
+
+    [Fact]
     public void RequireHelper_Missing_ThrowsPlainMessage()
     {
         var missing = Path.Combine(Path.GetTempPath(), "clauderoo-missing-" + Guid.NewGuid().ToString("N"), "clauderoo.exe");
