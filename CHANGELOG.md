@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **`install.cmd` in the release zip:** double-click it to install. If the .NET 10 Desktop Runtime is missing, it installs it first, with winget or from Microsoft's signed installer, so you no longer have to get it yourself.
+
 ### Fixed
 - Starting a profile from the tray app no longer fails with "'claude' was not found on PATH" when Claude Code was installed after the tray app started. The tray app now picks up PATH changes, and clauderoo also looks for `claude` on the current PATH, not only the one it started with.
 

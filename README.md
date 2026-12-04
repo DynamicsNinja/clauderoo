@@ -96,7 +96,7 @@ More screenshots are in the [docs](#documentation).
 | | |
 | --- | --- |
 | OS | Windows 10 or 11 (x64) |
-| Runtime | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). Building from source needs the .NET 10 SDK |
+| Runtime | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). `install.cmd` and winget install it for you. Building from source needs the .NET 10 SDK |
 | Claude Code | `claude` on your `PATH` |
 | Optional | [Windows Terminal](https://aka.ms/terminal) for `--tab`; [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) for Vertex profiles |
 
@@ -104,11 +104,9 @@ More screenshots are in the [docs](#documentation).
 
 ### Install from Releases
 
-Download `clauderoo-<version>-win-x64.zip` from the GitHub Releases page, unzip it and run the installer from the unzipped folder:
+Download `clauderoo-<version>-win-x64.zip` from the GitHub Releases page, unzip it and double-click **`install.cmd`** in the unzipped folder.
 
-```powershell
-.\clauderoo.exe install
-```
+If the .NET 10 Desktop Runtime is missing, `install.cmd` installs it first. It uses winget when available, and otherwise downloads Microsoft's installer and checks that Microsoft signed it. Windows asks for permission before installing it. Then it runs `clauderoo.exe install`. If you already have the runtime, you can run `.\clauderoo.exe install` yourself instead.
 
 The release also has a `.sha256` file if you want to check the download yourself.
 

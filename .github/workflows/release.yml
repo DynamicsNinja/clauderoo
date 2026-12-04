@@ -35,7 +35,7 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
           $zip = "clauderoo-$version-win-x64.zip"
-          Compress-Archive -Path publish/clauderoo.exe, publish/cr.exe, publish/clauderoow.exe, LICENSE, README.md -DestinationPath $zip
+          Compress-Archive -Path publish/clauderoo.exe, publish/cr.exe, publish/clauderoow.exe, packaging/install.cmd, packaging/install.ps1, LICENSE, README.md -DestinationPath $zip
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $zip" | Set-Content -Path "$zip.sha256" -Encoding ascii
           "ZIP=$zip" >> $env:GITHUB_ENV
