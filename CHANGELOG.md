@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-04
+
+clauderoo for colleagues who only have Vertex AI at work, and an installer that tells you what it did.
+
 ### Added
 - **Vertex AI without a Claude subscription:** when a profile becomes Vertex (set up, or imported from a colleague's export) and the home profile isn't signed in to Claude, that profile becomes the default, so the tray's Start and plain `claude` use it. The tray stops listing a home profile nobody signed in to. A default you picked, or a signed-in home, is never changed. See [Only Vertex AI at work](README.md#only-vertex-ai-at-work-no-claude-subscription).
 
@@ -227,7 +231,8 @@ First public release.
 - `cr version`, `cr upgrade` and `cr uninstall`.
 - Release builds from GitHub Actions, with a draft winget manifest.
 
-[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/DynamicsNinja/clauderoo/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/DynamicsNinja/clauderoo/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/DynamicsNinja/clauderoo/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/DynamicsNinja/clauderoo/compare/v1.0.0...v1.1.0
