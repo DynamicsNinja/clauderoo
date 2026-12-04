@@ -20,6 +20,7 @@ sealed class TrayContext : ApplicationContext
     private TrayFlyout? _flyout; // built once (at the warm-up, or at the first click) and reused
     private string? _flyoutKey;  // what the open flyout shows (TrayFlyoutModel.ShownKey), to bind again only on a change
     private readonly FolderChecks _folderChecks = new(Directory.Exists); // the flyout's search lists only folders that exist
+    private readonly ClaudeCheck _claude;
     /// <summary>For tests: replaces starting a terminal (profile, folder, isolated), so no window opens.</summary>
     internal static Action<string, string?, bool>? StartSessionForTests { get; set; }
     /// <summary>For tests and the start-time check: how long a left click took to show the flyout.</summary>
@@ -89,6 +90,7 @@ sealed class TrayContext : ApplicationContext
         _pm = new ProfileManager(_paths, env, () => DateTime.Now) {
             WtFragmentFile = isolatedHome == null ? WtFragment.DefaultFile() : Path.Combine(isolatedHome.Root, "wt-fragment.json"),
         };
+        _claude = isolatedHome == null ? ClaudeCheck.Default : ClaudeCheck.Skip;
         // The isolated tray of the tests shares the test process, whose PATH it must not change.
         _owner = new OwnerWindow(() => Guard(() => UpdateStatus(forceIcon: true)),
             isolatedHome == null ? () => Guard(CurrentPath.Refresh) : () => { });
@@ -715,6 +717,7 @@ sealed class TrayContext : ApplicationContext
         try
         {
             if (RequireConfig() is not { } cfg) throw new ClauderooException("clauderoo's settings can't be read right now.");
+            if (!_claude.Ready()) throw new ClauderooException(ClaudeCheck.Heading + ".");
             // The folder check touches the disk (it may be a slow network share), so it runs with the copy.
             var outcome = await Task.Run(() =>
             {
@@ -803,7 +806,7 @@ sealed class TrayContext : ApplicationContext
     {
         try
         {
-            if (RequireConfig() is null) return;
+            if (RequireConfig() is null || !_claude.Ready()) return;
             var error = await FolderStart.RunAsync(name, dir, _folderChecks, _paths, FolderCli, () => DateTimeOffset.Now);
             if (error != null) Balloon(error, ToolTipIcon.Warning);
         }
@@ -816,7 +819,7 @@ sealed class TrayContext : ApplicationContext
     private void StartSession(string name, string? dir, bool isolated = false)
     {
         if (StartSessionForTests is { } fake) { fake(name, dir, isolated); return; }
-        if (RequireConfig() is not { } cfg) return;
+        if (RequireConfig() is not { } cfg || !_claude.Ready()) return;
         dir ??= _pm.Get(name).StartDir
                 ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         using var _ = Launcher.Start(Launcher.NewWindow(cfg, _paths, name, dir, [], Launcher.WtAvailable(), isolated: isolated));
@@ -826,7 +829,7 @@ sealed class TrayContext : ApplicationContext
     // starts VS Code with the profile's environment. Its error, if any, comes back as a balloon.
     private void OpenInCode(string name)
     {
-        if (RequireConfig() is null) return;
+        if (RequireConfig() is null || !_claude.Ready()) return;
         var dir = _pm.Get(name).StartDir;
         if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
         {

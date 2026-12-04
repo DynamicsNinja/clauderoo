@@ -235,7 +235,7 @@ public static class Launcher
     public static string ResolveClaude(string path, string pathExt, Func<string>? currentPath = null) =>
         FindOnPath(path, pathExt)
         ?? (currentPath == null ? null : FindOnPath(currentPath(), pathExt))
-        ?? throw new ClauderooException("'claude' was not found on PATH. Install Claude Code, or add the folder it's in to your PATH.");
+        ?? throw new ClauderooException(ClaudeInstaller.MissingText);
 
     private static string? FindOnPath(string path, string pathExt)
     {

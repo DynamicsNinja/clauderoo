@@ -168,7 +168,7 @@ public class LauncherTests
     {
         var e = Assert.Throws<ClauderooException>(() => Launcher.ResolveClaude("", ".EXE", () => ""));
         Assert.Contains("'claude' was not found on PATH", e.Message);
-        Assert.Contains("Install Claude Code", e.Message);
+        Assert.Contains("irm https://claude.ai/install.ps1 | iex", e.Message);
     }
 
     [Fact]

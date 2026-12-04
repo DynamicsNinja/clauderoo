@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace Clauderoo.Core.Tests;
 
 /// <summary>
-/// packaging/install.ps1, the release zip's installer. Only its runtime check runs here, against fake .NET folders:
+/// packaging/install.ps1, the release zip's installer. Only its checks run here, against fake folders:
 /// the script is dot-sourced, which defines its functions without installing anything.
 /// </summary>
 public class InstallScriptTests : IDisposable
@@ -71,6 +71,28 @@ public class InstallScriptTests : IDisposable
         var empty = Root("empty");
         var full = Root("full", @"Microsoft.WindowsDesktop.App\10.0.15");
         Assert.Equal("True", Run($"Test-DesktopRuntime -Roots {Quote(Path.Combine(_dir, "missing"))},{Quote(empty)},{Quote(full)}"));
+    }
+
+    [Theory]
+    [InlineData("claude.exe", true)]
+    [InlineData("claude.cmd", true)] // npm's
+    [InlineData("claude.txt", false)]
+    [InlineData(null, false)]
+    public void TestClaudeCode_LooksInEveryPathFolder(string? file, bool expected)
+    {
+        var empty = Root("empty");
+        var bin = Root("bin");
+        if (file != null) File.WriteAllText(Path.Combine(bin, file), "");
+        var path = $"{empty};;\"{bin}\";{Path.Combine(_dir, "missing")}";
+        Assert.Equal(expected.ToString(), Run($"Test-ClaudeCode -Path {Quote(path)}"));
+    }
+
+    [Fact]
+    public void TestClaudeCode_AFolderNamedClaudeExeIsNotIt()
+    {
+        var bin = Root("bin");
+        Directory.CreateDirectory(Path.Combine(bin, "claude.exe"));
+        Assert.Equal("False", Run($"Test-ClaudeCode -Path {Quote(bin)}"));
     }
 
     [Fact]
