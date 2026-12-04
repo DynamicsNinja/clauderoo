@@ -24,5 +24,6 @@ by `clauderoo.exe install`, so winget users who want it run that once.
 
 Pushing a tag such as `v1.2.0` runs `.github/workflows/release.yml`, which tests, publishes both projects stamped
 with the version and repository, and attaches `clauderoo-<version>-win-x64.zip` and its `.sha256` to the GitHub
-release. A tag with a `-` (such as `v1.3.0-rc1`) is marked as a pre-release. `clauderoo upgrade` and the tray's
+release. The zip also holds `install.cmd` and `install.ps1` from this folder: they install the .NET 10 Desktop Runtime if
+it's missing, then run `clauderoo.exe install`. A tag with a `-` (such as `v1.3.0-rc1`) is marked as a pre-release. `clauderoo upgrade` and the tray's
 update notice read those two assets.

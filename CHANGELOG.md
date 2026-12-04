@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **`install.cmd` in the release zip:** double-click it to install. If the .NET 10 Desktop Runtime is missing, it installs it first, with winget or from Microsoft's signed installer, so you no longer have to get it yourself.
+
 ## [1.2.0] - 2026-12-04
 
 The tray app starts as soon as you install.
