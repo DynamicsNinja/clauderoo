@@ -215,6 +215,9 @@ public partial class ProfileManager
 
                 return dirty;
             });
+            // A colleague with only Vertex access imports the Vertex profile they were given: it becomes the default.
+            foreach (var name in log.Created.Concat(log.Updated))
+                if (PreferVertexDefault(name) is { } notice) { log.Notices.Add(notice); break; }
             return new ImportResult(log.Created, log.Updated, skipped, log.NeedSecret, log.Kept.Distinct().ToList(),
                 log.Notices, log.Mapped, log.EnvNames, autoImported);
         }

@@ -564,7 +564,7 @@ sealed class TrayContext : ApplicationContext
         try { autoOn = AutoStart.IsOn(); } catch (Exception) { }
         var releaseBuild = !string.IsNullOrEmpty(AppVersion.Repo);
         var newer = releaseBuild ? UpdateCheck.NewerThan(_updateState, AppVersion.Current) : null;
-        return new TrayMenuState(_profiles, _problems, _running, autoOn, _recent.Count,
+        return new TrayMenuState(TrayProfiles.Visible(_profiles), _problems, _running, autoOn, _recent.Count,
             newer?.ToString(), _updateState.CheckEnabled, releaseBuild,
             _usage.Readings, _usage.Results, DateTimeOffset.Now, cfg?.AutoSwitch,
             cfg is null ? TerminalChoice.Wt : TerminalChoice.TerminalOf(cfg),

@@ -13,6 +13,13 @@ public sealed class TempHome : IDisposable
         Paths = new ClauderooPaths(Dir);
     }
 
+    /// <summary>
+    /// Signs the home profile in to a Claude account. Without it, home counts as unused, and making a profile Vertex
+    /// also makes it the default (see VertexFirstTests).
+    /// </summary>
+    public void SignInHome() =>
+        File.WriteAllText(Path.Combine(Dir, ".claude.json"), """{"oauthAccount":{"emailAddress":"home@example.com"}}""");
+
     public void Dispose()
     {
         try

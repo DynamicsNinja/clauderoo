@@ -17,7 +17,7 @@ Every profile except home can sign in its own way:
 | **API key** | An Anthropic API key, stored encrypted for your Windows user with DPAPI and handed to Claude through `apiKeyHelper` |
 | **Claude token** | A long-lived token from `claude setup-token`, stored encrypted with DPAPI and passed to Claude as `CLAUDE_CODE_OAUTH_TOKEN` when clauderoo starts the session. It never goes into `settings.json`, so a plain `claude` isn't signed in with it: start token profiles with `cr start` or from the tray |
 
-The home profile always uses its own Claude login.
+The home profile always uses its own Claude login. If you have only Vertex AI, you don't need to sign it in: see [Only Vertex AI at work](../README.md#only-vertex-ai-at-work-no-claude-subscription).
 
 You can pick the provider and edit environment variables in the main window (`cr manage`, or **Manage** in the tray flyout). From the command line:
 
