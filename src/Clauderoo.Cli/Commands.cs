@@ -85,7 +85,7 @@ public static partial class Commands
   tray                                start the tray app
   manage                              open the profile manager window
   autostart on|off                    start the tray app at login
-  install                             copy clauderoo to %LOCALAPPDATA%\clauderoo and add it to PATH
+  install [--no-tray]                 copy clauderoo to %LOCALAPPDATA%\clauderoo, add it to PATH and start the tray
   version | --version                 print the clauderoo version
   upgrade [--check]                   install the latest GitHub release (--check only reports)
   uninstall [--yes] [--purge]         remove clauderoo from PATH and autostart; your ~/.clauderoo data is kept
@@ -650,11 +650,7 @@ public static partial class Commands
             case "uninstall":
                 return ReleaseCommands.Uninstall(pos, output, pm.Paths, pm.Sessions, hooks, () => pm.Config.HomeDir);
             case "install":
-            {
-                var dir = Installer.Install(AppContext.BaseDirectory);
-                output.WriteLine($"Installed to {dir} and added it to your PATH. Open a new terminal to use 'clauderoo' (or the short form 'cr').");
-                return 0;
-            }
+                return ReleaseCommands.Install(pos, output, err, hooks);
         }
         return 0;
     }

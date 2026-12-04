@@ -25,6 +25,10 @@ public sealed class ReleaseHooks
     /// <summary>After an upgrade: asks a running tray to restart. True: it is restarting; false: one runs but didn't
     /// answer (too old); null: none runs.</summary>
     public Func<bool?>? RestartTray { get; set; }
+    /// <summary>`install`'s copy step: takes the source folder, returns the install folder.</summary>
+    public Func<string, string>? Install { get; set; }
+    /// <summary>Starts the tray exe at the given path.</summary>
+    public Action<string>? StartTray { get; set; }
 }
 
 internal static class ReleaseCommands
@@ -34,6 +38,39 @@ internal static class ReleaseCommands
         output.WriteLine(hooks?.CurrentVersion ?? AppVersion.Current);
         return 0;
     }
+
+    /// <summary>
+    /// Installs, then gets the tray onto the new version: a running tray is asked to restart, otherwise the installed
+    /// one is started. <c>--no-tray</c> skips that (upgrades pass it: they restart the tray themselves).
+    /// </summary>
+    public static int Install(List<string> pos, TextWriter output, TextWriter err, ReleaseHooks? hooks)
+    {
+        var noTray = pos.Remove("--no-tray");
+        if (pos.Count > 0) throw new ClauderooException("Usage: clauderoo install [--no-tray]");
+        var dir = (hooks?.Install ?? Installer.Install)(AppContext.BaseDirectory);
+        output.WriteLine($"Installed to {dir} and added it to your PATH. Open a new terminal to use 'clauderoo' (or the short form 'cr').");
+        if (noTray) return 0;
+        switch ((hooks?.RestartTray ?? RestartTray)())
+        {
+            case true: output.WriteLine("The tray app is restarting on the new version."); break;
+            case false: output.WriteLine("The tray app is running an older version: exit it and start it again (cr tray)."); break;
+            default:
+                try
+                {
+                    (hooks?.StartTray ?? StartTrayProcess)(Path.Combine(dir, "clauderoow.exe"));
+                    output.WriteLine("Started the tray app: find it in the notification area.");
+                }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+                {
+                    err.WriteLine($"warning: couldn't start the tray app ({e.Message}); start it with 'cr tray'.");
+                }
+                break;
+        }
+        return 0;
+    }
+
+    private static void StartTrayProcess(string exe) =>
+        Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
 
     public static int Upgrade(List<string> pos, TextWriter output, TextWriter err, ReleaseHooks? hooks)
     {
@@ -125,7 +162,7 @@ internal static class ReleaseCommands
 
     private static int RunInstallProcess(string exe)
     {
-        using var p = Process.Start(new ProcessStartInfo(exe, "install") { UseShellExecute = false })
+        using var p = Process.Start(new ProcessStartInfo(exe, "install --no-tray") { UseShellExecute = false })
             ?? throw new ClauderooException("Could not start the new installer.");
         p.WaitForExit();
         return p.ExitCode;

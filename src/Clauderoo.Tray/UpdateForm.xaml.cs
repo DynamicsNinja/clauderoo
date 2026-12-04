@@ -233,6 +233,7 @@ internal sealed partial class UpdateForm : ClauderooWindow
             WorkingDirectory = Path.GetTempPath(),
         };
         psi.ArgumentList.Add("install");
+        psi.ArgumentList.Add("--no-tray"); // this tray restarts itself afterwards
         using var p = Process.Start(psi) ?? throw new ClauderooException("Couldn't start the new installer.");
         var o = p.StandardOutput.ReadToEndAsync();
         var e = p.StandardError.ReadToEndAsync();
