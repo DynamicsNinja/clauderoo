@@ -24,10 +24,12 @@ internal static class ShortcutLaunch
         return cli;
     }
 
-    internal static int Run(string[] args, Func<IReadOnlyList<string>, (int Code, string Err)> runCli, Action<string> showError)
+    internal static int Run(string[] args, Func<IReadOnlyList<string>, (int Code, string Err)> runCli, Action<string> showError,
+        Func<bool>? claudeReady = null)
     {
         var cli = CliArgs(args);
         if (cli is null) { showError(BrokenText); return 2; }
+        if (claudeReady != null && !claudeReady()) return 1; // it offered to install Claude Code instead
         var (code, err) = runCli(cli);
         if (code == 0) return 0;
         var text = err.Trim();
@@ -41,7 +43,12 @@ internal static class ShortcutLaunch
         {
             Program.StartWpf(ClauderooPaths.ForCurrentUser()); // the saved theme, as the tray's windows have it
             ThemedMessage.Show(null, s, "clauderoo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
-        });
+        },
+        new ClaudeCheck(ClaudeCheck.FindClaude, () =>
+        {
+            Program.StartWpf(ClauderooPaths.ForCurrentUser());
+            return ClaudeCheck.AskToInstall();
+        }, ClaudeCheck.OpenInstaller).Ready);
 
     /// <summary>Runs the CLI (clauderoo.exe) hidden; shared by desktop shortcuts and the folder launcher.</summary>
     internal static (int Code, string Err) RunCliHidden(IReadOnlyList<string> cliArgs) =>
