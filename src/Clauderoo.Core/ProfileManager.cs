@@ -98,6 +98,28 @@ public partial class ProfileManager
         });
     }
 
+    /// <summary>
+    /// Sets clauderoo up (<see cref="Init"/> with its defaults) when it isn't yet. Setup asks nothing: it only writes
+    /// clauderoo's own config, naming the existing <c>~/.claude</c> the home profile. True when it set up just now;
+    /// false when it was set up already, or can't be without a choice (CLAUDE_CONFIG_DIR is set): the tray's
+    /// "Set up clauderoo" and <c>cr init</c> say why.
+    /// </summary>
+    public bool InitIfMissing()
+    {
+        if (File.Exists(paths.ConfigFile)) return false;
+        try
+        {
+            Init();
+            AppLog.Info("Set clauderoo up on first start.");
+            return true;
+        }
+        catch (ClauderooException e)
+        {
+            AppLog.Warn($"Couldn't set clauderoo up on first start: {e.Message}");
+            return false;
+        }
+    }
+
     public SyncReport Add(string name)
     {
         ProfileName.Validate(name);

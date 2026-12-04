@@ -24,6 +24,26 @@ public class ProfileManagerTests
     }
 
     [Fact]
+    public void InitIfMissing_SetsUpOnce()
+    {
+        var (pm, home, _) = Make();
+        using var _h = home;
+        Assert.True(pm.InitIfMissing());
+        Assert.Equal("personal", pm.Config.DefaultProfile);
+        Assert.False(pm.InitIfMissing()); // already set up: nothing changes
+    }
+
+    [Fact]
+    public void InitIfMissing_NeedsAChoice_LeavesItToTheUser()
+    {
+        var (pm, home, env) = Make();
+        using var _h = home;
+        env.User["CLAUDE_CONFIG_DIR"] = @"C:\elsewhere";
+        Assert.False(pm.InitIfMissing());
+        Assert.False(File.Exists(home.Paths.ConfigFile));
+    }
+
+    [Fact]
     public void Init_RegistersHome()
     {
         var (pm, home, _) = Make();

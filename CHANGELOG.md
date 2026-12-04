@@ -5,7 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Changed
-- A first install sets clauderoo up and opens its main window, so you can add a profile or import one a colleague exported. You no longer have to find the tray icon and click **Set up clauderoo**. Reinstalls and upgrades work as before.
+- clauderoo sets itself up: a first install, or the tray app's first start (after a winget install, or `cr tray`), sets it up and opens the main window, so you can add a profile or import one a colleague exported. Setup only writes clauderoo's own settings, so there's nothing to confirm, and you no longer have to find the tray icon and click **Set up clauderoo**. That button stays for the one case that needs you: `CLAUDE_CONFIG_DIR` already set. Reinstalls and upgrades work as before.
 
 ## [1.4.0] - 2026-12-04
 

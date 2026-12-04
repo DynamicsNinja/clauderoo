@@ -198,7 +198,11 @@ sealed class TrayContext : ApplicationContext
         // `cr upgrade` installed a new version: hand over to it.
         _restartSignal = isolatedHome != null ? new EventWaitHandle(false, EventResetMode.AutoReset)
             : ManageSignal.ListenRestart(() => Post(() => Guard(() => RestartSelf())));
-        if (openProfiles) Post(() => Guard(ShowProfiles));
+        // Not set up yet (installed with winget, or started before `install` could): set up now, as "Set up clauderoo"
+        // would, and open the window where the next step (adding or importing a profile) is.
+        var setUpNow = isolatedHome == null && _pm.InitIfMissing();
+        if (setUpNow) Post(() => Balloon(TrayText.SetUpDone, ToolTipIcon.Info));
+        if (openProfiles || setUpNow) Post(() => Guard(ShowProfiles));
 
         // Learn the current problems right away (quietly: icon and tooltip only) instead of waiting for a change.
         // The first sync also hands the poller its profiles; it starts polling after that.
@@ -1085,7 +1089,7 @@ sealed class TrayContext : ApplicationContext
             Balloon(TrayText.SetUpFailed(e.Message), ToolTipIcon.Warning);
             return;
         }
-        Balloon("clauderoo is set up. Your current Claude login is the 'personal' profile.", ToolTipIcon.Info);
+        Balloon(TrayText.SetUpDone, ToolTipIcon.Info);
         FullSync();
     }
 

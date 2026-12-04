@@ -26,6 +26,7 @@ internal static class TrayText
     public const string ApiKey = "API key";
     public const string Token = "Claude token";
     public const string NotSignedIn = "not signed in";
+    public const string SetUpDone = "clauderoo is set up. Your current Claude login is the 'personal' profile.";
 
     /// <summary>NotifyIcon.Text limit.</summary>
     public const int TooltipMax = 127;
