@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+- `install` now starts the tray app when it finishes. If the tray app is already running, `install` asks it to restart on the new version. Pass `--no-tray` to skip this.
+
 ## [1.1.0] - 2026-12-04
 
 Shortcuts you can pin, edit and point at the terminal you want.

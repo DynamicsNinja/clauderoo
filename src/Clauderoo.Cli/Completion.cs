@@ -65,7 +65,7 @@ public static class Completion
         ["tray"] = [],
         ["manage"] = [],
         ["autostart"] = ["on", "off"],
-        ["install"] = [],
+        ["install"] = ["--no-tray"],
         ["version"] = [],
         ["upgrade"] = ["--check"],
         ["uninstall"] = ["--yes", "--purge"],

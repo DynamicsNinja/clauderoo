@@ -24,7 +24,7 @@ dotnet publish src\Clauderoo.Tray -c Release -r win-x64 -p:PublishSingleFile=tru
 publish\clauderoo.exe install
 ```
 
-Close the tray app first. If it's running, the installer can replace it but the old one keeps running.
+`install` then starts the tray app, or asks a running one to restart on the new build. Add `--no-tray` to skip that.
 
 ## Project layout
 

@@ -267,4 +267,64 @@ public class UpdaterTests
         Assert.Equal(3, RunCli(hooks, "upgrade").code);
         Assert.Equal(0, asked);
     }
+
+    private static ReleaseHooks InstallHooks(bool? restarted, List<string> started, Action<string>? start = null) => new()
+    {
+        Install = _ => @"C:\fake\clauderoo",
+        RestartTray = () => restarted,
+        StartTray = start ?? started.Add,
+    };
+
+    [Fact]
+    public void Install_NoTrayRunning_StartsTheInstalledTray()
+    {
+        var started = new List<string>();
+        var r = RunCli(InstallHooks(null, started), "install");
+        Assert.Equal(0, r.code);
+        Assert.Equal([@"C:\fake\clauderoo\clauderoow.exe"], started);
+        Assert.Contains("Started the tray app", r.o);
+    }
+
+    [Theory]
+    [InlineData(true, "The tray app is restarting on the new version.")]
+    [InlineData(false, "exit it and start it again")]
+    public void Install_TrayRunning_RestartsItInsteadOfStartingAnother(bool restarted, string expected)
+    {
+        var started = new List<string>();
+        var r = RunCli(InstallHooks(restarted, started), "install");
+        Assert.Equal(0, r.code);
+        Assert.Empty(started);
+        Assert.Contains(expected, r.o);
+    }
+
+    [Fact]
+    public void Install_NoTray_LeavesTheTrayAlone()
+    {
+        var started = new List<string>();
+        var asked = 0;
+        var hooks = InstallHooks(null, started);
+        hooks.RestartTray = () => { asked++; return null; };
+        var r = RunCli(hooks, "install", "--no-tray");
+        Assert.Equal(0, r.code);
+        Assert.Empty(started);
+        Assert.Equal(0, asked);
+        Assert.DoesNotContain("tray", r.o, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Install_TrayFailsToStart_StillSucceedsWithAWarning()
+    {
+        var r = RunCli(InstallHooks(null, [], _ => throw new System.ComponentModel.Win32Exception("nope")), "install");
+        Assert.Equal(0, r.code);
+        Assert.Contains("Installed to", r.o);
+        Assert.Contains("cr tray", r.e);
+    }
+
+    [Fact]
+    public void Install_UnknownArgument_ShowsUsage()
+    {
+        var r = RunCli(InstallHooks(null, []), "install", "--bogus");
+        Assert.Equal(1, r.code);
+        Assert.Contains("clauderoo install [--no-tray]", r.e);
+    }
 }
