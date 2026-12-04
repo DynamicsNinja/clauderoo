@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-04
+
+The tray app starts as soon as you install.
+
 ### Changed
 - `install` now starts the tray app when it finishes. If the tray app is already running, `install` asks it to restart on the new version. Pass `--no-tray` to skip this.
 
@@ -205,7 +209,8 @@ First public release.
 - `cr version`, `cr upgrade` and `cr uninstall`.
 - Release builds from GitHub Actions, with a draft winget manifest.
 
-[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/DynamicsNinja/clauderoo/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/DynamicsNinja/clauderoo/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.8.1...v0.9.0
