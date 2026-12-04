@@ -23,17 +23,19 @@ public record LaunchSpec(string FileName, IReadOnlyList<string> Args, string Wor
 public static class Launcher
 {
     /// <param name="onPath">Whether an exe is on PATH (the PowerShell shells check for theirs); null checks PATH.</param>
+    /// <param name="terminal">wt or conhost for this launch only (a shortcut's own choice); null uses the config's.</param>
+    /// <param name="shell">cmd, pwsh or powershell for this launch only; null uses the config's.</param>
     public static LaunchSpec NewWindow(ClauderooConfig cfg, ClauderooPaths paths, string profile,
         string dir, IReadOnlyList<string> claudeArgs, bool wtAvailable, string? clauderooExe = null, bool isolated = false,
-        Func<string, bool>? onPath = null, string? previous = null)
+        Func<string, bool>? onPath = null, string? previous = null, string? terminal = null, string? shell = null)
     {
         // The new terminal runs `clauderoo run <profile>` rather than claude itself, so that process records the
         // claude session it starts (the terminal host's own pid says nothing about claude).
         clauderooExe ??= RequireHelper(HelperExePath.Resolve());
         var configDir = ConfigDirFor(cfg, paths, profile, isolated);
         // Terminal "conhost" forces a classic console window even when Windows Terminal is installed.
-        wtAvailable = wtAvailable && TerminalChoice.TerminalOf(cfg) == TerminalChoice.Wt;
-        var shell = TerminalChoice.ShellOf(cfg);
+        wtAvailable = wtAvailable && (TerminalChoice.IsTerminal(terminal) ? terminal : TerminalChoice.TerminalOf(cfg)) == TerminalChoice.Wt;
+        shell = TerminalChoice.IsShell(shell) ? shell! : TerminalChoice.ShellOf(cfg);
         if (TerminalChoice.IsPowerShell(shell))
             return PowerShellWindow(shell, profile, dir, configDir, clauderooExe, claudeArgs, isolated, wtAvailable,
                 onPath ?? TerminalChoice.OnPath, previous);
@@ -182,9 +184,12 @@ public static class Launcher
     /// Why a new terminal can't start in <paramref name="dir"/> under the configured shell, or null when it can. Only Command
     /// Prompt is affected (the same check <see cref="NewWindow"/> makes); PowerShell gets its script encoded.
     /// </summary>
-    public static string? TerminalFolderProblem(ClauderooConfig cfg, string dir)
+    public static string? TerminalFolderProblem(ClauderooConfig cfg, string dir) =>
+        TerminalFolderProblem(TerminalChoice.ShellOf(cfg), dir);
+
+    /// <inheritdoc cref="TerminalFolderProblem(ClauderooConfig, string)"/>
+    public static string? TerminalFolderProblem(string shell, string dir)
     {
-        var shell = TerminalChoice.ShellOf(cfg);
         if (TerminalChoice.IsPowerShell(shell) || dir.IndexOfAny(BadPathChars) < 0) return null;
         return $"{TerminalChoice.ShellName(shell)} can't start in a folder whose path has any of \" % ! ; & | < > ^. " +
                "Pick VS Code, or switch the shell to PowerShell with 'cr config shell pwsh'.";

@@ -18,6 +18,8 @@ public static partial class Commands
                                       asks to map an unmapped folder, and before starting a profile the
                                       folder isn't mapped to (only in a console; run never asks)
   start [name] [dir] --tab [-- args]  open it in a new Windows Terminal tab instead
+      --tab [--terminal wt|conhost] [--shell cmd|pwsh|powershell]
+                                      that tab's terminal and shell, over 'config terminal' and 'config shell'
   start [name] [dir] --isolated       run with a separate config folder: no shared plugins, skills, hooks or MCP servers
   start [name] [dir] --previous last|ask|new
                                       resume the profile's latest conversation in that folder (last), ask first (ask),
@@ -160,6 +162,18 @@ public static partial class Commands
         inputRedirected || outputRedirected ? null : stdin;
 
     /// <summary>Takes `--previous &lt;mode&gt;` out of <paramref name="pos"/>; null when it isn't there.</summary>
+    // `--terminal wt|conhost` / `--shell cmd|pwsh|powershell` (with --tab): this launch's terminal, over the config's.
+    private static string? TakeChoice(List<string> pos, string flag, IReadOnlyList<string> allowed)
+    {
+        var at = pos.IndexOf(flag);
+        if (at < 0) return null;
+        var value = at + 1 < pos.Count ? pos[at + 1] : null;
+        if (value is null || !allowed.Contains(value))
+            throw new ClauderooException($"Usage: {flag} {string.Join("|", allowed)}");
+        pos.RemoveRange(at, 2);
+        return value;
+    }
+
     private static PreviousMode? TakePrevious(List<string> pos)
     {
         var at = pos.IndexOf(PreviousConversation.Flag);
@@ -306,8 +320,10 @@ public static partial class Commands
                 var tab = pos.Remove("--tab");
                 var isolated = pos.Remove("--isolated");
                 var previous = TakePrevious(pos);
-                var startUsage = $"Usage: clauderoo {cmd} [name] [dir] [--tab] [--isolated] [--previous last|ask|new] [-- args]";
-                if (pos.Count > 2) throw new ClauderooException(startUsage);
+                var terminal = TakeChoice(pos, TerminalChoice.TerminalFlag, TerminalChoice.Terminals);
+                var shell = TakeChoice(pos, TerminalChoice.ShellFlag, TerminalChoice.Shells);
+                var startUsage = $"Usage: clauderoo {cmd} [name] [dir] [--tab [--terminal wt|conhost] [--shell cmd|pwsh|powershell]] [--isolated] [--previous last|ask|new] [-- args]";
+                if (pos.Count > 2 || (!tab && (terminal ?? shell) is not null)) throw new ClauderooException(startUsage);
                 var cfg = pm.Config;
                 string profile;
                 string folderArg;
@@ -347,7 +363,7 @@ public static partial class Commands
                 // The new tab runs `run <profile> [--isolated]`, which prepares the folder and injects any token itself,
                 // so the token never appears on a command line.
                 startNewWindow(Launcher.NewWindow(cfg, pm.Paths, profile, dir, claudeArgs, wtAvailable ?? Launcher.WtAvailable(), isolated: isolated,
-                    previous: previous is { } pv ? PreviousConversation.Id(pv) : null));
+                    previous: previous is { } pv ? PreviousConversation.Id(pv) : null, terminal: terminal, shell: shell));
                 output.WriteLine($"Opened a new tab for {profile}. Claude starts there in a few seconds.");
                 return 0;
             }

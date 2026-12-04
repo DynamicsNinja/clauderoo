@@ -31,7 +31,7 @@ Clauderoo has one window. Open it with `cr manage`, **Manage** in the tray flyou
 **The window.** The profiles are on the left, and the pages that belong to the app under them: **Folders & launcher**, **Conversations**, **Auto-switch** and **Settings**. **Ctrl+K** searches profiles, folders and pages, and **Ctrl+N** makes a new profile. A profile has a header with its account, usage, **Start session** and **Set as default**, and a **⋯** menu with **Rename…**, **Duplicate…** and **Remove** (also on a right click in the list, with F2 and Delete). **Remove** asks first, and the result line offers **Undo** until you do something else; after that, restore the profile from **Settings**. Then tabs:
 
 - **Account:** the provider and the setup check (see [Providers](providers.md)).
-- **Folders:** the projects that use the profile, where Start session opens, and **Desktop shortcut…** to start Claude in a folder from an icon, in a terminal or VS Code (for VS Code, optionally with Claude already running in its terminal), and whether to resume the previous conversation there, with your choice of 20 pictures in 20 colours for its icon, or any Fluent icon from **More icons…**.
+- **Folders:** the projects that use the profile, where Start session opens, and **New shortcut…** to start Claude in a folder from a desktop icon, in a terminal or VS Code (for VS Code, optionally with Claude already running in its terminal), and whether to resume the previous conversation there, with your choice of 20 pictures in 20 colours for its icon, or any Fluent icon from **More icons…**. A folder that has a shortcut says so in the list, and **Edit shortcut…** changes it (see [Desktop shortcuts](#desktop-shortcuts)).
 - **Environment:** the profile's own environment variables.
 - **Sharing:** how each shared item reaches the profile, with a switch for each (see [Sharing](commands.md#sharing)).
 
@@ -50,7 +50,18 @@ Clauderoo has one window. Open it with `cr manage`, **Manage** in the tray flyou
   <em>Shortcut icons: 20 pictures in 20 colours, so each shortcut is easy to tell apart on the desktop.</em>
 </p>
 
-**More icons…** in the Desktop shortcut dialog opens the icon picker, with every Fluent icon. Type to search them by name (for example "rocket" or "folder open"), then **Choose** (or double-click, or press Enter). The icon becomes the shortcut's picture in the colour you picked, and joins the dialog's tiles; a later pick replaces it.
+### Desktop shortcuts
+
+A shortcut always goes on the desktop, named after what it opens ("Terminal · work · app", "VS Code · work · app"). In the dialog:
+
+- **Terminal app** (Terminal shortcuts): the host and shell it opens, such as **Windows Terminal · Windows PowerShell** or **Console window · Command Prompt**. Only what's installed is listed, and the choice is kept in the shortcut, so it doesn't change when you change `cr config terminal` or `cr config shell` later.
+- **Pin to taskbar:** after **Create**, Windows asks "Pin to taskbar?"; choose **Yes** and the shortcut gets a taskbar button of its own. Each shortcut can be pinned, side by side. Windows always asks: an app can't pin itself without you. Right after a **No**, Windows doesn't ask again for a while; pin it from the desktop icon's right-click menu instead. This uses Windows' taskbar pinning for desktop apps (Windows 11 with the January 2026 update or later); on older versions, pin it by hand.
+
+The icon carries a small badge in its corner: the real icon of the shell the shortcut runs, or of VS Code.
+
+On the Folders page, a folder with a shortcut shows it after its path (for example "Terminal, desktop and taskbar"). Select it and choose **Edit shortcut…** (with a Terminal and a VS Code shortcut, pick one from the menu) to change any setting. **Save** updates the desktop shortcut and its taskbar pin, which keeps its place. Two things only the taskbar can do: unpin (right-click the button), and show a new name (a pinned shortcut keeps the name it was pinned with; unpin it and pin it again to show the new one).
+
+**More icons…** in the shortcut dialog opens the icon picker, with every Fluent icon. Type to search them by name (for example "rocket" or "folder open"), then **Choose** (or double-click, or press Enter). The icon becomes the shortcut's picture in the colour you picked, and joins the dialog's tiles; a later pick replaces it.
 
 <p align="center">
   <picture>
@@ -113,7 +124,7 @@ The usage endpoint isn't documented by Anthropic. If it changes, usage shows as 
 Auto-switch changes the default profile when the default reaches a share of its 5-hour or 7-day limit (90% unless you change it). From then on, new terminals use the new default. Sessions that are already running keep their profile.
 
 - **Turning it on:** switch it on at the top of the **Auto-switch** page in the main window, or run `cr auto on`.
-- **Threshold and order:** set them on the **Auto-switch** page, where you tick the profiles to switch to and move them up or down, or with `cr auto --threshold 85 --order work,personal`. The threshold can be 6 to 100.
+- **Threshold and order:** set them on the **Auto-switch** page (greyed out while auto-switch is off), where you tick the profiles to switch to and move them up or down, or with `cr auto --threshold 85 --order work,personal`. The threshold can be 6 to 100.
 - **Which profile it picks:** the first profile in the order whose last reading is under 15 minutes old and has both windows more than 5 points below the threshold. With no order set, every Claude-login profile is tried in list order. Vertex and API-key profiles have no limits to check, so they are used only when you list them in the order. Claude-token profiles are never auto-switch targets, because their usage isn't tracked, so `cr auto --order` refuses them.
 - **No flip-flopping:** after a switch, nothing changes for 10 minutes. clauderoo never switches back on its own.
 - **Your choice wins:** when you set the default yourself (tray, main window, `cr default` or the MCP `set_default` tool), auto-switch leaves that profile alone, even if it is over the threshold, until it is back under the threshold. The next time it crosses, auto-switch acts again.

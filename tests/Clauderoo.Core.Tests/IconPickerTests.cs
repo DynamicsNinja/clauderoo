@@ -398,7 +398,7 @@ public class IconPickerTests : IDisposable
 
     // ---------- the shortcut dialog ----------
 
-    private ShortcutWindow Shortcut(Func<string, string, string>? ensureIcon = null) =>
+    private ShortcutWindow Shortcut(Func<string, string, string?, string>? ensureIcon = null) =>
         new("work", Path.Combine(_root, "app"), _root, (_, _) => true, () => Path.Combine(_root, "clauderoow.exe"), () => { },
             _ => null, _ => TasksResult.AlreadyThere, (_, _) => true, new ClauderooPaths(_root), ensureIcon);
 
@@ -408,7 +408,7 @@ public class IconPickerTests : IDisposable
         (string, string)? asked = null;
         var ico = Path.Combine(_root, "made.ico");
         File.WriteAllText(ico, "x");
-        var dlg = Shortcut((p, c) => { asked = (p, c); return ico; });
+        var dlg = Shortcut((p, c, _) => { asked = (p, c); return ico; });
         string? offered = "unset";
         Assert.True(FluentIcons.TryGet("FolderOpen", out var open));
         dlg.PickIcon = current => { offered = current; return open; };

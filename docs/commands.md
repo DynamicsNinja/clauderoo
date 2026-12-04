@@ -35,6 +35,7 @@ All commands work with either `clauderoo` or `cr`.
 | --- | --- |
 | `start [name] [dir] [-- args]` | Run Claude for a profile in this terminal (`run` does the same). Without a name, the folder's mapping picks the profile, or else the default |
 | `start [name] [dir] --tab [-- args]` | Open it in a new Windows Terminal tab instead (see [Terminals, shells and editors](#terminals-shells-and-editors)). With the default Command Prompt shell, prompts there can't contain `" % ! ;`; with PowerShell any text works |
+| `start [name] [dir] --tab --terminal wt\|conhost --shell cmd\|pwsh\|powershell` | That tab's terminal and shell, over `config terminal` and `config shell`, for this launch only. Desktop shortcuts use this to keep the terminal they were made with |
 | `start [name] [dir] [--previous last\|ask\|new]` | `--previous` resumes the latest conversation of that profile in that folder (`last`), asks first (`ask`), or starts fresh (`new`, the default). It also works with `run` and `--tab`. Headless runs (`claude -p`) aren't offered, and a conversation that may still be open in another window (written in the last two minutes, or a clauderoo-started Claude of that profile is running in that folder) is asked about even with `last`. It doesn't apply to `--isolated` runs |
 | `start [name] [dir] --isolated` | Run with a separate config folder: no shared plugins, skills, hooks or MCP servers. A Claude login profile needs its own `/login` there once; other providers work right away |
 | `which [--json]` | Show which profile this terminal is using, and why |

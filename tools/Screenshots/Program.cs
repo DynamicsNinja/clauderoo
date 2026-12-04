@@ -213,7 +213,7 @@ static partial class Renderer
             foreach (var scale in WpfScales)
             {
                 var d = new ShortcutWindow("work", @"C:\src\api", desktop, (_, _) => false, () => "clauderoow.exe", () => { },
-                    _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, paths, (_, _) => throw new IOException("not here"));
+                    _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, paths, (_, _, _) => throw new IOException("not here"));
                 d.KindForTest = ShortcutKind.VsCode;
                 d.StartClaudeForTest = true;
                 d.PreviousForTest = "last";
@@ -227,7 +227,7 @@ static partial class Renderer
             if (_docs) continue;
             // A Fluent icon from More icons…: its own tile, selected, and the preview.
             var f = new ShortcutWindow("work", @"C:\src\api", desktop, (_, _) => false, () => "clauderoow.exe", () => { },
-                _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, paths, (_, _) => throw new IOException("not here"));
+                _ => null, _ => TasksResult.AlreadyThere, (_, _) => false, paths, (_, _, _) => throw new IOException("not here"));
             FluentIcons.TryGet("FolderOpen", out var open);
             f.PickIcon = _ => open;
             f.MoreIconsForTest();

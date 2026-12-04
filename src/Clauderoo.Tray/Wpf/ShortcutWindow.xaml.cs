@@ -32,7 +32,8 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
     private readonly Func<string, string?> _terminalProblem;
     private readonly Func<string, TasksResult> _ensureTasks;
     private readonly Func<System.Windows.Forms.IWin32Window, string, bool> _confirmWithoutTask;
-    private readonly Func<string, string, string> _ensureIcon;
+    private readonly Func<string, string, string?, string> _ensureIcon; // picture, colour, badge → .ico path
+    private readonly IReadOnlyList<TerminalChoice.Option> _terminals; // empty: no choice, the shortcut follows the config
 
     private readonly List<WpfRadioButton> _tiles = [];
     private readonly List<WpfRadioButton> _swatches = [];
@@ -44,9 +45,19 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
     private bool _settingName;
     private bool _creating;
     private bool _shownAsDialog;
+    private readonly ShortcutEntry? _editing; // the shortcut being edited; null when making a new one
 
-    /// <summary>The .lnk written by Create; null until then.</summary>
+    /// <summary>The desktop .lnk written by Create; null until then.</summary>
     internal string? CreatedPath { get; private set; }
+
+    /// <summary>What Create made or saved: its identity, what it opens, name, icon and copies. Null until then.</summary>
+    internal ShortcutEntry? Saved { get; private set; }
+
+    /// <summary>True when Create should be followed by asking Windows to pin it (Pin to taskbar ticked, not pinned yet).</summary>
+    internal bool PinRequested { get; private set; }
+
+    /// <summary>True when an edit renamed a pinned shortcut: the taskbar keeps the name it was pinned with.</summary>
+    internal bool PinnedNameKept { get; private set; }
 
     /// <summary>True when Create put the Claude task into the folder's tasks.json, so VS Code will ask to allow it.</summary>
     internal bool TaskAdded { get; private set; }
@@ -64,8 +75,11 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         Func<System.Windows.Forms.IWin32Window, string, bool> confirmReplace,
         Func<string> trayExe, Action checkVsCode, Func<string, string?> terminalProblem, Func<string, TasksResult> ensureTasks,
         Func<System.Windows.Forms.IWin32Window, string, bool> confirmWithoutTask, ClauderooPaths paths,
-        Func<string, string, string>? ensureIcon = null)
+        Func<string, string, string?, string>? ensureIcon = null,
+        IReadOnlyList<TerminalChoice.Option>? terminals = null, TerminalChoice.Option? preferredTerminal = null,
+        ShortcutEntry? editing = null)
     {
+        _editing = editing;
         _profile = profile;
         _desktopDir = desktopDir;
         _confirmReplace = confirmReplace;
@@ -74,15 +88,18 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         _terminalProblem = terminalProblem;
         _ensureTasks = ensureTasks;
         _confirmWithoutTask = confirmWithoutTask;
-        _ensureIcon = ensureIcon ?? ((picture, colour) => ShortcutIcons.EnsureIcon(paths, picture, colour));
+        _ensureIcon = ensureIcon ?? ((picture, colour, badge) => ShortcutIcons.EnsureIcon(paths, picture, colour, badge: badge));
+        _terminals = terminals ?? [];
 
         PickIcon = current => IconPickerWindow.Ask(this, current);
         InitializeComponent();
         BuildIconRow();
+        BuildTerminalList(preferredTerminal);
         MoreIconsButton.Click += (_, _) => MoreIcons();
 
         // Wired after InitializeComponent: the SelectedIndex set in XAML must not run these before the controls exist.
         KindList.SelectionChanged += (_, _) => UpdateKind();
+        TerminalList.SelectionChanged += (_, _) => RefreshIcon();
         StartClaude.Checked += (_, _) => UpdatePrevious();
         StartClaude.Unchecked += (_, _) => UpdatePrevious();
         Tiles.PreviewKeyDown += (_, e) => ArrowThrough(_tiles, e);
@@ -98,7 +115,9 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         };
         Loaded += (_, _) => ClearFolderSelection();
         ContentRendered += (_, _) => ClearFolderSelection();
-        if (!string.IsNullOrEmpty(initialDir)) SetFolder(initialDir);
+        if (editing is not null) LoadForEdit(editing);
+        else if (!string.IsNullOrEmpty(initialDir)) SetFolder(initialDir);
+        UpdateKind();
         UpdateCreate();
         RefreshIcon();
         // Focus on open (C-06): Browse while there's no folder yet, else the name; never the read-only folder box.
@@ -137,6 +156,67 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
             Swatches.Children.Add(dot);
         }
     }
+
+    // Edit: every field from the shortcut, its name kept as typed (a folder or kind change doesn't rename it), Save.
+    private void LoadForEdit(ShortcutEntry e)
+    {
+        Title = "Edit shortcut";
+        System.Windows.Automation.AutomationProperties.SetName(this, "Edit shortcut");
+        CreateButton.Content = "_Save";
+        var s = e.Spec;
+        Folder.Text = s.Dir;
+        ClearFolderSelection();
+        KindList.SelectedIndex = s.Kind == ShortcutKind.VsCode ? 1 : 0;
+        StartClaude.IsChecked = s.Kind != ShortcutKind.VsCode || s.StartClaude;
+        if (s.Previous is not null && PreviousConversation.TryParse(s.Previous, out var mode))
+            PreviousList.SelectedIndex = mode switch { PreviousMode.Last => 0, PreviousMode.Ask => 1, _ => 2 };
+        if (s.Terminal is not null)
+        {
+            var i = _terminals.ToList().IndexOf(new TerminalChoice.Option(s.Terminal, s.Shell!));
+            if (i >= 0) TerminalList.SelectedIndex = i;
+        }
+        SetName(e.Name);
+        _nameEdited = true;
+        SelectIcon(e.IconPath);
+        if (e.Pinned)
+        {
+            PinCheck.IsChecked = true;
+            PinCheck.IsEnabled = false;
+            PinNote.Text = "Pinned. Saving updates the pin too; to unpin it, right-click it on the taskbar.";
+            PinNote.Visibility = Visibility.Visible;
+        }
+    }
+
+    // The tile and colour of the icon a shortcut points at (a cached rocket-ocean[-badge].ico); else the clauderoo icon.
+    private void SelectIcon(string iconPath)
+    {
+        if (!ShortcutIcons.TryParseFileName(Path.GetFileName(iconPath), out var picture, out var colour, out _)) return;
+        if (FluentIcons.TryParseKey(picture, out var fluent)) SetFluent(fluent);
+        else
+        {
+            var index = ShortcutIcons.Pictures.ToList().FindIndex(p => p.Id == picture);
+            if (index >= 0) _tiles[index + 1].IsChecked = true;
+        }
+        var dot = ShortcutIcons.Colors.ToList().FindIndex(c => c.Id == colour);
+        if (dot >= 0) _swatches[dot].IsChecked = true;
+    }
+
+    // Only the installed terminal and shell pairs are offered, so the shortcut can't name one that fails to start.
+    private void BuildTerminalList(TerminalChoice.Option? preferred)
+    {
+        foreach (var option in _terminals)
+            TerminalList.Items.Add(new ComboBoxItem { Content = option.Label, Tag = option });
+        if (_terminals.Count == 0) return;
+        var index = preferred is null ? 0 : _terminals.ToList().IndexOf(preferred);
+        TerminalList.SelectedIndex = index < 0 ? 0 : index;
+    }
+
+    /// <summary>The terminal and shell picked for a Terminal shortcut; null for VS Code, or when there's no choice.</summary>
+    private TerminalChoice.Option? Terminal =>
+        Kind == ShortcutKind.Terminal ? (TerminalList.SelectedItem as ComboBoxItem)?.Tag as TerminalChoice.Option : null;
+
+    // The badge in the icon's corner: VS Code, or the shell a Terminal shortcut runs (none when there's no choice to show).
+    private string? Badge => Kind == ShortcutKind.VsCode ? ShortcutBadges.VsCode : Terminal?.Shell;
 
     // More icons…: the picker, then the chosen icon as the last tile, selected (one Fluent tile, replaced by the next pick).
     private void MoreIcons()
@@ -241,7 +321,8 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
             if (_picture is null) Preview.Source = AppIconImage(size);
             else
             {
-                using var bitmap = ShortcutIcons.Thumbnail(_picture, ShortcutIcons.Colors.First(c => c.Id == _colour).Color, size);
+                using var bitmap = ShortcutIcons.Thumbnail(_picture, ShortcutIcons.Colors.First(c => c.Id == _colour).Color, size,
+                    badge: Badge);
                 Preview.Source = ToSource(bitmap);
             }
         }
@@ -284,7 +365,10 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
     private void UpdateKind()
     {
         StartClaude.Visibility = IsVsCode ? Visibility.Visible : Visibility.Collapsed;
+        TerminalRow.Visibility = !IsVsCode && _terminals.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateDefaultName();
         UpdatePrevious();
+        RefreshIcon();
     }
 
     private void UpdatePrevious() =>
@@ -308,8 +392,14 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
     {
         Folder.Text = dir;
         ClearFolderSelection();
-        if (!_nameEdited) SetName(dir.Length == 0 ? "" : DesktopShortcut.DefaultName(_profile, dir));
+        UpdateDefaultName();
         UpdateCreate();
+    }
+
+    // The suggested name follows the folder and what it opens, until the user types their own.
+    private void UpdateDefaultName()
+    {
+        if (!_nameEdited) SetName(Folder.Text.Length == 0 ? "" : DesktopShortcut.DefaultName(Kind, _profile, Folder.Text));
     }
 
     private void SetName(string text)
@@ -346,17 +436,43 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         ShowError("");
         try
         {
+            var terminal = Terminal;
             if (Kind == ShortcutKind.VsCode) _checkVsCode();
-            else if (_terminalProblem(Folder.Text) is { } problem) throw new ClauderooException(problem);
-            var path = DesktopShortcut.PathFor(_desktopDir, ShortcutName.Text.Trim());
-            if (File.Exists(path) && !_confirmReplace(this, path)) return;
+            // A chosen shell is checked as itself; without a choice the config's shell is (what the shortcut will follow).
+            else if ((terminal is null ? _terminalProblem(Folder.Text) : Launcher.TerminalFolderProblem(terminal.Shell, Folder.Text))
+                     is { } problem)
+                throw new ClauderooException(problem);
+            var name = ShortcutName.Text.Trim();
+            var path = DesktopShortcut.PathFor(_desktopDir, name);
+            // Its own desktop copy is about to be rewritten; anything else at that path is another shortcut, so it asks.
+            var ownCopy = _editing?.DesktopPath is { } own && string.Equals(own, path, StringComparison.OrdinalIgnoreCase);
+            if (!ownCopy && File.Exists(path) && !_confirmReplace(this, path)) return;
             // The task is written before the .lnk on purpose: an existing .lnk must not be overwritten before the user can decline
             // the "no task" prompt below, and an orphan task is harmless because code-session only starts Claude when the marker is set.
             // The tray discards the CLI's output, so what the CLI would say about tasks.json is checked here, while the user is looking.
             if (Kind == ShortcutKind.VsCode && StartClaude.IsChecked == true && !AddTask()) return;
             var icon = ChosenIcon();
-            DesktopShortcut.Write(path, Kind, _profile, Folder.Text, _trayExe(), StartClaude.IsChecked == true, icon, Previous);
+            var spec = new ShortcutSpec(Kind, _profile, Folder.Text, Kind == ShortcutKind.VsCode && StartClaude.IsChecked == true,
+                Kind == ShortcutKind.Terminal || StartClaude.IsChecked == true ? Previous : null, terminal?.Terminal, terminal?.Shell);
+            // An edit keeps its identity, so the taskbar pin stays attached to the shortcut it now describes.
+            var appId = _editing?.AppId is { } kept && kept.StartsWith(DesktopShortcut.LaunchAppId + ".", StringComparison.Ordinal)
+                ? kept
+                : DesktopShortcut.AppIdFor(spec.Kind, spec.Profile, spec.Dir, spec.Terminal, spec.Shell);
+            void WriteTo(string lnk) => DesktopShortcut.Write(lnk, spec.Kind, spec.Profile, spec.Dir, _trayExe(), spec.StartClaude,
+                icon, spec.Previous, spec.Terminal, spec.Shell, appId);
+
+            // Always on the desktop (an edit puts the copy back if it was deleted); a renamed one leaves its old file.
+            WriteTo(path);
+            if (_editing?.DesktopPath is { } old && !ownCopy) TryDelete(old);
+            // A pinned copy is rewritten in place: renaming the taskbar's file would unpin it, so its name stays.
+            if (_editing?.TaskbarPath is { } pinned)
+            {
+                WriteTo(pinned);
+                PinnedNameKept = !string.Equals(Path.GetFileNameWithoutExtension(pinned), name, StringComparison.OrdinalIgnoreCase);
+            }
             CreatedPath = path;
+            PinRequested = PinCheck.IsChecked == true && _editing?.Pinned != true;
+            Saved = new ShortcutEntry(appId, spec, name, icon ?? _trayExe(), path, _editing?.TaskbarPath);
         }
         catch (ClauderooException e)
         {
@@ -368,13 +484,19 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         else Close(); // shown modeless, or not at all (tests: Create_Closes_ShownWindow)
     }
 
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AppLog.Warn($"Shortcut: couldn't remove {path}: {e.Message}"); }
+    }
+
     // The composed .ico for the picked picture and colour; null for the app icon, and also when it can't be saved:
     // the shortcut is still worth making, so it keeps the clauderoo icon and says so.
     private string? ChosenIcon()
     {
         IconFellBack = false;
         if (_picture is null) return null;
-        try { return _ensureIcon(_picture, _colour); }
+        try { return _ensureIcon(_picture, _colour, Badge); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
             or ArgumentException or System.Runtime.InteropServices.ExternalException or NotSupportedException)
         {
@@ -426,6 +548,16 @@ internal sealed partial class ShortcutWindow : ClauderooWindow, System.Windows.F
         }
     }
     internal bool PreviousVisibleForTest => PreviousRow.Visibility == Visibility.Visible;
+    internal bool TerminalVisibleForTest => TerminalRow.Visibility == Visibility.Visible;
+    internal bool PinForTest { get => PinCheck.IsChecked == true; set => PinCheck.IsChecked = value; }
+    internal bool PinEnabledForTest => PinCheck.IsEnabled;
+    internal string TitleForTest => Title;
+    internal IReadOnlyList<string> TerminalLabelsForTest => _terminals.Select(o => o.Label).ToList();
+    internal TerminalChoice.Option? TerminalForTest
+    {
+        get => (TerminalList.SelectedItem as ComboBoxItem)?.Tag as TerminalChoice.Option;
+        set => TerminalList.SelectedIndex = value is null ? -1 : _terminals.ToList().IndexOf(value);
+    }
     internal bool StartClaudeVisibleForTest => StartClaude.Visibility == Visibility.Visible;
     internal bool TaskAddedForTest => TaskAdded;
     internal System.Windows.UIElement? SelectedTileForTest => _tiles.FirstOrDefault(t => t.IsChecked == true);

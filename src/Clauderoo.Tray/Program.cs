@@ -9,9 +9,16 @@ static class Program
         if (args.Length == 1 && string.Equals(args[0], Clauderoo.Core.AutoSchedule.TrayArgument, StringComparison.OrdinalIgnoreCase))
             return HiddenAutoOnce.Run();
 
+        // Pin to taskbar (TaskbarPin): its own process, so it can take the shortcut's identity. Before the mutex.
+        if (args.Length > 0 && string.Equals(args[0], TaskbarPin.PinArgument, StringComparison.OrdinalIgnoreCase))
+            return TaskbarPin.RunHelperProcess(args);
+
         // A desktop shortcut: `--launch terminal|code <profile> <dir>`. Before the mutex, so it works with or without a running tray.
         if (args.Length > 0 && string.Equals(args[0], Clauderoo.Core.DesktopShortcut.LaunchArgument, StringComparison.OrdinalIgnoreCase))
         {
+            // The shortcut's own identity (the one Write gave it), so the launch shows on that shortcut's taskbar button and
+            // never on clauderoo's.
+            SetCurrentProcessExplicitAppUserModelID(Clauderoo.Core.DesktopShortcut.AppIdForLaunch(args));
             ApplicationConfiguration.Initialize();
             return ShortcutLaunch.RunHidden(args);
         }
@@ -30,6 +37,10 @@ static class Program
             return 0;
         }
 
+        // The tray's own taskbar identity. Without it the windows take the exe's default identity, which is also the one a
+        // desktop shortcut made before 1.0.1 has (it starts this exe): a pinned shortcut then grouped with the profiles
+        // window, and clicking it minimised and restored that window instead of opening Claude.
+        SetCurrentProcessExplicitAppUserModelID(Clauderoo.Core.DesktopShortcut.TrayAppId);
         Clauderoo.Core.AppLog.Start(Clauderoo.Core.ClauderooPaths.ForCurrentUser(), "tray");
         ApplicationConfiguration.Initialize();
         StartWpf(Clauderoo.Core.ClauderooPaths.ForCurrentUser());
@@ -52,6 +63,9 @@ static class Program
         try { ThemeService.Apply(ThemeService.Parse(theme)); }
         catch (Exception e) { Clauderoo.Core.AppLog.Warn($"Tray: setting the WPF theme failed: {e.GetType().Name}: {e.Message}"); }
     }
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 
     private static bool WaitFor(Mutex mutex, TimeSpan timeout)
     {

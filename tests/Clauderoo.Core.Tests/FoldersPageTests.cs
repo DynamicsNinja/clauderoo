@@ -231,21 +231,23 @@ public class FoldersPageTests
         pm.SetStartDir("work", start);
         var r = new Rig(pm, false, "work");
         var asks = new List<(string, string?)>();
-        var answer = ((string?)@"C:\Users\x\Desktop\work.lnk", false, false);
-        r.Page.AskShortcut = (p, d) => { asks.Add((p, d)); return answer; };
+        var saved = new ShortcutEntry("id", new ShortcutSpec(ShortcutKind.Terminal, "work", start), "Terminal · work · start", "x.ico",
+            @"C:\Users\x\Desktop\Terminal · work · start.lnk", null);
+        ShortcutDialogResult? answer = new(saved, saved.DesktopPath, false, false, false, false);
+        r.Page.AskShortcut = (p, d, _) => { asks.Add((p, d)); return answer; };
 
         Click(r.Page.ShortcutButton);
         Assert.Equal(("work", start), asks[^1]);
-        Assert.Equal("Made a desktop shortcut: work.lnk.", r.Page.ResultText.Text);
+        Assert.Equal("Made Terminal · work · start.", r.Page.ResultText.Text);
 
         r.Page.SelectForTest(1);
-        answer = (@"C:\Users\x\Desktop\work.lnk", true, true);
+        answer = answer with { TaskAdded = true, IconFellBack = true };
         Click(r.Page.ShortcutButton);
         Assert.Equal(("work", App), asks[^1]);
-        Assert.Equal("Made a desktop shortcut: work.lnk (with the clauderoo icon: couldn't save the chosen one)." +
+        Assert.Equal("Made Terminal · work · start (with the clauderoo icon: couldn't save the chosen one)." +
                      " VS Code will ask once to allow automatic tasks; choose Allow.", r.Page.ResultText.Text);
 
-        answer = (null, false, false); // cancelled: no message
+        answer = null; // cancelled: no message
         Click(r.Page.ShortcutButton);
         Assert.Equal("", r.Page.ResultText.Text);
     });
@@ -370,7 +372,7 @@ public class FoldersPageTests
         Assert.Equal(["run", "ci", Lib, "--tab", "--previous", "last"], r.Cli[0]);
 
         string? shortcutFor = null;
-        p.AskShortcut = (profile, _) => { shortcutFor = profile; return (null, false, false); };
+        p.AskShortcut = (profile, _, _) => { shortcutFor = profile; return null; };
         Click(p.ShortcutButton);
         Assert.Equal("ci", shortcutFor);
 

@@ -4,6 +4,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **Pin to taskbar** in the shortcut dialog: after Create, Windows asks "Pin to taskbar?" and pins that shortcut as its own button. Several shortcuts can be pinned side by side.
+- **Edit shortcut…** on the Folders page: change every setting of a shortcut (name, folder, Terminal or VS Code, terminal app, previous conversation, icon). Saving updates the desktop shortcut and its taskbar pin. The Folders list shows which folders have a shortcut, and where.
+- **Choose the terminal app per shortcut:** a Terminal shortcut opens the Windows Terminal or console window and the shell (Command Prompt, Windows PowerShell, PowerShell 7) you pick for it; only installed ones are offered. `cr run --tab` takes `--terminal wt|conhost` and `--shell cmd|pwsh|powershell` too.
+- A shortcut's icon shows what it opens: a small badge with the real icon of its shell or of VS Code.
+
+### Changed
+- New shortcuts are named after what they open: "Terminal · work · app" or "VS Code · work · app".
+- On the Auto-switch page, the threshold and the order are greyed out while auto-switch is off.
+
+### Fixed
+- Opening a desktop shortcut no longer shows clauderoo as starting on the taskbar or brings its window forward: the shortcut opens a terminal or VS Code, not clauderoo. Edit an older shortcut and save it (Folders page) if it still does.
+
 ## [1.0.0] - 2026-12-03
 
 The first stable release: a new look for the whole app.

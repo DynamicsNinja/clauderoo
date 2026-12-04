@@ -16,30 +16,11 @@ internal static class ShortcutLaunch
     /// <summary>The CLI arguments for a --launch command line, or null when it is malformed.</summary>
     internal static IReadOnlyList<string>? CliArgs(string[] args)
     {
-        if (args.Length < 4 || !string.Equals(args[0], DesktopShortcut.LaunchArgument, StringComparison.OrdinalIgnoreCase)
-            || !DesktopShortcut.TryParseKind(args[1], out var kind))
-            return null;
-        // After the four fixed arguments: an optional --claude (VS Code only), then an optional --previous <mode>.
-        var i = 4;
-        var claude = false;
-        if (i < args.Length && args[i] == DesktopShortcut.StartClaudeArgument)
-        {
-            if (kind != ShortcutKind.VsCode) return null;
-            claude = true;
-            i++;
-        }
-        string[] previous = [];
-        if (i < args.Length)
-        {
-            // Only a shortcut that starts Claude may say what to do with the previous conversation.
-            if (args.Length - i != 2 || args[i] != DesktopShortcut.PreviousArgument
-                || !PreviousConversation.TryParse(args[i + 1], out var mode) || (kind == ShortcutKind.VsCode && !claude))
-                return null;
-            previous = [DesktopShortcut.PreviousArgument, PreviousConversation.Id(mode)];
-        }
-        List<string> cli = kind == ShortcutKind.Terminal ? ["run", args[2], args[3], "--tab"] : ["code", args[2], args[3]];
-        if (claude) cli.Add(DesktopShortcut.StartClaudeArgument);
-        cli.AddRange(previous);
+        if (!DesktopShortcut.TryParse(args, out var s)) return null;
+        List<string> cli = s.Kind == ShortcutKind.Terminal ? ["run", s.Profile, s.Dir, "--tab"] : ["code", s.Profile, s.Dir];
+        if (s.StartClaude) cli.Add(DesktopShortcut.StartClaudeArgument);
+        if (s.Terminal is not null) cli.AddRange([TerminalChoice.TerminalFlag, s.Terminal, TerminalChoice.ShellFlag, s.Shell!]);
+        if (s.Previous is not null) cli.AddRange([DesktopShortcut.PreviousArgument, s.Previous]);
         return cli;
     }
 

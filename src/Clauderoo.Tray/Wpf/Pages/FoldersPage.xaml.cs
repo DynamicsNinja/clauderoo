@@ -7,10 +7,15 @@ using ThemedMessage = Clauderoo.Tray.Themed.Message;
 
 namespace Clauderoo.Tray;
 
-/// <summary>A folder row: the path, when it was last opened from the launcher (or "(missing)"), and its profile.</summary>
-internal sealed record FolderRow(string Dir, string Profile, string LastUsed, bool Missing)
+/// <summary>
+/// A folder row: the path, when it was last opened from the launcher (or "(missing)"), its profile, and its shortcuts
+/// ("Terminal, taskbar · VS Code, desktop"; empty when it has none).
+/// </summary>
+internal sealed record FolderRow(string Dir, string Profile, string LastUsed, bool Missing, string Shortcuts = "")
 {
-    public string Spoken => string.Join(", ", new[] { Dir, Profile, LastUsed }.Where(p => p.Length > 0));
+    public string Spoken => string.Join(", ", new[] { Dir, Profile, LastUsed, Shortcuts.Length > 0 ? "shortcut: " + Shortcuts : "" }
+        .Where(p => p.Length > 0));
+    public bool HasShortcut => Shortcuts.Length > 0;
 }
 
 /// <summary>
@@ -32,6 +37,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     private string? _name;
     private LauncherState _state = new();
     private IReadOnlyList<FolderRow> _rows = [];
+    private IReadOnlyList<ShortcutEntry> _shortcuts = [];
     private readonly Dictionary<string, bool> _exists = new(StringComparer.OrdinalIgnoreCase);
     private int _generation;
     private bool _busy;
@@ -81,8 +87,16 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     /// <summary>A question (heading, text) answered with a verb; true for the verb.</summary>
     internal Func<string, string, bool> Confirm { get; set; }
 
-    /// <summary>The desktop shortcut dialog (profile, initial folder): the created .lnk, and the two notes for the message.</summary>
-    internal Func<string, string?, (string? Created, bool TaskAdded, bool IconFellBack)> AskShortcut { get; set; }
+    /// <summary>The shortcut dialog (profile, initial folder, the shortcut to edit or null): what it saved, or null.</summary>
+    internal Func<string, string?, ShortcutEntry?, ShortcutDialogResult?> AskShortcut { get; set; }
+
+    /// <summary>The clauderoo shortcuts on the desktop and the taskbar.</summary>
+    internal Func<IReadOnlyList<ShortcutEntry>> ScanShortcuts { get; set; } =
+        () => ShortcutCatalog.Scan(ShortcutLocations.ForCurrentUser());
+
+    /// <summary>Asks Windows to pin a saved shortcut to the taskbar (its own prompt).</summary>
+    internal Func<ShortcutEntry, Task<PinOutcome>> PinShortcut { get; set; } = e =>
+        TaskbarPin.PinAsync(ShortcutLocations.ForCurrentUser(), e.Name, e.Spec, e.IconPath, e.AppId, DesktopShortcut.TrayExe());
 
 
     // ---------- IShellPage ----------
@@ -139,8 +153,11 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
     {
         var keep = select ?? SelectedRow?.Dir;
         var cfg = _s.Pm.Config;
+        try { _shortcuts = ScanShortcuts(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _shortcuts = []; }
         var rows = LauncherModel.Rows(cfg, _state, _app ? null : _name, "", _s.Now(), Exists)
-            .Select(r => new FolderRow(r.Dir, r.Profile, r.LastUsedLabel, r.Missing));
+            .Select(r => new FolderRow(r.Dir, r.Profile, r.LastUsedLabel, r.Missing,
+                string.Join(" · ", ShortcutCatalog.For(_shortcuts, r.Profile, r.Dir).Select(s => s.Summary))));
         if (_app)
         {
             var order = cfg.Profiles.Keys.ToList();
@@ -169,6 +186,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
         RemoveButton.IsEnabled = row != null;
         TerminalButton.IsEnabled = CodeButton.IsEnabled = row != null && !_busy;
         ShortcutButton.IsEnabled = _app ? row != null : _name != null;
+        EditShortcutButton.IsEnabled = row?.HasShortcut == true && !_pinning;
         AddButton.IsEnabled = _app ? AddProfile.Items.Count > 0 : _name != null;
     }
 
@@ -305,22 +323,72 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
 
     // ---------- desktop shortcut ----------
 
+    private bool _pinning;
+
     // The selected folder, else where Start session opens, else nothing: the shortcut dialog asks for the rest.
     private void OnShortcut(object sender, RoutedEventArgs e) => Guard(() =>
     {
         if (TargetProfile is not { } name) return;
         Result = "";
         var initial = SelectedRow?.Dir ?? _s.Pm.Get(name).StartDir;
-        var (created, taskAdded, iconFellBack) = AskShortcut(name, initial);
-        if (created != null)
-            Result = $"Made a desktop shortcut: {Path.GetFileName(created)}" +
-                              (iconFellBack ? " (with the clauderoo icon: couldn't save the chosen one)." : ".") +
-                              (taskAdded ? " VS Code will ask once to allow automatic tasks; choose Allow." : "");
+        _ = AfterDialogAsync(AskShortcut(name, initial, null), editing: false);
     });
 
-    private (string?, bool, bool) DefaultAskShortcut(string profile, string? initial)
+    // Edit: the selected folder's shortcut; with more than one (a Terminal and a VS Code one), a menu says which.
+    private void OnEditShortcut(object sender, RoutedEventArgs e) => Guard(() =>
     {
-        var created = ShortcutDialog.Ask(Owner(), profile, initial,
+        if (SelectedRow is not { } row) return;
+        var mine = ShortcutCatalog.For(_shortcuts, row.Profile, row.Dir).ToList();
+        if (mine.Count == 0) return;
+        if (mine.Count == 1) { Edit(mine[0]); return; }
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = EditShortcutButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var entry in mine)
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = $"{entry.Name} ({entry.Summary})" };
+            item.Click += (_, _) => Guard(() => Edit(entry));
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    });
+
+    internal void Edit(ShortcutEntry entry)
+    {
+        Result = "";
+        _ = AfterDialogAsync(AskShortcut(entry.Spec.Profile, entry.Spec.Dir, entry), editing: true);
+    }
+
+    // What the dialog did, then (Pin to taskbar ticked) Windows' pin prompt; the list shows the shortcut either way.
+    internal async Task AfterDialogAsync(ShortcutDialogResult? r, bool editing)
+    {
+        if (r is null) return;
+        var what = editing ? $"Saved {r.Saved.Name}" : $"Made {r.Saved.Name}";
+        var notes = (r.IconFellBack ? " (with the clauderoo icon: couldn't save the chosen one)" : "") + "." +
+                    (r.PinnedNameKept ? " The taskbar keeps the name it was pinned with; pin it again to show the new one." : "") +
+                    (r.TaskAdded ? " VS Code will ask once to allow automatic tasks; choose Allow." : "");
+        Rebuild(r.Saved.Spec.Dir);
+        Result = what + notes;
+        if (!r.PinRequested) return;
+        _pinning = true;
+        UpdateButtons();
+        try
+        {
+            Result = what + notes + " Asking Windows to pin it to the taskbar…";
+            var outcome = await PinShortcut(r.Saved);
+            Rebuild(r.Saved.Spec.Dir);
+            Result = what + notes + " " + TaskbarPin.Describe(outcome, r.Saved.Name);
+        }
+        catch (Exception ex) { ShowError(ex.Message); }
+        finally
+        {
+            _pinning = false;
+            UpdateButtons();
+        }
+    }
+
+    private ShortcutDialogResult? DefaultAskShortcut(string profile, string? initial, ShortcutEntry? editing)
+    {
+        var terminals = TerminalChoice.Available(Launcher.WtAvailable());
+        return ShortcutDialog.Ask(Owner(), profile, initial,
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), _s.Pm.Paths,
             (owner, path) => ThemedMessage.Confirm(owner, "Replace the shortcut?", $"{Path.GetFileName(path)} is already on your desktop.",
                 "_Replace", destructive: true),
@@ -328,8 +396,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
             dir => Launcher.TerminalFolderProblem(_s.Pm.Config, dir),
             VsCodeTasks.Ensure,
             (owner, message) => ThemedMessage.Show(owner, message, "clauderoo", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes,
-            out var taskAdded, out var iconFellBack);
-        return (created, taskAdded, iconFellBack);
+            terminals, TerminalChoice.Preferred(_s.Pm.Config, terminals), editing);
     }
 
     private sealed class OwnerHandle(IntPtr handle) : System.Windows.Forms.IWin32Window
@@ -442,6 +509,7 @@ internal partial class FoldersPage : System.Windows.Controls.UserControl, IShell
 
     internal string? LastCli { get; private set; }
     internal IReadOnlyList<FolderRow> RowsForTest => _rows;
+    internal void EditShortcutForTest() => OnEditShortcut(EditShortcutButton, new RoutedEventArgs());
     internal void SelectForTest(int index) => FolderList.SelectedItem = _rows[index];
     internal Task ChecksForTest() => CheckAllAsync(_generation);
 }
