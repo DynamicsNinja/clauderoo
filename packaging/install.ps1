@@ -115,10 +115,20 @@ function Install-ClaudeCode {
     }
 }
 
+# What to do after a successful install, so the window doesn't end on a bare PATH message.
+function Get-NextStep([switch]$NoTray, [bool]$HasSettings) {
+    if ($HasSettings) { return "Your profiles and settings are kept. Open a new terminal to use 'cr'." }
+    if ($NoTray) { return "Next: open a new terminal and run 'cr init' to set up your profiles." }
+    "Next: click the clauderoo icon in the notification area (next to the clock, or under the ^ arrow) and choose " +
+        "Set up clauderoo. Or open a new terminal and run 'cr init'."
+}
+
 # Dot-sourcing (as the tests do) only defines the functions.
 if ($MyInvocation.InvocationName -eq '.') { return }
 
 try {
+    Write-Host 'Installing clauderoo...'
+    Write-Host ''
     $cli = Join-Path $PSScriptRoot 'clauderoo.exe'
     if (-not (Test-Path -LiteralPath $cli)) {
         throw "clauderoo.exe isn't next to install.ps1. Unzip the whole release, then run install.cmd from that folder."
@@ -134,7 +144,15 @@ try {
     $installArgs = @('install')
     if ($NoTray) { $installArgs += '--no-tray' }
     & $cli @installArgs
-    exit $LASTEXITCODE
+    $code = $LASTEXITCODE
+    Write-Host ''
+    if ($code -ne 0) {
+        Write-Host "clauderoo wasn't installed: see the message above." -ForegroundColor Red
+        exit $code
+    }
+    Write-Host 'Done: clauderoo is installed.' -ForegroundColor Green
+    Write-Host (Get-NextStep -NoTray:$NoTray -HasSettings (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.clauderoo\config.json')))
+    exit 0
 }
 catch {
     Write-Host $_.Exception.Message -ForegroundColor Red

@@ -95,6 +95,17 @@ public class InstallScriptTests : IDisposable
         Assert.Equal("False", Run($"Test-ClaudeCode -Path {Quote(bin)}"));
     }
 
+    [Theory]
+    [InlineData("-HasSettings $true", "Your profiles and settings are kept")]
+    [InlineData("-HasSettings $false", "choose Set up clauderoo")]
+    [InlineData("-HasSettings $false -NoTray", "run 'cr init'")]
+    public void GetNextStep_SaysWhatToDoAfterInstalling(string args, string expected) =>
+        Assert.Contains(expected, Run($"Get-NextStep {args}"));
+
+    [Fact]
+    public void GetNextStep_NoTray_DoesNotPointAtTheTrayIcon() =>
+        Assert.DoesNotContain("notification area", Run("Get-NextStep -HasSettings $false -NoTray"));
+
     [Fact]
     public void DotSourcing_DefinesTheFunctionsWithoutInstalling() =>
         Assert.Equal("ok", Run("'ok'"));

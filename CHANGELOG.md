@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- `install.cmd` no longer closes its window as soon as it finishes. It ends with what happened and what to do next (set up clauderoo from the tray icon, or run `cr init`), and waits for a key.
+
 ## [1.3.0] - 2026-12-04
 
 A first install now sets up everything clauderoo needs: the .NET runtime and Claude Code.
