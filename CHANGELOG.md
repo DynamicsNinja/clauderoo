@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-04
+
+A first install now sets up everything clauderoo needs: the .NET runtime and Claude Code.
+
 ### Added
 - **`install.cmd` in the release zip:** double-click it to install. If the .NET 10 Desktop Runtime is missing, it installs it first, with winget or from Microsoft's signed installer, so you no longer have to get it yourself.
 - **Install Claude Code from clauderoo:** if Claude Code isn't installed, `install.cmd` asks whether to install it. Starting a profile from the tray app, a desktop shortcut or VS Code also offers to install it, instead of opening a window that only says `claude` is missing. Both use Anthropic's installer, and nothing is installed unless you say yes.
@@ -216,7 +220,8 @@ First public release.
 - `cr version`, `cr upgrade` and `cr uninstall`.
 - Release builds from GitHub Actions, with a draft winget manifest.
 
-[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/DynamicsNinja/clauderoo/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/DynamicsNinja/clauderoo/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/DynamicsNinja/clauderoo/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/DynamicsNinja/clauderoo/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/DynamicsNinja/clauderoo/compare/v0.9.0...v1.0.0
